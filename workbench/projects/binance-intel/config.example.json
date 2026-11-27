@@ -1,0 +1,20 @@
+{
+  "_comment": "Copy to config.json (git-ignored) and edit. kinds: crypto | stock_perp | tokenized_stock | token",
+  "watchlist": [
+    {"kind": "crypto", "symbol": "BTCUSDT"},
+    {"kind": "crypto", "symbol": "ETHUSDT"},
+    {"kind": "crypto", "symbol": "BNBUSDT"},
+    {"kind": "stock_perp", "symbol": "TSLA"},
+    {"kind": "stock_perp", "symbol": "NVDA"},
+    {"kind": "tokenized_stock", "symbol": "AAPL", "chainId": "56"}
+  ],
+  "alerts": [
+    {"name": "BTC funding hot", "symbol": "BTCUSDT", "metric": "derivatives.funding_rate_pct", "op": ">", "value": 0.05},
+    {"name": "BTC RSI oversold", "symbol": "BTCUSDT", "metric": "technicals.rsi14", "op": "<", "value": 30},
+    {"name": "ETH dumps 5% in 24h", "symbol": "ETHUSDT", "metric": "change_24h_pct", "op": "<", "value": -5},
+    {"name": "TSLA perp above 500", "symbol": "TSLA", "metric": "price", "op": ">", "value": 500},
+    {"name": "AAPL token premium > 1%", "symbol": "AAPL", "metric": "stock.premium_vs_stock_pct", "op": ">", "value": 1}
+  ],
+  "report": {"overview": true, "top": 10},
+  "watch_every_seconds": 300
+}

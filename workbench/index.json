@@ -90,6 +90,17 @@
       "skip_when": "inside-project work; the question is not about harness installation",
       "session_added": "2026-10-14",
       "last_verified": "2026-10-14"
+    },
+    {
+      "id": "projects/binance-intel",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Python stdlib (3.10+), Binance public REST + Web3 bapi endpoints",
+      "entry": "projects/binance-intel/README.md",
+      "read_when": "gathering or processing Binance crypto/stock market data for free (spot, futures, TradFi stock perps, Ondo tokenized stocks, on-chain token intel), or questions about what Binance AI Pro / Bibi can do",
+      "skip_when": "anything not about Binance market data; it never trades or holds keys",
+      "session_added": "2026-11-27",
+      "last_verified": "2026-11-27"
     }
   ]
 }

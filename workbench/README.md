@@ -24,6 +24,7 @@ per unit) and the gate fails if a unit is missing from it or from this page.
 | `skills/universal-agent-context` | every session in one of the owner's repos | never (always on) |
 | `skills/lua-game-modding` | Lua mod hooks, engine boundaries, input safety or fake-engine tests | no Lua game mod involved |
 | `skills/qt6-cmake-cpp` | the build entry point is CMake + `find_package(Qt6 …)` | no Qt 6 CMake target |
+| `projects/binance-intel` | gathering/processing Binance crypto or stock data for free, or what Binance AI Pro / Bibi can do | anything not about Binance market data |
 | `projects/kobold-cli` | the task is KoboldCpp-on-Colab as a pooled endpoint for the AI team, or its owner test notebook | any other project; relying on the endpoint until W-021 terms evidence exists |
 | `research/modding-engines-2026-10-14.md` | choosing modding/RE tooling or a route | not about modding |
 | `research/skills-repo-and-unified-2026-10-14.md` | deciding where skills live or how the process layer composes with a writing register | inside-project work |
@@ -35,7 +36,7 @@ per unit) and the gate fails if a unit is missing from it or from this page.
 | Directory | What it is | Start at |
 |---|---|---|
 | `skills/` | **Agent skills** (compatibility symlink to root `skills/`) — the process layer (`universal-agent-context`, wrapping `UNIVERSAL_AGENT_CONTEXT_v4.md`), workload skills (`qt6-cmake-cpp`, `lua-game-modding`), and the skills defect journal (`skills/SKILL_DEFECT_LOG.md`). Gated by `skills/validate_skills.py` and `.github/workflows/skills-gate.yml`. | `skills/README.md` |
-| `projects/` | Remaining in-repo companion project (`projects/kobold-cli/`) and historical codebase sweep audit (`projects/CODEBASE_SWEEP_AUDIT_2026-10-18.md`). The three migrated projects (`gifscythe`, `shotgun-king-anew`, `Odysseus API model team kit`) live in their own repositories. | `projects/README.md` |
+| `projects/` | In-repo companion projects (`projects/kobold-cli/`, `projects/binance-intel/`) and historical codebase sweep audit (`projects/CODEBASE_SWEEP_AUDIT_2026-10-18.md`). The three migrated projects (`gifscythe`, `shotgun-king-anew`, `Odysseus API model team kit`) live in their own repositories. | `projects/README.md` |
 | `research/` | **Dated surveys and assessments** that back a decision, verified on the stated day; executed artefacts for one live in `research/skills-repo-compat/`. | `research/README.md` |
 | `tools/magnet-excavator/` | Stdlib-only Python tool that pulls magnet links out of saved pages, with a local GUI and 142 tests (added by PR #1, moved here from the repo root). | `tools/magnet-excavator/README.md` |
 | `AGENTS.md` = `CLAUDE.md` | The loader paragraph harnesses read when they work inside this folder. | — |
