@@ -346,3 +346,193 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FundamentalsTests(unittest.TestCase):
+    def setUp(self):
+        from bintel import fundamentals as fun
+        self.fun = fun
+        self.fa = fun.analyze(fakes.sec_companyfacts(), years=5, quarters=8)
+
+    def test_extract_skips_ytd_and_derives_q4(self):
+        s = self.fun.extract(fakes.sec_companyfacts()["facts"], "revenue")
+        self.assertAlmostEqual(s["quarter"]["2025-06-30"]["val"], 24.0e9)  # the quarter, not the 6-month YTD
+        q4 = s["quarter"]["2025-12-31"]
+        self.assertTrue(q4["derived"])
+        self.assertAlmostEqual(q4["val"], 29.0e9)
+        self.assertEqual(q4["start"], "2025-10-01")
+        # weighted-average share counts are not additive -> no derived Q4
+        self.assertNotIn("2025-12-31", self.fun.extract(fakes.sec_companyfacts()["facts"], "diluted_shares")["quarter"])
+
+    def test_restatement_and_tag_fallback(self):
+        by_year = {r["fiscal_year"]: r for r in self.fa["annual"]}
+        self.assertAlmostEqual(by_year["FY2023"]["revenue"], 96.8e9)  # later filing wins
+        # FY2021 growth is computed against FY2020 reported under the older SalesRevenueNet tag
+        self.assertAlmostEqual(by_year["FY2021"]["revenue_growth_pct"], (53.8 / 31.5 - 1) * 100)
+
+    def test_annual_ratios(self):
+        a = self.fa["annual"]
+        self.assertEqual([r["fiscal_year"] for r in a], ["FY2021", "FY2022", "FY2023", "FY2024", "FY2025"])
+        last = a[-1]
+        self.assertAlmostEqual(last["gross_margin_pct"], 20.0)
+        self.assertAlmostEqual(last["operating_margin_pct"], 10.0)
+        self.assertAlmostEqual(last["free_cash_flow"], 6.0e9)
+        self.assertAlmostEqual(last["fcf_margin_pct"], 6.0)
+        self.assertAlmostEqual(last["debt_to_equity"], 5 / 70)
+        self.assertAlmostEqual(last["roe_pct"], 8.0e9 / ((70.0e9 + 0.7 * 97.7e9) / 2) * 100)
+        self.assertAlmostEqual(last["current_ratio"], 0.5 / 0.3)
+        self.assertAlmostEqual(self.fa["revenue_cagr_pct"], ((100 / 53.8) ** (1 / 4) - 1) * 100)
+        self.assertEqual(self.fa["currency"], "USD")
+        self.assertEqual(self.fa["concepts_missing"], [])
+
+    def test_quarterly_and_ttm(self):
+        q = self.fa["quarterly"]
+        self.assertEqual(len(q), 8)
+        self.assertEqual(q[-1]["period_end"], "2025-12-31")
+        self.assertAlmostEqual(q[-1]["revenue_growth_yoy_pct"], (29.0 / (97.7 * 0.29) - 1) * 100)
+        t = self.fa["ttm"]
+        self.assertAlmostEqual(t["revenue"], 100.0e9)
+        self.assertAlmostEqual(t["net_income"], 8.0e9)
+        self.assertAlmostEqual(t["revenue_growth_pct"], (100 / 97.7 - 1) * 100)
+        self.assertEqual(t["diluted_shares"], 3.5e9)
+        self.assertEqual(self.fa["shares_outstanding"], 3.45e9)  # latest cover-page count
+
+    def test_valuation(self):
+        v = self.fun.valuation(self.fa, 400.0)
+        self.assertAlmostEqual(v["market_cap"], 400 * 3.45e9)
+        self.assertAlmostEqual(v["pe"], 400 / (100.0e9 * 0.08 / 3.5e9))
+        self.assertAlmostEqual(v["enterprise_value"], 400 * 3.45e9 + 5e9 - 20e9)
+        self.assertAlmostEqual(v["fcf_yield_pct"], 6.0e9 / (400 * 3.45e9) * 100)
+        self.assertEqual(self.fun.valuation(self.fa, None), {})
+        twd = dict(self.fa, currency="TWD")
+        self.assertIn("skipped", self.fun.valuation(twd, 200.0)["note"])
+
+    def test_losses_give_no_multiples(self):
+        fa = dict(self.fa, ttm=dict(self.fa["ttm"], net_income=-1e9, eps_diluted=-0.3, free_cash_flow=-2e9))
+        v = self.fun.valuation(fa, 100.0)
+        self.assertIsNone(v["pe"])
+        self.assertIsNone(v["p_fcf"])
+        self.assertIsNotNone(v["ps"])
+
+    def test_filings(self):
+        f = self.fun.filings(fakes.sec_submissions())
+        self.assertEqual([r["form"] for r in f["recent"]], ["10-Q", "8-K", "10-K", "8-K"])  # Form 4 dropped
+        self.assertEqual(len(f["earnings_releases"]), 2)
+        self.assertEqual(f["last_10k"]["period"], "2024-12-31")
+        self.assertTrue(f["recent"][0]["url"].startswith("https://www.sec.gov/Archives/edgar/data/1318605/"))
+        self.assertEqual(f["company"]["fiscalYearEnd"], "1231")
+
+    def test_snapshot_cik_padding_user_agent_and_price(self):
+        t = fakes.FakeTransport()
+        c = Client(t, min_interval=0, sleep=lambda s: None)
+        os.environ["BINTEL_SEC_USER_AGENT"] = "Test Person test@example.com"
+        try:
+            r = col.fundamentals_snapshot(c, "tslausdt")
+        finally:
+            os.environ.pop("BINTEL_SEC_USER_AGENT")
+        self.assertEqual(r["errors"], {})
+        m = r["metrics"]
+        self.assertEqual((m["ticker"], m["cik"], m["entity"]), ("TSLA", 1318605, "Tesla, Inc."))
+        paths = [q["path"] for q in t.requests]
+        self.assertIn("/api/xbrl/companyfacts/CIK0001318605.json", paths)
+        sec = [q for q in t.requests if q["path"].startswith(("/api/xbrl", "/files", "/submissions"))]
+        self.assertTrue(all(q["headers"]["User-Agent"] == "Test Person test@example.com" for q in sec))
+        self.assertEqual(m["price"], 410.5)  # from the TSLAUSDT TradFi perp
+        self.assertIn("TSLAUSDT", m["valuation"]["price_source"])
+        self.assertEqual(m["summary"]["valuation"]["pe"], m["valuation"]["pe"])
+
+    def test_class_share_and_cik_lookup(self):
+        errs = {}
+        self.assertEqual(col.resolve_cik(client(), "BRK.B", errs)["cik"], 1067983)
+        self.assertEqual(col.resolve_cik(client(), "CIK1318605", errs)["cik"], 1318605)
+        self.assertEqual(errs, {})
+        self.assertIsNone(col.resolve_cik(client(), "005930", errs))  # KRX code, not a CIK
+        self.assertIn("sec.lookup", errs)
+
+    def test_non_sec_company(self):
+        r = col.fundamentals_snapshot(client(), "SAMSUNG")
+        self.assertEqual(r["metrics"], {})
+        self.assertIn("Samsung", r["errors"]["sec.lookup"])
+
+    def test_perp_and_tstock_attach_fundamentals(self):
+        m = col.stock_perp_snapshot(client(), "TSLA", fundamentals=True)["metrics"]
+        self.assertEqual(m["fundamentals"]["cik"], 1318605)
+        self.assertAlmostEqual(m["fundamentals"]["valuation"]["pe"], 410.5 / (8.0e9 / 3.5e9))
+        self.assertIn("Fundamentals (SEC EDGAR, TTM", reports.render_snapshot(m))
+        r = col.tokenized_stock_snapshot(client(), "AAPL", fundamentals=True)
+        self.assertIn("fundamentals/sec.lookup", r["errors"])  # AAPL is not in the fake SEC list
+        self.assertNotIn("fundamentals", r["metrics"])
+
+    def test_cache_serves_repeat_calls(self):
+        t = fakes.FakeTransport()
+        with tempfile.TemporaryDirectory() as d:
+            c = Client(t, min_interval=0, sleep=lambda s: None, cache_dir=d)
+            c.call("sec.tickers")
+            c.call("sec.tickers")
+            self.assertEqual(len(t.requests), 1)
+            self.assertEqual(c.calls, ["sec.tickers", "sec.tickers (cache)"])
+            c.call("spot.ping")
+            c.call("spot.ping")  # no cache_ttl -> always live
+            self.assertEqual(len(t.requests), 3)
+
+    def test_path_params_not_in_query(self):
+        _, url, *_ = client().build("sec.company_concept", {"cik": "CIK320193", "tag": "Revenues"})
+        self.assertTrue(url.endswith("/api/xbrl/companyconcept/CIK0000320193/us-gaap/Revenues.json"), url)
+
+    def test_tokenized_extra_ondo_fields(self):
+        s = an.tokenized_stock_stats(fakes.TSTOCK_DYNAMIC)
+        self.assertEqual(s["pb"], 52.1)
+        self.assertEqual(s["shares_outstanding"], 14.9e9)
+        self.assertEqual(s["last_cash_dividend"], 0.26)
+        self.assertAlmostEqual(s["relative_volume"], 1.25)
+        self.assertEqual(s["stock_volume_usd"], 11.4e9)
+        self.assertAlmostEqual(s["implied_eps_ttm"], 228 / 29.9)
+        self.assertEqual(s["turnover_rate_pct"], 0.34)
+        self.assertEqual(s["order_max_notional_usd"], 250000)
+        m = col.tokenized_stock_snapshot(client(), "AAPL")["metrics"]
+        self.assertEqual(m["company"]["homepage"], "https://www.apple.com")
+        self.assertEqual(m["company"]["attestation_daily"], "https://bin.bnbstatic.com/static/att/daily.pdf")
+        out = reports.render_snapshot(m)
+        self.assertIn("P/B 52.10", out)
+        self.assertIn("Company: Apple Inc.", out)
+
+    def test_cli_fundamentals(self):
+        ct = CliTests()
+        code, out, _ = ct.run_cli("--no-save", "fundamentals", "TSLA", "--years", "3", "--price", "300")
+        self.assertEqual(code, 0)
+        self.assertIn("Tesla, Inc. (TSLA) — financials", out)
+        self.assertIn("| FY2025 | $100.0B |", out)
+        self.assertIn("at 300.00 (--price", out)
+        self.assertIn("earnings release", out)
+        code, out, _ = ct.run_cli("--no-save", "--json", "fundamentals", "TSLA", "--no-price", "--no-filings")
+        m = json.loads(out)["metrics"]
+        self.assertEqual(len(m["annual"]), 5)
+        self.assertIsNone(m["price"])
+        code, _, err = ct.run_cli("--no-save", "fundamentals", "CIK5930")  # explicit CIK with nothing on file
+        self.assertEqual(code, 1)
+        self.assertIn("no financials", err)
+        self.assertIn("sec.company_facts", err)
+        code, _, err = ct.run_cli("--no-save", "fundamentals", "SAMSUNG")
+        self.assertEqual(code, 1)
+        self.assertIn("not in the SEC ticker list", err)
+
+    def test_cli_sec_403_tip(self):
+        def forbidden(m, u, h, b):
+            return 403, b"Your request has been identified as part of a network of automated tools", {}
+        orig = cli.make_client
+        cli.make_client = lambda args: Client(forbidden, min_interval=0, sleep=lambda s: None, retries=0)
+        try:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                code = cli.main(["--no-save", "fundamentals", "TSLA"])
+        finally:
+            cli.make_client = orig
+        self.assertEqual(code, 1)
+        self.assertIn("BINTEL_SEC_USER_AGENT", err.getvalue())
+
+    def test_cli_ask_with_fundamentals(self):
+        os.environ.pop("BINTEL_LLM_BASE_URL", None)
+        code, out, _ = CliTests().run_cli("--no-save", "ask", "is it cheap?", "fundamentals:TSLA", "stock_perp:TSLA",
+                                          "--fundamentals")
+        self.assertEqual(code, 0)
+        self.assertIn('"kind":"fundamentals"', out)
+        self.assertIn("SEC EDGAR", out)

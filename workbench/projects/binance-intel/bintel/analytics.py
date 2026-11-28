@@ -163,27 +163,66 @@ def derivatives_stats(premium=None, oi=None, oi_hist=None, global_ls=None, top_l
 
 # ------------------------------------------------------------ tokenized stocks
 def tokenized_stock_stats(dynamic) -> dict:
+    """Ondo tokenized stock dynamic data -> flat stats.
+
+    Field semantics (binance-tokenized-securities-info skill): stockInfo.volume /
+    averageVolume are in SHARES; tokenInfo.volume24h is the US stock volume in USD
+    (not on-chain volume); dividendYield / turnoverRate / amplitude are percent values.
+    """
     d = dynamic or {}
     t, s, st = d.get("tokenInfo") or {}, d.get("stockInfo") or {}, d.get("statusInfo") or {}
+    lim = d.get("limitInfo") or {}
     token_price, mult, stock_price = f(t.get("price")), f(t.get("sharesMultiplier"), 1.0) or 1.0, f(s.get("price"))
     ref = token_price / mult if token_price is not None else None
+    px = stock_price or ref
+    vol, avg_vol = f(s.get("volume")), f(s.get("averageVolume"))
+    eps_ttm = None
+    pe = f(s.get("priceToEarnings"))
+    if pe and px and pe > 0:
+        eps_ttm = px / pe
     out = {
         "symbol": d.get("symbol"), "ticker": d.get("ticker"),
         "token_price": token_price, "shares_multiplier": mult, "reference_price_per_share": ref,
         "token_change_24h_pct": f(t.get("priceChangePct24h")),
         "holders": f(t.get("totalHolders")), "onchain_market_cap": f(t.get("marketCap")),
+        "token_fdv": f(t.get("fdv")), "token_circulating_supply": f(t.get("circulatingSupply")),
         "us_stock_price": stock_price,
         "premium_vs_stock_pct": ind.pct_change(ref, stock_price),
-        "pe_ttm": f(s.get("priceToEarnings")), "dividend_yield_pct": f(s.get("dividendYield")),
+        # stock fundamentals / valuation as published by Binance (source: Ondo feed)
+        "pe_ttm": pe, "implied_eps_ttm": eps_ttm, "pb": f(s.get("priceToBook")),
+        "dividend_yield_pct": f(s.get("dividendYield")), "last_cash_dividend": f(s.get("lastCashAmount")),
         "high_52w": f(s.get("priceHigh52w")), "low_52w": f(s.get("priceLow52w")),
-        "stock_market_cap": f(s.get("marketCap")),
+        "stock_market_cap": f(s.get("marketCap")), "shares_outstanding": f(s.get("sharesOutstanding")),
+        "stock_volume_shares": vol, "stock_avg_volume_shares": avg_vol,
+        "relative_volume": vol / avg_vol if vol is not None and avg_vol else None,
+        "stock_volume_usd": f(t.get("volume24h")) or (vol * px if vol is not None and px else None),
+        "turnover_rate_pct": f(s.get("turnoverRate")), "amplitude_pct": f(s.get("amplitude")),
         "market_status": st.get("marketStatus"), "reason": st.get("reasonCode"), "reason_msg": st.get("reasonMsg"),
+        "order_max_notional_usd": f(lim.get("maxActiveNotionalValue")),
     }
+    if out["dividend_yield_pct"] is None and out["last_cash_dividend"] and px:
+        out["last_dividend_yield_pct_single"] = out["last_cash_dividend"] / px * 100
     hi, lo = out["high_52w"], out["low_52w"]
-    px = stock_price or ref
     if hi and lo and px and hi != lo:
         out["pos_in_52w_range"] = (px - lo) / (hi - lo)
+        out["pct_below_52w_high"] = (1 - px / hi) * 100
     return out
+
+
+def company_profile(meta) -> dict:
+    """Ondo meta/ai companyInfo + attestation links (relative paths -> absolute)."""
+    m = meta or {}
+    c = m.get("companyInfo") or {}
+    cdn = "https://bin.bnbstatic.com"
+    absu = lambda p: (cdn + p if p and p.startswith("/") else p)  # noqa: E731
+    return {
+        "name": c.get("companyName"), "ceo": c.get("ceo"), "industry": c.get("industry"),
+        "homepage": c.get("homepageUrl"), "themes": c.get("conceptsEn") or [],
+        "description": c.get("description"),
+        "token_name": m.get("name"),
+        "attestation_daily": absu(m.get("dailyAttestationReports")),
+        "attestation_monthly": absu(m.get("monthlyAttestationReports")),
+    }
 
 
 # --------------------------------------------------------------------- audit

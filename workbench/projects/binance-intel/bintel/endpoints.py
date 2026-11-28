@@ -8,6 +8,7 @@ registry doubles as the "what can I gather?" catalog (see ENDPOINTS.md).
 Sources (verified 2026-11-27):
   * Binance Spot / USD-M Futures public REST docs (developers.binance.com)
   * binance/binance-connector-js (alpha, stocks, usds-futures clients)
+  * SEC EDGAR APIs (https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
   * binance/binance-skills-hub (the official skills Binance AI Pro / Agent OS
     agents use: query-token-info, crypto-market-rank, trading-signal,
     query-token-audit, meme-rush, query-address-info,
@@ -28,6 +29,8 @@ DEFAULT_HOSTS = {
     "www": "https://www.binance.com",
     "web3": "https://web3.binance.com",
     "dquery": "https://dquery.sintral.io",
+    "sec": "https://www.sec.gov",
+    "secdata": "https://data.sec.gov",
 }
 
 
@@ -57,6 +60,7 @@ class Endpoint:
     auth: str = "none"  # "none" | "apikey" (X-MBX-APIKEY header, no signature)
     headers: dict = field(default_factory=dict)
     envelope: str = "raw"  # "raw" (plain JSON) | "bapi" ({code:"000000", data, success})
+    cache_ttl: int = 0  # seconds; >0 = reuse a cached copy from <data>/cache (big, slow-changing files)
 
 
 def _e(*args, **kw) -> Endpoint:
@@ -233,6 +237,25 @@ ENDPOINTS: dict[str, Endpoint] = {e.name: e for e in [
        "Any public wallet's token holdings + 24h change (BSC/Base/Solana)",
        required=("address", "chainId", "offset"), defaults={"offset": 0},
        headers={**WEB3_HEADERS, "clienttype": "web", "clientversion": "1.2.0"}, envelope="bapi"),
+
+    # ------------------------- company financials: SEC EDGAR (free, official, no key)
+    # SEC asks for a User-Agent with contact info: set BINTEL_SEC_USER_AGENT="Your Name you@mail.com".
+    _e("sec.tickers", "fundamentals", "sec", "GET", "/files/company_tickers.json",
+       "Ticker -> CIK map for every SEC filer (~10k companies)", cache_ttl=86400),
+    _e("sec.submissions", "fundamentals", "secdata", "GET", "/submissions/CIK{cik}.json",
+       "Company profile (SIC industry, fiscal year end, exchanges) + recent filings (10-K, 10-Q, 8-K earnings)",
+       required=("cik",), cache_ttl=3600),
+    _e("sec.company_facts", "fundamentals", "secdata", "GET", "/api/xbrl/companyfacts/CIK{cik}.json",
+       "Every reported financial figure (income statement, balance sheet, cash flow, EPS, shares) for all years",
+       required=("cik",), cache_ttl=21600),
+    _e("sec.company_concept", "fundamentals", "secdata", "GET",
+       "/api/xbrl/companyconcept/CIK{cik}/{taxonomy}/{tag}.json",
+       "Full history of one XBRL concept for one company, e.g. taxonomy=us-gaap tag=Revenues",
+       required=("cik", "taxonomy", "tag"), defaults={"taxonomy": "us-gaap"}, cache_ttl=21600),
+    _e("sec.frames", "fundamentals", "secdata", "GET", "/api/xbrl/frames/{taxonomy}/{tag}/{unit}/{period}.json",
+       "One concept across ALL companies for one period (screening), e.g. tag=Revenues unit=USD period=CY2024",
+       required=("taxonomy", "tag", "unit", "period"), defaults={"taxonomy": "us-gaap", "unit": "USD"},
+       cache_ttl=86400),
 ]}
 
 

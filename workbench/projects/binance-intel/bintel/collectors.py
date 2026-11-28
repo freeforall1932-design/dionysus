@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from . import analytics as an
+from . import fundamentals as fun
 from . import signals
 from .endpoints import CHAIN_NAMES
 from .http import Client
@@ -62,8 +63,92 @@ def crypto_snapshot(client: Client, symbol: str, interval: str = "1h", limit: in
     return {"raw": raw, "metrics": metrics, "errors": errors}
 
 
+# ------------------------------------------------------------ SEC EDGAR financials
+NOT_ON_EDGAR = ("is not in the SEC ticker list. EDGAR only covers SEC filers: US-listed companies and "
+                "foreign companies filing 20-F/40-F (often under their ADR ticker). Non-US-listed stocks "
+                "(e.g. Samsung, SK Hynix, Tencent), ETFs, indices and commodities have no EDGAR financials.")
+
+
+def resolve_cik(client: Client, ticker: str, errors: dict) -> dict | None:
+    """'TSLA' / 'TSLAUSDT' / 'TSLAon' / 'BRK.B' / 'CIK1318605' -> {"cik", "ticker", "title"}.
+
+    Bare numbers are NOT treated as CIKs: Asian exchange codes (005930 = Samsung) would
+    silently hit an unrelated US filer.
+    """
+    t = str(ticker).strip().upper()
+    if t.startswith("CIK") and t[3:].isdigit():
+        return {"cik": int(t.removeprefix("CIK")), "ticker": None, "title": None}
+    for suffix in ("USDT", "ON"):
+        if t.endswith(suffix) and len(t) > len(suffix):
+            t = t[: -len(suffix)]
+            break
+    table = client.try_call("sec.tickers", errors)
+    if table is None:
+        return None
+    rows = table.values() if isinstance(table, dict) else table
+    want = {t, t.replace(".", "-"), t.replace("-", ".")}
+    for r in rows:
+        if str(r.get("ticker", "")).upper() in want:
+            return {"cik": int(r["cik_str"]), "ticker": r["ticker"], "title": r.get("title")}
+    errors["sec.lookup"] = f"{ticker!r} {NOT_ON_EDGAR}"
+    return None
+
+
+def fundamentals_snapshot(client: Client, ticker: str, years: int = 5, quarters: int = 8,
+                          price: float | None = None, price_source: str | None = None,
+                          with_filings: bool = True, fetch_price: bool = True) -> dict:
+    """Financial statements + ratios from SEC EDGAR, valued at a Binance price when one is available."""
+    errors: dict = {}
+    raw: dict = {}
+    hit = resolve_cik(client, ticker, errors)
+    metrics: dict = {"kind": "fundamentals", "ticker": str(ticker).upper(), "as_of": _now(), "source": "SEC EDGAR XBRL"}
+    if not hit:
+        return {"raw": raw, "metrics": {}, "errors": errors}
+    raw["lookup"] = hit
+    raw["facts"] = client.try_call("sec.company_facts", errors, cik=hit["cik"])
+    if with_filings:
+        raw["submissions"] = client.try_call("sec.submissions", errors, cik=hit["cik"])
+    if not raw["facts"]:
+        return {"raw": raw, "metrics": {}, "errors": errors}
+    fa = fun.analyze(raw["facts"], years=years, quarters=quarters)
+    if price is None and fetch_price and hit.get("ticker"):
+        sym = hit["ticker"].replace("-", "").replace(".", "").upper() + "USDT"
+        t = client.try_call("fut.ticker_24hr", {}, symbol=sym)  # TradFi perp; missing perp is not an error
+        if isinstance(t, dict) and an.f(t.get("lastPrice")):
+            price, price_source = an.f(t["lastPrice"]), f"Binance TradFi perp {sym}"
+    val = fun.valuation(fa, price)
+    if val:
+        val["price_source"] = price_source
+    metrics.update({
+        "ticker": hit.get("ticker") or metrics["ticker"], "entity": fa.get("entity") or hit.get("title"),
+        "cik": hit["cik"], "currency": fa.get("currency"), "price": price,
+        "annual": fa["annual"], "quarterly": fa["quarterly"], "ttm": fa["ttm"],
+        "shares_outstanding": fa["shares_outstanding"], "shares_outstanding_date": fa["shares_outstanding_date"],
+        "revenue_cagr_pct": fa["revenue_cagr_pct"], "revenue_cagr_years": fa["revenue_cagr_years"],
+        "latest_period_end": fa["latest_period_end"], "valuation": val,
+        "summary": fun.summary(fa, val),
+    })
+    if fa["concepts_missing"]:
+        metrics["concepts_missing"] = fa["concepts_missing"]
+    if raw.get("submissions"):
+        metrics["filings"] = fun.filings(raw["submissions"])
+    return {"raw": raw, "metrics": metrics, "errors": errors}
+
+
+def attach_fundamentals(client: Client, snap: dict, ticker: str, price: float | None, source: str) -> dict:
+    """Add a compact EDGAR block (TTM, last FY, valuation at the snapshot price) to a stock snapshot."""
+    res = fundamentals_snapshot(client, ticker, years=5, quarters=8, price=price, price_source=source,
+                                with_filings=False, fetch_price=False)
+    for k, v in res["errors"].items():
+        snap["errors"][f"fundamentals/{k}"] = v
+    m = res["metrics"]
+    if m:
+        snap["metrics"]["fundamentals"] = {"entity": m["entity"], "cik": m["cik"], **m["summary"]}
+    return snap
+
+
 def stock_perp_snapshot(client: Client, ticker: str, interval: str = "1h", limit: int = 300,
-                        period: str = "1h") -> dict:
+                        period: str = "1h", fundamentals: bool = False) -> dict:
     """TradFi perpetual on a stock/ETF/commodity, e.g. TSLA -> TSLAUSDT on USD-M futures."""
     symbol = ticker.upper()
     if not symbol.endswith("USDT"):
@@ -86,7 +171,10 @@ def stock_perp_snapshot(client: Client, ticker: str, interval: str = "1h", limit
         "note": "TradFi perp: tracks the share price, no ownership/dividends; trades 24/7 even when the stock market is shut.",
     }
     metrics["signal"] = signals.score(tech, deriv, book)
-    return {"raw": raw, "metrics": metrics, "errors": errors}
+    snap = {"raw": raw, "metrics": metrics, "errors": errors}
+    if fundamentals:
+        attach_fundamentals(client, snap, symbol, metrics["price"], f"Binance TradFi perp {symbol}")
+    return snap
 
 
 def find_tokenized_stock(stock_list, ticker: str, chain_id: str | None = None) -> dict | None:
@@ -101,7 +189,7 @@ def find_tokenized_stock(stock_list, ticker: str, chain_id: str | None = None) -
 
 
 def tokenized_stock_snapshot(client: Client, ticker: str, chain_id: str | None = None,
-                             interval: str = "1d", limit: int = 200) -> dict:
+                             interval: str = "1d", limit: int = 200, fundamentals: bool = False) -> dict:
     """Ondo tokenized US stock on Binance Web3, e.g. NVDA -> NVDAon."""
     errors: dict = {}
     raw: dict = {"list": client.try_call("tstock.list", errors, type=1)}
@@ -117,17 +205,20 @@ def tokenized_stock_snapshot(client: Client, ticker: str, chain_id: str | None =
     raw["kline"] = client.try_call("tstock.kline", errors, interval=interval, limit=min(limit, 300), **ids)
     stats = an.tokenized_stock_stats(raw["dynamic"])
     tech = an.technicals(an.candles_from_tstock(raw["kline"]), interval)
-    company = (raw["meta"] or {}).get("companyInfo") or {}
     metrics = {
         "kind": "tokenized_stock", "ticker": hit.get("ticker"), "token_symbol": hit.get("symbol"),
         "chain": CHAIN_NAMES.get(str(hit["chainId"]), str(hit["chainId"])), "contract": hit["contractAddress"],
         "as_of": _now(), "price": stats.get("token_price"), "change_24h_pct": stats.get("token_change_24h_pct"),
         "stock": stats, "technicals": tech,
-        "company": {k: company.get(k) for k in ("companyName", "industry", "ceo", "conceptsEn")},
+        "company": an.company_profile(raw["meta"]),
         "market_open": (raw["market_status"] or {}).get("openState"),
     }
     metrics["signal"] = signals.score(tech)
-    return {"raw": raw, "metrics": metrics, "errors": errors}
+    snap = {"raw": raw, "metrics": metrics, "errors": errors}
+    if fundamentals:
+        px = stats.get("us_stock_price") or stats.get("reference_price_per_share")
+        attach_fundamentals(client, snap, hit.get("ticker") or ticker, px, "Ondo/Binance US stock price")
+    return snap
 
 
 def list_stocks(client: Client) -> dict:
@@ -242,10 +333,13 @@ def snapshot_for(client: Client, item: dict) -> dict:
     interval = item.get("interval")
     if kind == "crypto":
         return crypto_snapshot(client, sym, interval=interval or "1h")
+    fund = bool(item.get("fundamentals"))
     if kind == "stock_perp":
-        return stock_perp_snapshot(client, sym, interval=interval or "1h")
+        return stock_perp_snapshot(client, sym, interval=interval or "1h", fundamentals=fund)
     if kind == "tokenized_stock":
-        return tokenized_stock_snapshot(client, sym, item.get("chainId"), interval=interval or "1d")
+        return tokenized_stock_snapshot(client, sym, item.get("chainId"), interval=interval or "1d", fundamentals=fund)
+    if kind == "fundamentals":
+        return fundamentals_snapshot(client, sym, years=item.get("years", 5), quarters=item.get("quarters", 8))
     if kind == "token":
         return token_research(client, sym, item.get("chainId", "56"), interval=interval or "1h")
     raise ValueError(f"unknown watchlist kind {kind!r}")

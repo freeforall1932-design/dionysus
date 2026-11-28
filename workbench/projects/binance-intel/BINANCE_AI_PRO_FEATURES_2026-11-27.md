@@ -148,6 +148,10 @@ Binance lists stock exposure in **three different ways**. Each has its own data:
    - **corporate-action pauses**: dividend, split, earnings, merger
    - company profile and concept tags, attestation reports, candles
 
+   - also in the feed: P/B, last cash dividend per share, shares
+     outstanding, volume and average volume (in shares), turnover rate and
+     intraday amplitude
+
    bintel calculates the token's **premium or discount to the real share
    price**: `token price ÷ multiplier` compared with the US price. Run
    `bintel tstock AAPL`.
@@ -166,6 +170,7 @@ Binance lists stock exposure in **three different ways**. Each has its own data:
 | Bibi whitepaper summaries and AI narratives | Not exposed as an API. Feed the whitepaper link from token.meta to your own LLM. |
 | Strategy Canvas and code generation | You (or your coding agent) write the rules. signals.py is a transparent rule-based example. |
 | Paper trading and AI Strategy Account execution | Out of scope here; bintel is read-only by design. If you want automation, use your own API key on a sub-account with trade-only permission and no withdrawals. That copies AI Pro's isolation model. |
+| Company financial statements (income statement, balance sheet, cash flow, multi-year history) | Binance doesn't publish them. Its stock data is price, trading, and a few Ondo ratios (P/E, P/B, dividend yield, market cap). `bintel fundamentals TSLA` pulls them free from SEC EDGAR's XBRL API, covering US-listed companies and foreign 20-F/40-F filers. Stocks listed only outside the US (for example Samsung) aren't covered. |
 | Personalised Market Brief | `bintel report` (daily markdown) and `bintel watch` (alerts to the terminal, Telegram or a webhook). |
 
 ## 7. How AI Pro features map to bintel commands
@@ -176,12 +181,14 @@ Binance lists stock exposure in **three different ways**. Each has its own data:
 | Daily reports | `bintel report` (writes a dated markdown report to the data folder) |
 | Market monitoring and subscription alerts | `bintel watch` plus the `alerts` rules in config.json |
 | Signal generation | the `signal` block in every snapshot (score, label and the reason for each point) |
+| Stock research ("is NVDA cheap?") | `bintel fundamentals NVDA`, `bintel tstock NVDA --fundamentals`, then `bintel ask "..." fundamentals:NVDA` |
 | Gathering raw data | `bintel raw <endpoint> ...`; every response is saved as raw JSON |
 
 ## Sources
 
 - Binance AI Pro FAQ (updated 2026-11-16): https://www.binance.com/en/support/faq/detail/252ea010e543488f87292c1ab27f82b2
 - Launch press release (2026-10-19): https://www.manilatimes.net/2026/10/19/tmt-newswire/pr-newswire/binance-launches-binance-ai-pro-bringing-conversational-ai-strategy-building-to-users/2448894 and https://news.webindia123.com/news/Articles/Business/20261019/4512876.html
+- SEC EDGAR APIs (company facts, submissions, frames): https://www.sec.gov/search-filings/edgar-application-programming-interfaces
 - Binance Intelligence announcement (2026-10-05): https://www.prnewswire.com/news-releases/binance-launches-binance-intelligence-to-close-the-financial-knowledge-gap-302898416.html
 - Independent review: https://coinsutra.com/binance-ai-pro/
 - AI Pro Beta launch post (2026-03-24): https://x.com/binance/status/2036390795343962458

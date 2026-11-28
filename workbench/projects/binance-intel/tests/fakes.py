@@ -54,10 +54,14 @@ TSTOCK_LIST = [
 TSTOCK_DYNAMIC = {
     "symbol": "AAPLon", "ticker": "AAPL",
     "tokenInfo": {"price": "232.30", "priceChangePct24h": "0.35", "totalHolders": "1023", "sharesMultiplier": "1.01",
-                  "marketCap": "7116321.02"},
+                  "marketCap": "7116321.02", "volume24h": "11400000000", "fdv": "7116321.02",
+                  "circulatingSupply": "30634"},
     "stockInfo": {"price": "228.00", "priceHigh52w": "260", "priceLow52w": "160", "priceToEarnings": "29.9",
-                  "dividendYield": "0.44", "marketCap": "3400000000000"},
+                  "dividendYield": "0.44", "marketCap": "3400000000000", "volume": "50000000",
+                  "averageVolume": "40000000", "sharesOutstanding": "14900000000", "turnoverRate": "0.34",
+                  "amplitude": "1.8", "priceToBook": "52.1", "lastCashAmount": "0.26"},
     "statusInfo": {"openState": True, "marketStatus": "regular", "reasonCode": None, "reasonMsg": None},
+    "limitInfo": {"maxAttestationCount": "100", "maxActiveNotionalValue": "250000"},
 }
 
 AUDIT = {"requestId": "x", "hasResult": True, "isSupported": True, "riskLevelEnum": "MEDIUM", "riskLevel": 2,
@@ -65,6 +69,98 @@ AUDIT = {"requestId": "x", "hasResult": True, "isSupported": True, "riskLevelEnu
          "riskItems": [{"id": "TRADE_RISK", "details": [
              {"title": "High sell tax", "isHit": True, "riskType": "CAUTION"},
              {"title": "Honeypot Risk Not Found", "isHit": False, "riskType": "RISK"}]}]}
+
+
+# ------------------------------------------------------------------ SEC EDGAR
+SEC_TICKERS = {"0": {"cik_str": 1318605, "ticker": "TSLA", "title": "Tesla, Inc."},
+               "1": {"cik_str": 1067983, "ticker": "BRK-B", "title": "BERKSHIRE HATHAWAY INC"},
+               "2": {"cik_str": 1046179, "ticker": "TSM", "title": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD"}}
+
+# fiscal year (calendar) -> annual revenue; quarters are 22/24/25% of the year, Q4 (10-K only) the remaining 29%
+SEC_REVENUE = {2019: 24.6e9, 2020: 31.5e9, 2021: 53.8e9, 2022: 81.5e9, 2023: 96.8e9, 2024: 97.7e9, 2025: 100.0e9}
+Q_SHARE = (0.22, 0.24, 0.25)
+Q_DATES = (("01-01", "03-31"), ("04-01", "06-30"), ("07-01", "09-30"))
+
+
+def _fact(val, end, form, filed, start=None, fy=None, fp=None):
+    f = {"end": end, "val": val, "accn": "0001-x", "fy": fy, "fp": fp, "form": form, "filed": filed}
+    if start:
+        f["start"] = start
+    return f
+
+
+def _flow(by_year: dict, ratio=1.0, ytd=True):
+    """10-K annual + 10-Q quarterly (+ 6/9-month YTD noise) facts for a flow concept."""
+    out = []
+    for y, total in by_year.items():
+        v = total * ratio
+        out.append(_fact(v, f"{y}-12-31", "10-K", f"{y + 1}-01-29", f"{y}-01-01", y, "FY"))
+        for (a, b), share in zip(Q_DATES, Q_SHARE):
+            out.append(_fact(v * share, f"{y}-{b}", "10-Q", f"{y}-{b[:2]}-28", f"{y}-{a}", y, "Q"))
+        if ytd:
+            out.append(_fact(v * (Q_SHARE[0] + Q_SHARE[1]), f"{y}-06-30", "10-Q", f"{y}-07-28", f"{y}-01-01", y, "Q2"))
+            out.append(_fact(v * sum(Q_SHARE), f"{y}-09-30", "10-Q", f"{y}-10-28", f"{y}-01-01", y, "Q3"))
+    return out
+
+
+def _instant(by_year: dict, ratio):
+    out = []
+    for y, total in by_year.items():
+        out.append(_fact(total * ratio, f"{y}-12-31", "10-K", f"{y + 1}-01-29", None, y, "FY"))
+        for _, b in Q_DATES:
+            out.append(_fact(total * ratio, f"{y}-{b}", "10-Q", f"{y}-{b[:2]}-28", None, y, "Q"))
+    return out
+
+
+def sec_companyfacts():
+    rev = SEC_REVENUE
+    old = {y: v for y, v in rev.items() if y <= 2020}
+    new = {y: v for y, v in rev.items() if y >= 2021}
+    usd = lambda facts: {"units": {"USD": facts}}  # noqa: E731
+    gaap = {
+        # tag switch: SalesRevenueNet up to FY2020, RevenueFromContract... from FY2021
+        "SalesRevenueNet": usd(_flow(old)),
+        "RevenueFromContractWithCustomerExcludingAssessedTax": usd(_flow({**new})),
+        "CostOfRevenue": usd(_flow(rev, 0.80)),
+        "OperatingIncomeLoss": usd(_flow(rev, 0.10)),
+        "ResearchAndDevelopmentExpense": usd(_flow(rev, 0.05)),
+        "NetIncomeLoss": usd(_flow(rev, 0.08)),
+        "NetCashProvidedByUsedInOperatingActivities": usd(_flow(rev, 0.15)),
+        "PaymentsToAcquirePropertyPlantAndEquipment": usd(_flow(rev, 0.09)),
+        "ShareBasedCompensation": usd(_flow(rev, 0.02)),
+        "EarningsPerShareDiluted": {"units": {"USD/shares": _flow({y: v / 3.5e9 for y, v in rev.items()}, 0.08)}},
+        "WeightedAverageNumberOfDilutedSharesOutstanding": {"units": {"shares": [
+            f for f in _flow({y: 3.5e9 for y in rev}, ytd=False)]}},
+        "CashAndCashEquivalentsAtCarryingValue": usd(_instant(rev, 0.20)),
+        "LongTermDebtNoncurrent": usd(_instant(rev, 0.05)),
+        "AssetsCurrent": usd(_instant(rev, 0.50)),
+        "LiabilitiesCurrent": usd(_instant(rev, 0.30)),
+        "Assets": usd(_instant(rev, 1.20)),
+        "Liabilities": usd(_instant(rev, 0.50)),
+        "StockholdersEquity": usd(_instant(rev, 0.70)),
+    }
+    # weighted-average shares: quarterly values must equal ~3.5B (not 22% of it)
+    for f in gaap["WeightedAverageNumberOfDilutedSharesOutstanding"]["units"]["shares"]:
+        f["val"] = 3.5e9
+    # restatement: the FY2023 10-K originally said 96.0B; the FY2024 10-K restated it to 96.8B
+    gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"].append(
+        _fact(96.0e9, "2023-12-31", "10-K", "2024-01-20", "2023-01-01", 2023, "FY"))
+    return {"cik": 1318605, "entityName": "Tesla, Inc.", "facts": {
+        "dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": [
+            _fact(3.40e9, "2025-01-20", "10-K", "2025-01-29"), _fact(3.45e9, "2025-10-15", "10-Q", "2025-10-23")]}}},
+        "us-gaap": gaap}}
+
+
+def sec_submissions():
+    forms = ["10-Q", "8-K", "4", "10-K", "8-K"]
+    return {"cik": "0001318605", "name": "Tesla, Inc.", "tickers": ["TSLA"], "exchanges": ["Nasdaq"],
+            "sicDescription": "Motor Vehicles & Passenger Car Bodies", "fiscalYearEnd": "1231",
+            "filings": {"recent": {
+                "form": forms, "accessionNumber": [f"0001628280-25-00000{i}" for i in range(5)],
+                "filingDate": ["2025-10-23", "2025-10-22", "2025-10-01", "2025-01-29", "2025-01-29"],
+                "reportDate": ["2025-09-30", "2025-10-22", "", "2024-12-31", "2025-01-29"],
+                "items": ["", "2.02,9.01", "", "", "2.02"],
+                "primaryDocument": ["tsla-20250930.htm", "ex99.htm", "f4.xml", "tsla-20241231.htm", "ex99.htm"]}}}
 
 
 def bapi(data):
@@ -114,8 +210,10 @@ def route(path: str, q: dict, body):
     if path.endswith("/rwa/dynamic/ai"):
         return bapi(TSTOCK_DYNAMIC)
     if path.endswith("/rwa/meta/ai"):
-        return bapi({"companyInfo": {"companyName": "Apple Inc.", "industry": "Consumer Electronics", "ceo": "Tim Cook",
-                                     "conceptsEn": ["Smartphones"]}})
+        return bapi({"name": "Apple (Ondo Tokenized)", "dailyAttestationReports": "/static/att/daily.pdf",
+                     "companyInfo": {"companyName": "Apple Inc.", "industry": "Consumer Electronics", "ceo": "Tim Cook",
+                                     "conceptsEn": ["Smartphones"], "homepageUrl": "https://www.apple.com",
+                                     "description": "Designs iPhone, Mac and services."}})
     if path.endswith("/rwa/market/status/ai"):
         return bapi({"openState": True, "nextOpen": "2026-11-28T09:00:00Z", "nextClose": "2026-11-27T21:00:00Z"})
     if path.endswith("/dex/market/token/kline/ai"):
@@ -151,6 +249,14 @@ def route(path: str, q: dict, body):
         return {"symbols": [{"symbol": "AAPL"}]}
     if path == "/api/v3/ping":
         return {}
+    if path == "/files/company_tickers.json":
+        return SEC_TICKERS
+    if path == "/api/xbrl/companyfacts/CIK0001318605.json":
+        return sec_companyfacts()
+    if path == "/submissions/CIK0001318605.json":
+        return sec_submissions()
+    if path.startswith("/api/xbrl/companyfacts/") or path.startswith("/submissions/"):
+        return 404, {"message": "NoSuchKey"}
     return 404, {"msg": f"fake has no route for {path}"}
 
 

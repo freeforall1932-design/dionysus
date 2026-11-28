@@ -24,7 +24,7 @@ per unit) and the gate fails if a unit is missing from it or from this page.
 | `skills/universal-agent-context` | every session in one of the owner's repos | never (always on) |
 | `skills/lua-game-modding` | Lua mod hooks, engine boundaries, input safety or fake-engine tests | no Lua game mod involved |
 | `skills/qt6-cmake-cpp` | the build entry point is CMake + `find_package(Qt6 …)` | no Qt 6 CMake target |
-| `projects/binance-intel` | gathering/processing Binance crypto or stock data for free, or what Binance AI Pro / Bibi can do | anything not about Binance market data |
+| `projects/binance-intel` | gathering/processing Binance crypto or stock data for free (incl. SEC EDGAR company financials), or what Binance AI Pro / Bibi can do | anything not about Binance market data |
 | `projects/kobold-cli` | the task is KoboldCpp-on-Colab as a pooled endpoint for the AI team, or its owner test notebook | any other project; relying on the endpoint until W-021 terms evidence exists |
 | `research/modding-engines-2026-10-14.md` | choosing modding/RE tooling or a route | not about modding |
 | `research/skills-repo-and-unified-2026-10-14.md` | deciding where skills live or how the process layer composes with a writing register | inside-project work |

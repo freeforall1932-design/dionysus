@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import string
 import time
 import urllib.error
 import urllib.parse
@@ -83,13 +84,15 @@ def _qs_value(v):
 class Client:
     def __init__(self, transport: Transport | None = None, *, store: RawStore | None = None,
                  api_key: str | None = None, retries: int = 2, backoff: float = 1.0,
-                 min_interval: float = 0.15, sleep: Callable[[float], None] = time.sleep):
+                 min_interval: float = 0.15, sleep: Callable[[float], None] = time.sleep,
+                 cache_dir: str | os.PathLike | None = None):
         self.transport = transport or urllib_transport()
         self.store = store
         self.api_key = api_key if api_key is not None else os.environ.get("BINANCE_API_KEY")
         self.retries, self.backoff, self.min_interval = retries, backoff, min_interval
         self._sleep = sleep
         self._last_call: dict[str, float] = {}
+        self.cache_dir = Path(cache_dir) if cache_dir else None
         self._host_down: dict[str, str] = {}  # host key -> first network error (fail fast afterwards)
         self.calls: list[str] = []  # names of endpoints called (handy for tests / debugging)
 
@@ -109,27 +112,43 @@ class Client:
             if "chainId" in p and "binanceChainId" not in p:
                 p["binanceChainId"] = str(p.pop("chainId"))
             p.setdefault("requestId", str(uuid.uuid4()))
+        if "cik" in p:  # SEC wants 10-digit zero-padded CIKs
+            p["cik"] = str(p["cik"]).strip().upper().removeprefix("CIK").zfill(10)
         missing = [k for k in e.required if k not in p]
         if missing:
             raise BintelError(f"{name}: missing required parameter(s): {', '.join(missing)}")
+        path_keys = [f for _, f, _, _ in string.Formatter().parse(e.path) if f]
+        path = e.path.format(**{k: urllib.parse.quote(str(p[k]), safe="") for k in path_keys})
+        query = {k: v for k, v in p.items() if k not in path_keys}
         headers = {"Accept": "application/json", "User-Agent": "bintel/0.1", **e.headers}
+        if e.host.startswith("sec"):
+            headers["User-Agent"] = os.environ.get("BINTEL_SEC_USER_AGENT") or "bintel/0.1 research tool (set BINTEL_SEC_USER_AGENT)"
         if e.auth == "apikey":
             if not self.api_key:
                 raise BintelError(f"{name} needs BINANCE_API_KEY (a read-only key is enough; no secret/signature used)")
             headers["X-MBX-APIKEY"] = self.api_key
-        url = ep.host_url(e.host) + e.path
+        url = ep.host_url(e.host) + path
         body = None
         if e.method == "GET":
-            if p:
-                url += "?" + urllib.parse.urlencode({k: _qs_value(v) for k, v in p.items()})
+            if query:
+                url += "?" + urllib.parse.urlencode({k: _qs_value(v) for k, v in query.items()})
         else:
             headers["Content-Type"] = "application/json"
-            body = json.dumps(p).encode()
+            body = json.dumps(query).encode()
         return e, url, headers, body, p
 
     # ------------------------------------------------------------------- call
+    def _cache_path(self, e: ep.Endpoint, url: str) -> Path | None:
+        if not (self.cache_dir and e.cache_ttl):
+            return None
+        return self.cache_dir / f"{e.name.replace('.', '-')}_{hashlib.sha1(url.encode()).hexdigest()[:12]}.json"
+
     def call(self, name: str, **params):
         e, url, headers, body, p = self.build(name, params)
+        cpath = self._cache_path(e, url)
+        if cpath and cpath.exists() and time.time() - cpath.stat().st_mtime < e.cache_ttl:
+            self.calls.append(name + " (cache)")
+            return json.loads(cpath.read_text(encoding="utf-8"))
         host = e.host
         if host in self._host_down:
             raise BintelError(f"skipped {name}: host {ep.host_url(host)} unreachable earlier ({self._host_down[host]})")
@@ -166,6 +185,9 @@ class Client:
         self.calls.append(name)
         if self.store is not None:
             self.store.save(name, url, p, payload)
+        if cpath:
+            cpath.parent.mkdir(parents=True, exist_ok=True)
+            cpath.write_text(json.dumps(payload), encoding="utf-8")
         if e.envelope == "bapi" and isinstance(payload, dict) and "code" in payload:
             code = str(payload.get("code"))
             if code not in ("000000", "0", "200"):

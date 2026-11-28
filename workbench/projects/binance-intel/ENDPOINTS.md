@@ -94,3 +94,13 @@ Every row is callable as `python -m bintel raw <name> key=value ...`. All are fr
 | meme.rush | POST | web3.binance.com | chainId, rankType | Launchpad lifecycle: rankType 10=New 20=Finalizing 30=Migrated |
 | meme.topics | GET | web3.binance.com | chainId, rankType, sort | AI hot-topic discovery with associated tokens |
 | wallet.positions | GET | web3.binance.com | address, chainId, offset | Any public wallet's token holdings + 24h change (BSC/Base/Solana) |
+
+## Company financials: SEC EDGAR (free, official; set BINTEL_SEC_USER_AGENT)
+
+| Name | Method | Host | Required | What you get |
+|---|---|---|---|---|
+| sec.tickers | GET | www.sec.gov | - | Ticker -> CIK map for every SEC filer (~10k companies) |
+| sec.submissions | GET | data.sec.gov | cik | Company profile (SIC industry, fiscal year end, exchanges) + recent filings (10-K, 10-Q, 8-K earnings) |
+| sec.company_facts | GET | data.sec.gov | cik | Every reported financial figure (income statement, balance sheet, cash flow, EPS, shares) for all years |
+| sec.company_concept | GET | data.sec.gov | cik, taxonomy, tag | Full history of one XBRL concept for one company, e.g. taxonomy=us-gaap tag=Revenues |
+| sec.frames | GET | data.sec.gov | taxonomy, tag, unit, period | One concept across ALL companies for one period (screening), e.g. tag=Revenues unit=USD period=CY2024 |
