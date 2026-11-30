@@ -22,6 +22,7 @@ from .media import video_to_english_srt
 from .providers import ProviderError, TranslationRequest, get_provider
 from .review import overrun_message
 from .settings import AppSettings
+from .s2st import run_file_s2st
 from .subtitle_io import (
     load_subtitle_file,
     parse_srt,
@@ -640,6 +641,66 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             _json_response(
                 handler, 200, {**STATE.to_json(), "live": get_session().to_json()}
             )
+            return
+
+        if method == "POST" and path == "/api/s2st":
+            # File speech-to-speech scaffold (B16): ASR→MT→TTS→SRT+WAV
+            from pathlib import Path as P
+
+            from .media import classify as _classify
+
+            ctype = (handler.headers.get("Content-Type") or "").lower()
+            sidecar = None
+            if "application/json" in ctype:
+                data = _read_json(handler)
+                if not data.get("path"):
+                    raise ValueError("path required in JSON body")
+                media = P(str(data["path"]))
+                size = media.stat().st_size if media.is_file() else 0
+                if data.get("sidecar_srt"):
+                    sidecar = P(str(data["sidecar_srt"]))
+                    if not sidecar.is_file():
+                        sidecar = None
+                if data.get("provider"):
+                    STATE.settings.provider = str(data["provider"])
+            else:
+                name = P(str(query.get("name") or ["input.mp4"])[0]).name
+                kind = _classify(P(name))
+                cap = MAX_AUDIO if kind == "audio" else (MAX_VIDEO or None)
+                MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+                tmp = MEDIA_ROOT / f"s2st_{int(time.time() * 1000)}_{name}"
+                size = _stream_body_to_file(
+                    handler, tmp, max_size=cap if cap else None
+                )
+                media = tmp
+                for cand in (
+                    tmp.with_suffix(".srt"),
+                    tmp.parent / f"{tmp.stem}_en.srt",
+                    tmp.parent / f"{tmp.stem}.srt",
+                ):
+                    if cand.is_file():
+                        sidecar = cand
+                        break
+
+            out_root = MEDIA_ROOT / f"s2st_out_{int(time.time() * 1000)}"
+            result = run_file_s2st(
+                media,
+                out_root,
+                translator_provider=STATE.settings.provider or "mock",
+                api_key=STATE.settings.gemini_api_key or None,
+                target_language=STATE.settings.target_language or "en",
+                quality=STATE.settings.quality,
+                glossary=dict(STATE.settings.glossary or {}) or None,
+                sidecar_srt=sidecar,
+                make_audio=str(query.get("audio", ["1"])[0]) != "0",
+            )
+            payload = {
+                **STATE.to_json(),
+                "s2st": result.to_json(),
+                "bytes": size,
+            }
+            STATE.message = result.message[:200]
+            _json_response(handler, 200 if result.ok else 400, payload)
             return
 
         if method == "POST" and path == "/api/assistant":

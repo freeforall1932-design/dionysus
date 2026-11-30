@@ -209,7 +209,24 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
         <button type="button" class="action good" id="btn-vid-dl">Download SRT</button>
       </div>
 
-    </section>
+    
+      <div class="banner" style="margin-top:1rem">
+        <strong>Local S2S (B16 · Yandex-Dub-like):</strong> file → ASR → translate → English TTS →
+        <code>dub_en.srt</code> + <code>dub_en.wav</code>. Stages are <em>mock</em> until
+        faster-whisper / NLLB / Kokoro are installed — pipeline &amp; UI are ready.
+      </div>
+      <div class="toolbar">
+        <label>Audio/Video for dub
+          <input type="file" id="s2st-file" accept="video/*,audio/*,.mp4,.mkv,.mov,.wav,.mp3" />
+        </label>
+        <button type="button" class="action" id="btn-s2st-run" disabled>Run local S2S</button>
+      </div>
+      <div id="s2st-status" class="placeholder" style="padding:0.75rem">Pick a file (optional sidecar .srt next to it on the server is used as ASR).</div>
+      <div class="row-actions hidden" id="s2st-actions">
+        <button type="button" class="action good" id="btn-s2st-srt">Download EN SRT</button>
+        <button type="button" class="action secondary" id="btn-s2st-audio">Download EN WAV</button>
+      </div>
+</section>
 
     
     <section id="tab-batch" class="hidden">
@@ -664,6 +681,67 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
         inp.value = "revise cue " + id;
         inp.focus();
       }
+    });
+
+
+    // ---- Local S2S (B16) ----
+    let s2stFile = null;
+    let s2stLast = null;
+    document.getElementById("s2st-file").addEventListener("change", (e) => {
+      s2stFile = (e.target.files && e.target.files[0]) || null;
+      document.getElementById("btn-s2st-run").disabled = !s2stFile;
+      document.getElementById("s2st-status").textContent = s2stFile
+        ? s2stFile.name + " ready (" + (s2stFile.size / (1024 * 1024)).toFixed(1) + " MB)"
+        : "Pick a file.";
+    });
+    document.getElementById("btn-s2st-run").addEventListener("click", async () => {
+      if (!s2stFile) return;
+      const st = document.getElementById("s2st-status");
+      st.textContent = "Upstreaming + ASR→MT→TTS… " + s2stFile.name;
+      document.getElementById("btn-s2st-run").disabled = true;
+      document.getElementById("s2st-actions").classList.add("hidden");
+      try {
+        const res = await fetch("/api/s2st?name=" + encodeURIComponent(s2stFile.name), {
+          method: "POST",
+          headers: { "Content-Type": s2stFile.type || "application/octet-stream" },
+          body: s2stFile,
+        });
+        const data = await res.json();
+        if (data.error || !data.s2st || !data.s2st.ok) {
+          st.textContent = (data.s2st && data.s2st.message) || data.error || "S2S failed";
+          return;
+        }
+        s2stLast = data.s2st;
+        st.textContent =
+          data.s2st.message +
+          (data.s2st.warnings && data.s2st.warnings.length
+            ? "\n" + data.s2st.warnings.join("\n")
+            : "");
+        document.getElementById("s2st-actions").classList.remove("hidden");
+        if (data.message) setStatus(data.message, "");
+      } catch (err) {
+        st.textContent = String(err);
+      } finally {
+        document.getElementById("btn-s2st-run").disabled = !s2stFile;
+      }
+    });
+    document.getElementById("btn-s2st-srt").addEventListener("click", () => {
+      if (!s2stLast) return;
+      const blob = new Blob(["\ufeff" + (s2stLast.srt_content || "")], {
+        type: "text/plain;charset=utf-8",
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "dub_en.srt";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    document.getElementById("btn-s2st-audio").addEventListener("click", () => {
+      if (!s2stLast || !s2stLast.out_audio) return;
+      // server path not downloadable via browser without endpoint — open API if we add one
+      st = document.getElementById("s2st-status");
+      st.textContent =
+        "WAV on server: " + s2stLast.out_audio + " (download endpoint later; SRT is client-side)";
     });
 
 // ---- Assistant ----

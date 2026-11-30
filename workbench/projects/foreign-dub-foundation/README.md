@@ -139,3 +139,5 @@ python3 package_webui.py --out DIST
 - **License:** original prototype code for this project. Prior art cited only (SubTranslator MIT patterns, VideoLingo Apache-2.0 chunking idea) — no AGPL/unknown-license code copied.
 
 - **Local dub stack (researched):** [docs/s2st-cpu-stack.md](docs/s2st-cpu-stack.md) — faster-whisper + NLLB-600M + Kokoro for UK/RU→EN on weak CPUs.
+
+- **Local S2S scaffold (B16):** Video tab → Run local S2S (`app/s2st.py`) — mock ASR/MT/TTS until models installed.

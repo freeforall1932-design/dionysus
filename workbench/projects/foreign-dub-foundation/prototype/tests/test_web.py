@@ -93,8 +93,25 @@ class TestWebApi(unittest.TestCase):
             self._post("/api/translate", {"provider": "gemini"})
         self.assertEqual(ctx.exception.code, 400)
         body = ctx.exception.read().decode("utf-8")
-        # missing key OR M0 gate are both acceptable denials
-        self.assertTrue("GEMINI_API_KEY" in body or "M0" in body, body)
+        # missing key is the expected denial after M0 wiring
+        self.assertTrue("GEMINI_API_KEY" in body or "Gemini" in body, body)
+        STATE.settings.provider = "mock"  # do not leak into later tests
+
+
+
+    def test_s2st_json_path(self) -> None:
+        import tempfile
+        from pathlib import Path as P
+
+        from app.s2st import MockTtsStage
+
+        with tempfile.TemporaryDirectory() as td:
+            media = P(td) / "a.wav"
+            MockTtsStage().synthesize("x", 3.0, media)
+            s = self._post("/api/s2st", {"path": str(media), "provider": "mock"})
+            self.assertTrue(s.get("s2st", {}).get("ok"), s.get("s2st"))
+            self.assertGreaterEqual(s["s2st"]["cue_count"], 1)
+            self.assertTrue(s["s2st"]["out_srt"])
 
 
 if __name__ == "__main__":

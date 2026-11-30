@@ -25,7 +25,7 @@
 | **B13** | Windowed exe — browser **and** native Qt windeployqt path | **in progress** | gifscythe packaging note | Option A Widgets / Option B QWebEngine embed |
 | **B14** | Tray / single-instance / autostart | **none** | polish | |
 | **B15** | Android client | **now (owner 2026-11-30)** | see RELATED_PROJECTS Hermes+S2S section | 1) WebView shell of our UI 2) then ALAD/live-translate patterns (MIT/Apache) for capture+Live |
-| **B16** | Local S2ST cascade (Yandex-Dub-like files) | **recommended (researched)** | owner weak PC | **faster-whisper + NLLB-600M int8 + Kokoro** — see `docs/s2st-cpu-stack.md`; Seamless = NC/too big |
+| **B16** | Local S2ST cascade (Yandex-Dub-like files) | **scaffold on UI** (`app/s2st.py`, `/api/s2st`) | whisper/NLLB/Kokoro later | Mock ASR/MT/TTS + EN SRT/WAV; stages pluggable — `docs/s2st-cpu-stack.md` |
 | **B17** | Burn English subs into video (ffmpeg) | **none** | ffmpeg on target | |
 | **B18** | Job history UI | partial (disk cache) | — | |
 
