@@ -338,3 +338,60 @@ def video_to_english_srt(
         preview_path=preview_path,
         extra={"timing_note": "existing SRT timings are exact; ASR timings need M0 word timestamps"},
     )
+
+
+def burn_subtitles(
+    video: Path,
+    srt: Path,
+    out_mp4: Path,
+    *,
+    style: str = "",
+    keep_audio: bool = True,
+) -> Path:
+    """Render SRT onto video with ffmpeg `subtitles` (libass) — B17.
+
+    Optional `style` is ASS force_style e.g. `FontSize=24,OutlineColour=&H000000&`.
+    Raises ProviderError if ffmpeg/libass missing or command fails.
+    """
+    ffmpeg = find_ffmpeg()
+    if not ffmpeg:
+        raise ProviderError(
+            "ffmpeg not found on PATH — install ffmpeg to burn subtitles (B17)."
+        )
+    if not video.is_file():
+        raise ProviderError(f"video missing: {video}")
+    if not srt.is_file():
+        raise ProviderError(f"srt missing: {srt}")
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+
+    # Escape path for filter graph: backslashes and colons (Windows drive)
+    def _esc(path: Path) -> str:
+        s = str(path.resolve())
+        s = s.replace("\\", "/")
+        s = s.replace(":", "\\:")
+        s = s.replace("'", "\\'")
+        return s
+
+    vf = f"subtitles={_esc(srt)}"
+    if style:
+        # libass force_style — escape commas carefully inside filter
+        vf += f":force_style='{style}'"
+
+    cmd = [ffmpeg, "-y", "-i", str(video), "-vf", vf]
+    if keep_audio:
+        cmd += ["-c:a", "copy"]
+    else:
+        cmd += ["-an"]
+    # re-encode video (required for filter)
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", str(out_mp4)]
+
+    import subprocess
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired as exc:
+        raise ProviderError("burn-in timed out") from exc
+    if proc.returncode != 0 or not out_mp4.is_file():
+        tail = (proc.stderr or "")[-500:]
+        raise ProviderError(f"burn-in failed: {tail}")
+    return out_mp4

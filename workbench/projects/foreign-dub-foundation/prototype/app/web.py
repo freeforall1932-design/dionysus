@@ -18,7 +18,7 @@ from .assistant import handle_command
 from .batch import run_batch
 from .cues import SubtitleDocument
 from .live import get_session, start_file_session, stop_session
-from .media import video_to_english_srt
+from .media import burn_subtitles, video_to_english_srt
 from .providers import ProviderError, TranslationRequest, get_provider
 from .review import overrun_message
 from .settings import AppSettings
@@ -526,16 +526,9 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 )
             finally:
                 # Keep work_audio + preview under work/; drop only huge source after success
-                try:
-                    if (
-                        result is not None
-                        and result.ok
-                        and tmp.is_file()
-                        and tmp.stat().st_size > 200 * 1024 * 1024
-                    ):
-                        tmp.unlink(missing_ok=True)
-                except Exception:
-                    pass
+                # Keep source video for B17 burn-in (owner: no video size cap).
+                # Cleanup is manual / future job-history GC.
+                _ = (result, tmp)  # intentionally no unlink
             if result is None:
                 raise ProviderError("processing failed before result")
             payload = {
@@ -543,6 +536,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 "video": result.__dict__,
                 "index": idx.to_json(),
                 "bytes": size,
+                "media_path": str(tmp),
                 "limit_note": (
                     "audio max 1 GiB; video unlimited (streamed)"
                     if kind == "video"
@@ -640,6 +634,53 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
         if method == "GET" and path == "/api/live":
             _json_response(
                 handler, 200, {**STATE.to_json(), "live": get_session().to_json()}
+            )
+            return
+
+        if method == "POST" and path == "/api/burn":
+            # B17: burn EN SRT onto a server-side video path (ffmpeg libass)
+            from pathlib import Path as P
+
+            data = _read_json(handler)
+            video = P(str(data.get("video_path") or ""))
+            if not video.is_file():
+                raise ValueError("video_path required and must exist on server")
+            srt_content = str(data.get("srt_content") or "")
+            if data.get("srt_path"):
+                srt = P(str(data["srt_path"]))
+                if not srt.is_file():
+                    raise ValueError("srt_path not found")
+            elif srt_content.strip():
+                MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+                srt = MEDIA_ROOT / f"burn_{int(time.time() * 1000)}.srt"
+                srt.write_text(srt_content, encoding="utf-8")
+            else:
+                raise ValueError("srt_path or srt_content required")
+            out = MEDIA_ROOT / f"{video.stem}_burned.mp4"
+            style = str(data.get("style") or "")
+            try:
+                out_path = burn_subtitles(video, srt, out, style=style)
+            except ProviderError as exc:
+                _json_response(
+                    handler,
+                    400,
+                    {**STATE.to_json(), "burn": {"ok": False, "message": str(exc)}},
+                )
+                return
+            STATE.message = f"Burned subs → {out_path.name}"
+            _json_response(
+                handler,
+                200,
+                {
+                    **STATE.to_json(),
+                    "burn": {
+                        "ok": True,
+                        "message": STATE.message,
+                        "out_path": str(out_path),
+                        "size_bytes": out_path.stat().st_size,
+                        "video_path": str(video),
+                    },
+                },
             )
             return
 

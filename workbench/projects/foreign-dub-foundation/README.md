@@ -141,3 +141,10 @@ python3 package_webui.py --out DIST
 - **Local dub stack (researched):** [docs/s2st-cpu-stack.md](docs/s2st-cpu-stack.md) — faster-whisper + NLLB-600M + Kokoro for UK/RU→EN on weak CPUs.
 
 - **Local S2S scaffold (B16):** Video tab → Run local S2S (`app/s2st.py`) — mock ASR/MT/TTS until models installed.
+
+## Android (B15)
+
+WebView shell lives in [`android/`](android/README.md). Open in Android Studio; points at `http://10.0.2.2:8765` (emulator) or your PC LAN IP.
+
+- **Burn-in (B17):** Video tab → Burn EN subs (ffmpeg libass).
+- **Android (B15):** WebView shell in [`android/`](android/README.md).

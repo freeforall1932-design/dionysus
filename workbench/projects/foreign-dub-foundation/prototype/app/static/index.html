@@ -226,6 +226,23 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
         <button type="button" class="action good" id="btn-s2st-srt">Download EN SRT</button>
         <button type="button" class="action secondary" id="btn-s2st-audio">Download EN WAV</button>
       </div>
+
+      <div class="banner" style="margin-top:1rem">
+        <strong>Burn-in (B17, optional):</strong> hardcode English SRT onto the video with
+        ffmpeg (libass). Needs ffmpeg on the server. Output: <code>*_burned.mp4</code>.
+      </div>
+      <div class="toolbar">
+        <label>Video path (server) — set after Process
+          <input type="text" id="burn-video" placeholder="/path/to/video.mp4" style="min-width:22rem" />
+        </label>
+        <button type="button" class="action secondary" id="btn-burn" disabled>Burn EN subs → MP4</button>
+      </div>
+      <div id="burn-status" class="placeholder" style="padding:0.75rem">
+        Process a video first (fills path), or paste a server path. Uses last English SRT (process or S2S).
+      </div>
+      <div class="row-actions hidden" id="burn-actions">
+        <button type="button" class="action good" id="btn-burn-dl">Download burned MP4</button>
+      </div>
 </section>
 
     
@@ -391,13 +408,14 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
     });
     $("#btn-close-settings").addEventListener("click", () => showTab("subtitles"));
     $("#btn-save-settings").addEventListener("click", async () => {
-      const s = await const gtext = $("#set-glossary").value || "";
+      const gtext = $("#set-glossary").value || "";
       const glossary = {};
       for (const line of gtext.split(/\n+/)) {
         const i = line.indexOf("=");
         if (i > 0) glossary[line.slice(0, i).trim()] = line.slice(i + 1).trim();
       }
-      await api("/api/settings", { glossary,
+      const s = await api("/api/settings", {
+        glossary,
         target_language: $("#set-target").value.trim() || "en",
         gemini_api_key: $("#set-key").value,
         provider: $("#provider").value,
@@ -495,6 +513,8 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
         body: buf,
       });
       const data = await res.json();
+        if (data.video && data.video.content) lastSrtContent = data.video.content;
+        if (data.media_path) { lastMediaPath = data.media_path; document.getElementById('burn-video').value = data.media_path; _burnSync(); }
       if (data.error || (data.video && !data.video.ok)) {
         $("#vid-status").textContent = (data.error || (data.video && data.video.message) || "Failed");
         return;
@@ -684,7 +704,57 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
     });
 
 
-    // ---- Local S2S (B16) ----
+    
+    // ---- Burn-in (B17) ----
+    let burnLast = null;
+    let lastSrtContent = "";
+    let lastMediaPath = "";
+    const _burnSync = () => {
+      const vp = document.getElementById("burn-video").value.trim();
+      document.getElementById("btn-burn").disabled = !(vp && lastSrtContent);
+    };
+    document.getElementById("burn-video").addEventListener("input", _burnSync);
+    // capture SRT + path from process / s2st
+    const _origRender = window.render;
+    // hook via status updates — set in process handlers below
+    document.getElementById("btn-burn").addEventListener("click", async () => {
+      const video_path = document.getElementById("burn-video").value.trim();
+      const st = document.getElementById("burn-status");
+      if (!video_path || !lastSrtContent) {
+        st.textContent = "Need video path + English SRT (run Process or S2S first).";
+        return;
+      }
+      st.textContent = "Burning with ffmpeg… (can take a minute)";
+      document.getElementById("btn-burn").disabled = true;
+      document.getElementById("burn-actions").classList.add("hidden");
+      try {
+        const res = await fetch("/api/burn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ video_path, srt_content: lastSrtContent }),
+        });
+        const data = await res.json();
+        if (!data.burn || !data.burn.ok) {
+          st.textContent = (data.burn && data.burn.message) || data.error || "Burn failed";
+          return;
+        }
+        burnLast = data.burn;
+        st.textContent = data.burn.message + " (" + data.burn.size_bytes + " bytes)";
+        document.getElementById("burn-actions").classList.remove("hidden");
+      } catch (e) {
+        st.textContent = String(e);
+      } finally {
+        _burnSync();
+      }
+    });
+    document.getElementById("btn-burn-dl").addEventListener("click", () => {
+      if (!burnLast) return;
+      // fetch binary via a small download endpoint would be better; use path note for now
+      document.getElementById("burn-status").textContent =
+        "Server file: " + burnLast.out_path + " (download API next; open path on host)";
+    });
+
+// ---- Local S2S (B16) ----
     let s2stFile = null;
     let s2stLast = null;
     document.getElementById("s2st-file").addEventListener("change", (e) => {
