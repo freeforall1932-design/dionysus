@@ -127,22 +127,13 @@ jobs:
           kill $EPID || true
           wait $EPID 2>/dev/null || true
 
-      - name: Stage exe for upload
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path DIST | Out-Null
-          if (-not (Test-Path "dist/SubtitleStudioWeb.exe")) {
-            Get-ChildItem -Recurse dist | Format-Table Name,Length
-            throw "dist/SubtitleStudioWeb.exe missing"
-          }
-          Copy-Item -Force "dist/SubtitleStudioWeb.exe" "DIST/SubtitleStudioWeb.exe"
-          Copy-Item -Force "DIST_HOW_TO_RUN.txt" "DIST/HOW_TO_RUN.txt"
-          Get-ChildItem DIST | Format-Table Name,Length
-
       - name: Upload Windows exe artifact
         uses: actions/upload-artifact@v6
         with:
           name: subtitle-studio-web-windows-exe
-          path: workbench/projects/foreign-dub-foundation/prototype/DIST/*
+          path: |
+            workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb.exe
+            workbench/projects/foreign-dub-foundation/prototype/DIST_HOW_TO_RUN.txt
           if-no-files-found: error
           retention-days: 30
+          # flat file names in the zip: SubtitleStudioWeb.exe + HOW_TO_RUN.txt
