@@ -137,3 +137,5 @@ python3 package_webui.py --out DIST
 - **Tested here:** 22 unit tests (SRT/VTT integrity, mock, overrun, batching, web API); web index + sample/translate/export paths hit headless; PySide6 installs in `.venv`.
 - **Not verifiable here:** interactive Qt window (`libGL` missing); live Google quotas; Live Translate free/paid on your project; Windows loopback. Web UI **is** verified headless (HTTP smoke + tests).
 - **License:** original prototype code for this project. Prior art cited only (SubTranslator MIT patterns, VideoLingo Apache-2.0 chunking idea) — no AGPL/unknown-license code copied.
+
+- **Local dub stack (researched):** [docs/s2st-cpu-stack.md](docs/s2st-cpu-stack.md) — faster-whisper + NLLB-600M + Kokoro for UK/RU→EN on weak CPUs.

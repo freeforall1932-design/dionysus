@@ -42,3 +42,7 @@ Found: **`gifscythe` → `docs/notes/QT_WINDEPLOYQT_DESKTOP_PACKAGING.md`**
 
 - apt/debian mirrors blocked → used **npm** static binaries → `~/.local/bin/ffmpeg` + `ffprobe`
 - **Your PC:** `winget install ffmpeg` (you already have it)
+
+---
+
+**UK/RU → EN speech-to-speech on weak CPU/iGPU:** see [s2st-cpu-stack.md](s2st-cpu-stack.md).
