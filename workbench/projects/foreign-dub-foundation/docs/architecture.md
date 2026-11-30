@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30  
 **Stack to validate:** Python 3.11+ · PySide6 · FFmpeg · official Google GenAI SDK  
-**First code:** `../prototype/` (P1 shell + mocked providers)
+**First code:** [prototype/](../prototype/README.md) (P1 shell + mocked providers)
 
 ## Products
 

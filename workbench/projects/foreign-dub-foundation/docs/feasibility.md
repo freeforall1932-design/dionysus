@@ -11,7 +11,7 @@
 | **Failed** | Tried and did not work |
 | **Untested** | Not yet run (needs credentials, hardware, or time) |
 
-> Until the spike completes, treat everything in `../PLAN.md` §3 as **Documented (secondary sources) / Untested**.
+> Until the spike completes, treat everything in [PLAN.md](../PLAN.md) §3 as **Documented (secondary sources) / Untested**.
 
 ---
 

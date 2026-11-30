@@ -8,7 +8,7 @@ This is **foundation / proof UI**, not the full product. Live Interpreter (P2) a
 
 - UI shape inspired by [skychenqianhang-hub/Subtitle-translator](https://github.com/skychenqianhang-hub/Subtitle-translator) (MIT): two modes, local keys, cue table
 - Context-chunk translation idea from [Huanshere/VideoLingo](https://github.com/Huanshere/VideoLingo) (Apache-2.0)
-- See `../RELATED_PROJECTS.md`
+- See [RELATED_PROJECTS.md](../RELATED_PROJECTS.md)
 
 ## Run
 

@@ -23,6 +23,6 @@ Verify Google model IDs, quotas, privacy terms, and two demos **before** buildin
 
 ## Related
 
-- Plan: `../PLAN.md`  
-- Prior art: `../RELATED_PROJECTS.md`  
-- Prototype shell: `../prototype/`  
+- Plan: [PLAN.md](../PLAN.md)  
+- Prior art: [RELATED_PROJECTS.md](../RELATED_PROJECTS.md)  
+- Prototype shell: [prototype/](../prototype/README.md)  
