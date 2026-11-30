@@ -1,0 +1,59 @@
+# indicator-engine — TradingView-compatible indicator engine (clean-room)
+
+**Status:** CP-0 complete (skeleton, schemas, plan, verification). Nothing is
+reverse engineered yet. Next gate: CP-1 behavior catalog.
+
+**What this is.** A pure, testable implementation of the Tier-1/Tier-2 trading
+indicators (SMA, EMA, RSI, MACD, Bollinger Bands, ATR, VWAP, Stochastic, ADX,
+Supertrend, Ichimoku) and the settings/plot contract around them, targeting
+numeric parity with what TradingView renders on the same OHLCV input.
+
+**How it gets there.** Public, published mathematical definitions (Wilder 1978,
+Appel, Bollinger, Ichimoku Sanjin, the standard ADX/Supertrend formulations) plus
+our **own** probes: values read off our own licensed account, our own browser
+DevTools sessions, and public exchange data (Binance `kline` endpoints). The
+engine is built from those, not from anyone's bundle.
+
+**What this is not.** It does not redistribute TradingView code, minified
+bundles, proprietary datasets, text, icons, layout assets, name or logo, and it
+does not claim to be TradingView. See [constraints](docs/constraints.md) — this
+is a deliberate, written boundary, not an accident, and the boundary is exactly
+why the tier gates in [PLAN.md](PLAN.md) are *numeric parity*, not *copying*.
+
+## Layout
+
+| Path | What lives there |
+|---|---|
+| `docs/constraints.md` | The rulebook every later step obeys (scope, evidence, licensing, sign-off) |
+| `docs/verification-2026-11-30.md` | The Windows-msix vs Linux-deb claim, checked against the artifacts |
+| `docs/dispatch-2026-11-30.md` | Which requested CP-0 actions were executed, which were declined and why |
+| `docs/catalog/` | CP-1 per-indicator UI/settings/plot catalog |
+| `docs/conventions.md` | CP-3 edge-case conventions (seeding, warm-up, NaN) resolved from **observation**, not from decompiled source |
+| `specs/` | CP-4 one authoritative spec per indicator |
+| `schemas/` | Machine-checked JSON Schemas for probes, specs and parity reports |
+| `src/indicators/` | CP-6 implementations (pure functions, no DOM, no network) |
+| `tests/` | Synthetic-math unit tests plus spec-conformance tests |
+| `fixtures/` | Committed probe values (our own data only — see constraints §4) |
+| `parity/` | CP-7 harness and reports |
+| `tools/` | Schema validator and fixture tooling (stdlib only) |
+
+## Run the gates
+
+```sh
+cd workbench/projects/indicator-engine
+python3 tools/validate_schemas.py            # schemas are valid JSON Schema + the example probes validate
+python3 tools/validate_schemas.py --selftest # proves the validator can fail
+node --test tests/*.test.js                           # engine unit tests (node:test, no dependencies)
+python3 tools/check_docs.py                  # PLAN/STATUS consistency
+```
+
+From the repository root, `python3 skills/validate_skills.py` must also stay
+green (it checks the backticked paths in this project's markdown).
+
+## Conventions
+
+- No runtime dependencies. Node's `node:test` for tests, Python stdlib for tooling.
+- Every indicator is a pure function `(bars: Bar[], settings) => Series`.
+- Warm-up is `null`, never `0`, and never silently back-filled.
+- A number in `fixtures/` must name where it came from (symbol, interval, source,
+  capture time) and be re-derivable from the committed capture.

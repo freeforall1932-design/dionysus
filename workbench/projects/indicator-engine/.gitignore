@@ -1,0 +1,8 @@
+# CP-0: proprietary artifacts are never committed here.
+*.deb
+*.msix
+*.dmg
+*.asar
+*.AppImage
+vendor/
+parity/parity-report.json

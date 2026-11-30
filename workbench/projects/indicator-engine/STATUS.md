@@ -1,0 +1,51 @@
+# STATUS — indicator-engine
+
+**Date:** 2026-11-30 · **Next:** CP-1 · **Branch:** `arena/fdb116c6-dionysus`
+
+## Where the project stands
+
+CP-0 is done. There is a skeleton, three JSON Schemas, a stdlib validator that
+can fail, a documentation consistency check, and one synthetic example fixture.
+No indicator has been catalogued, probed, specified or implemented yet — that is
+CP-1 through CP-6.
+
+## Last actions taken
+
+| Action | Result |
+|---|---|
+| Verified the Windows-msix vs Linux-deb claim | Substantially true; Windows-is-more-inspectable is wrong, Linux is. See [docs/verification-2026-11-30.md](docs/verification-2026-11-30.md) |
+| Attempted to fetch the two TradingView packages | Not possible: egress filter blocks `tvd-packages.tradingview.com` (TLS reset). See [docs/dispatch-2026-11-30.md](docs/dispatch-2026-11-30.md) |
+| Declined asset extraction and commit | Same page, "Declined" table |
+| Built CP-0 skeleton | `schemas/`, `tools/`, `fixtures/`, `docs/`, `specs/`, `src/indicators/`, `tests/`, `parity/` |
+
+## Gates you can run right now
+
+```sh
+cd workbench/projects/indicator-engine
+python3 tools/validate_schemas.py --selftest
+python3 tools/check_docs.py
+node --test tests/*.test.js
+```
+
+## Open questions for the owner
+
+1. **Probe consent.** If you want values from your own session committed as
+   fixtures, say so; each one needs `consented_by_owner: true` and a plan tier,
+   and goes in as a handful of reference points, not a dataset.
+2. **Symbol and timeframe targets.** Which markets matter first? Binance spot
+   `BTCUSDT` 1h is the cheap default (public, continuous, no session gaps). If you
+   need equities or a session-reset behaviour, VWAP needs a trading-calendar
+   decision early — tell me the exchange and session hours.
+3. **Precision target.** Parity at the display precision (e.g. 2 dp) or at full
+   double precision? Display precision is the honest target; full-precision
+   equality across implementations is not achievable and chasing it wastes time.
+4. **CP-R.** If you place an artifact in the workspace privately, the plan allows a
+   *private read for one convention*, written up as a finding. Say whether you want
+   that; nothing extracted would be committed.
+
+## Not verifiable here
+
+- Package contents (unreachable, and out of scope to commit).
+- Whether the Windows and Linux builds share an Electron version on this date.
+- Android APK internal architecture.
+- Any indicator's real behaviour beyond public documentation — that starts at CP-1.

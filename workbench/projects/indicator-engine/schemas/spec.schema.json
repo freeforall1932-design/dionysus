@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/freeforall1932-design/dionysus/schemas/spec.schema.json",
+  "title": "Indicator specification (machine mirror)",
+  "description": "Machine-checkable companion to specs/<indicator>.md. Inputs become the settings dialog; outputs become the plotted series; algorithm steps must cite public mathematics or a dated observation.",
+  "type": "object",
+  "required": ["schema_version", "indicator", "display_name", "tier", "status", "inputs", "outputs", "warmup", "algorithm", "evidence"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "indicator": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "display_name": { "type": "string", "minLength": 1 },
+    "tier": { "type": "integer", "minimum": 1, "maximum": 3 },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "observed", "verified", "shipped", "blocked"],
+      "description": "draft = written, unproven; observed = reproduces probes; verified = probes + edge cases pass; shipped = in release; blocked = cannot reproduce from allowed inputs."
+    },
+    "category": {
+      "type": "string",
+      "enum": ["trend", "momentum", "volatility", "volume", "overlay"]
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]*$" },
+          "title": { "type": "string" },
+          "type": { "type": "string", "enum": ["integer", "float", "source", "resolution", "bool", "enum", "color"] },
+          "default": {},
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number" },
+          "options": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "style"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]*$" },
+          "title": { "type": "string" },
+          "style": { "type": "string", "enum": ["line", "histogram", "area", "band", "shape", "label"] },
+          "pane": { "type": "string", "enum": ["main", "separate"] },
+          "unit": { "type": "string" }
+        }
+      }
+    },
+    "warmup": {
+      "type": "object",
+      "required": ["bars", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "bars": { "type": ["integer", "string"], "description": "Exact count, or a formula string when it depends on inputs" },
+        "description": { "type": "string" }
+      }
+    },
+    "nan_policy": {
+      "type": "string",
+      "enum": ["null-until-warm", "first-value-fills-warmup", "null-on-gap", "held-last"],
+      "description": "How gaps and warm-up are represented. Must match src/ and the probes."
+    },
+    "session_reset": {
+      "type": "string",
+      "description": "When the series restarts (e.g. VWAP per session). 'none' when it never resets."
+    },
+    "algorithm": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered steps. Each step is math a reader can implement without our code.",
+      "items": {
+        "type": "object",
+        "required": ["step", "statement", "evidence"],
+        "additionalProperties": false,
+        "properties": {
+          "step": { "type": "integer", "minimum": 1 },
+          "statement": { "type": "string" },
+          "evidence": {
+            "type": "string",
+            "enum": ["public-formula", "dated-observation", "fixture-match", "open-question"]
+          },
+          "reference": { "type": "string" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["kind", "note"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["book", "paper", "public-doc", "own-probe", "fixture", "observation"]
+          },
+          "note": { "type": "string" },
+          "url": { "type": "string" },
+          "date": { "type": "string", "format": "date" }
+        }
+      }
+    },
+    "probe_ids": { "type": "array", "items": { "type": "string" } },
+    "open_questions": { "type": "array", "items": { "type": "string" } }
+  }
+}

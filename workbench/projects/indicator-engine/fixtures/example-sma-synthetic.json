@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "sma-synthetic-example",
+  "indicator": "sma",
+  "display_name": "Simple Moving Average",
+  "symbol": "BINANCE:BTCUSDT",
+  "interval": "1h",
+  "settings": { "length": 3, "source": "close" },
+  "source": { "kind": "synthetic", "note": "Hand-built 5-bar series used by tests/examples; not a market capture." },
+  "captured_at": "2026-11-30T00:00:00Z",
+  "bars": [
+    { "t": 0, "o": 100, "h": 102, "l": 99, "c": 101, "v": 10 },
+    { "t": 3600000, "o": 101, "h": 103, "l": 100, "c": 102, "v": 11 },
+    { "t": 7200000, "o": 102, "h": 104, "l": 101, "c": 103, "v": 12 },
+    { "t": 10800000, "o": 103, "h": 105, "l": 102, "c": 104, "v": 13 },
+    { "t": 14400000, "o": 104, "h": 106, "l": 103, "c": 105, "v": 14 }
+  ],
+  "expected": [
+    { "t": 0, "output": "sma", "value": null },
+    { "t": 3600000, "output": "sma", "value": null },
+    { "t": 7200000, "output": "sma", "value": 102 },
+    { "t": 10800000, "output": "sma", "value": 103 },
+    { "t": 14400000, "output": "sma", "value": 104 }
+  ],
+  "tolerance": { "absolute": 1e-9, "note": "Synthetic arithmetic: exact to double precision." }
+}
