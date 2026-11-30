@@ -71,3 +71,38 @@ From **SmartSub / YouDub**:
 | NOASSERTION / unknown | Do not copy until license file is read |
 
 This prototype’s original code is written fresh for this project; third-party projects are cited as prior art only.
+
+## Hermes + speech-to-speech neighbors (added 2026-11-30)
+
+There is **no single “Hermes”** — several unrelated projects share the name:
+
+| Project | Stars | License | What it is | Fit for us |
+|---|---:|---|---|---|
+| [CcQunResearch/Hermes](https://github.com/CcQunResearch/Hermes) | research | check repo | **Hermes the Polyglot** (WWW ’26): LLM **interlingual subtitling** — speaker diarization + terms + expressiveness (Qwen2.5-14B). ArXiv:2602.00597 | **Ideas only** (glossary/TI, speaker-aware lines) — trains its own 14B model; not our free-API path |
+| [Digueti/Hermes-voice-proxy](https://github.com/Digueti/Hermes-voice-proxy) | 0 | **none** | Real-time **voice proxy**: system audio → AssemblyAI + Gemini translate → **VB-Audio virtual mic** back into Zoom/Teams; live subs | **Architecture twin for B2/B11** (virtual mic + loopback) — **do not copy code** (no license) |
+| [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | ~267k | MIT | General **agent** (CLI/Discord) with STT/TTS voice mode — **not** subtitle localization | Different product; TTS provider patterns only if needed |
+| [vokasug/hermes-skill…](https://github.com/vokasug/hermes-skill-translated-video-subtitles) | 0 | MIT | “Hermes Agent” skill: whisper → translate → **burn-in** SRT | Burn-in script ideas (B17) |
+
+### Closest **subtitle + speech-to-speech** peers (not named Hermes)
+
+| Project | Stars | License | Overlap |
+|---|---:|---|---|
+| [VUILabsAI/Luna-Translator](https://github.com/VUILabsAI/Luna-Translator) | ~2.6k | Apache-2.0 | Self-hosted **live captions + translated audio** (S2S) |
+| [FaQxD233/gemini-live-translate](https://github.com/FaQxD233/gemini-live-translate) | ~56 | none | **Windows** floating live subs via Gemini Live; WASAPI loopback; TTS optional |
+| [navidseyedain/ALAD-Mobile](https://github.com/navidseyedain/ALAD-Mobile) | ~76 | **MIT** | **Android** system-audio → Gemini Live Translate → **dub + dual subs** (B15 north star) |
+| [luoxiaoxin123/live-translate](https://github.com/luoxiaoxin123/live-translate) | ~43 | **Apache-2.0** | **Android** live subs; media/mic capture; overlay; ~10 min WS reconnect; export MD |
+| [google-gemini/gemini-live-translate-livekit](https://github.com/google-gemini/gemini-live-translate-livekit) | ~52 | Apache-2.0 | Official-ish **Live Translate + LiveKit** sample |
+| [weisunglee/obs-live-translate](https://github.com/weisunglee/obs-live-translate) | ~20 | **GPL-2.0** | OBS plugin S2S — **pattern only**, GPL: no code copy into proprietary |
+| [PolyTalkIO/polytalk](https://github.com/PolyTalkIO/polytalk) | ~79 | **AGPL-3.0** | Privacy S2S (Whisper+Piper) — **AGPL: no code copy** |
+| [kensonhui/Realtime-Speech-to-Speech-Translation](https://github.com/kensonhui/Realtime-Speech-to-Speech-Translation) | ~72 | none | Socket S2S + **virtual mic** (older) |
+
+### Borrow vs avoid
+
+- **Borrow patterns (MIT/Apache):** ALAD (Android capture + Live Translate), luoxiaoxin live-translate (session resume every ~10 min), Luna-Translator UX, Subtitle-translator (already our UI north star).
+- **Do not copy code:** PolyTalk (AGPL), obs-live-translate (GPL-2), Hermes-voice-proxy (no license), FaQxD233 (no license).
+- **Hermes academic paper:** cite for terminology/diarization ideas; not a drop-in product.
+
+### B15 Android recommendation
+
+1. **Ship first:** Android **WebView** shell over our existing web UI (fast, reuses API).
+2. **Then (M0+):** patterns from **ALAD-Mobile (MIT)** + **luoxiaoxin/live-translate (Apache-2.0)** for MediaProjection + Gemini Live — not a full fork unless license-checked.
