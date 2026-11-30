@@ -46,6 +46,32 @@ python run.py
 Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 `~/.foreign-dub-foundation/settings.json` (never commit it).
 
+## How the web UI solves the Qt problem
+
+| | Desktop (`run.py`) | Web (`run_web.py`) |
+|---|---|---|
+| UI toolkit | PySide6 (Qt) | Browser + one HTML file |
+| System deps | `libGL`, display server, Qt libs | **None** (Python stdlib only) |
+| Headless CI / sandbox | Import fails without GL | **Works** — HTTP API tests |
+| Window | Native widgets | Tabs in the browser |
+| Same core? | Yes — `cues`, `subtitle_io`, providers | Yes — identical |
+
+**CI artifact:** `.github/workflows/subtitle-studio-web.yml` runs on changes to
+this project. It byte-compiles, runs all unit tests **without installing Qt**,
+proves `PySide6` is not required for the web path, smoke-tests
+sample → translate → export over HTTP, then uploads a portable zip
+(`subtitle-studio-web`) you can unpack and run with `python3 run_web.py`.
+
+A Windows Qt packaging job is stubbed with `if: false` so web CI never depends
+on OpenGL. Enable it only after M0 go if you still want a native shell.
+
+Local package (same as CI):
+
+```bash
+cd workbench/projects/foreign-dub-foundation/prototype
+python3 package_webui.py --out DIST
+```
+
 ## Contents
 
 | Path | Role |

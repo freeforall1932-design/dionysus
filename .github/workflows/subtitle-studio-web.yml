@@ -1,0 +1,112 @@
+# Headless CI for the Foreign → English Subtitle Studio web UI.
+#
+# Why this exists (Qt problem):
+#   The desktop shell needs PySide6 + system OpenGL (libGL). Linux runners and
+#   many sandboxes do not provide a display stack, so Qt UIs fail to import.
+#   The web UI is Python stdlib only: the browser renders the window. CI can
+#   prove the product path (parse → translate → export) without Qt, then ship
+#   a portable zip artifact.
+#
+# Qt is NOT installed here on purpose. A future windows-qt job can build the
+# native shell separately once M0/go is decided.
+
+name: subtitle-studio-web
+
+on:
+  push:
+    paths:
+      - "workbench/projects/foreign-dub-foundation/**"
+      - ".github/workflows/subtitle-studio-web.yml"
+  pull_request:
+    paths:
+      - "workbench/projects/foreign-dub-foundation/**"
+      - ".github/workflows/subtitle-studio-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-ui:
+    name: Headless tests + web artifact (no Qt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: workbench/projects/foreign-dub-foundation/prototype
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Python version (stdlib only — no pip install required for web UI)
+        run: python3 --version
+
+      - name: Byte-compile prototype (catches syntax errors without Qt)
+        run: python3 -m compileall -q app tests run_web.py package_webui.py
+
+      - name: Unit tests (core + web API; no display, no API key)
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Prove PySide6 is NOT required for the web path
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          assert importlib.util.find_spec("PySide6") is None, "runner unexpectedly has PySide6"
+          # importing web UI must not pull Qt
+          from app.web import create_server, STATE
+          assert "Qt" not in create_server.__module__
+          print("ok: web UI imports without PySide6")
+          PY
+
+      - name: HTTP smoke (bind localhost, sample → translate → export)
+        run: |
+          python3 run_web.py --host 127.0.0.1 --port 8765 &
+          echo $! > /tmp/web.pid
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8765/api/state >/dev/null; then break; fi
+            sleep 0.2
+          done
+          curl -sf http://127.0.0.1:8765/ | grep -q "Subtitle Studio"
+          curl -sf -X POST http://127.0.0.1:8765/api/sample | grep -q '"has_doc": true'
+          curl -sf -X POST http://127.0.0.1:8765/api/translate \
+            -H 'Content-Type: application/json' \
+            -d '{"provider":"mock"}' | grep -q '"translated_count"'
+          curl -sf "http://127.0.0.1:8765/api/export?mode=target_only&format=srt" | grep -q -- "-->"
+          kill "$(cat /tmp/web.pid)" || true
+
+      - name: Package portable web UI artifact
+        run: python3 package_webui.py --out DIST
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: subtitle-studio-web
+          path: workbench/projects/foreign-dub-foundation/prototype/DIST/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # Optional native shell — kept separate so web CI never depends on Qt/GL.
+  # Disabled until M0 go and a real Windows packaging need: flip `if: false` off
+  # when you want a PyInstaller build (still needs Qt on the runner).
+  windows-qt-optional:
+    name: Windows Qt shell (optional, not required)
+    if: false
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: workbench/projects/foreign-dub-foundation/prototype
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install desktop deps
+        run: pip install -r requirements.txt pyinstaller
+      - name: Unit tests (with Qt available)
+        run: python -m unittest discover -s tests -v
+      - name: Package note
+        run: echo "PyInstaller packaging for run.py can be added after M0 go"

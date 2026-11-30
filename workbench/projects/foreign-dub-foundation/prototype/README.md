@@ -60,3 +60,15 @@ Settings → API key is stored in `~/.foreign-dub-foundation/settings.json` (git
 - [x] Mock path needs no network / no API key
 - [ ] Real Gemini translate after M0 research gate
 - [ ] Video → subtitles, live audio, dub mix (later milestones)
+
+## CI
+
+GitHub Actions workflow `.github/workflows/subtitle-studio-web.yml`:
+
+1. Compiles + unit tests **without Qt**
+2. Asserts `PySide6` is not installed / not imported on the web path
+3. HTTP smoke: sample → mock translate → export
+4. Uploads artifact `subtitle-studio-web` (portable zip from `package_webui.py`)
+
+That is how this project dodges the Qt/`libGL` problem in CI: **the product UI
+runs in the browser; CI only needs Python.**
