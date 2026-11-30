@@ -314,8 +314,9 @@
     $("#btn-vid-play").addEventListener("click", () => {
       const f = $("#vid-file").files && $("#vid-file").files[0];
       if (!f) { $("#vid-status").textContent = "Choose a file first."; return; }
-      if (f.size > 1024 * 1024 * 1024) {
-        $("#vid-status").textContent = "File exceeds 1 GiB limit.";
+      const isAudio = (f.type || "").startsWith("audio/") || /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name);
+      if (isAudio && f.size > 1024 * 1024 * 1024) {
+        $("#vid-status").textContent = "Audio exceeds 1 GiB limit.";
         return;
       }
       if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
@@ -333,12 +334,14 @@
     $("#btn-vid-run").addEventListener("click", async () => {
       const f = $("#vid-file").files && $("#vid-file").files[0];
       if (!f) { $("#vid-status").textContent = "Choose a file first."; return; }
-      if (f.size > 1024 * 1024 * 1024) {
-        $("#vid-status").textContent = "File exceeds 1 GiB — not uploading.";
+      const isAudio = (f.type || "").startsWith("audio/") || /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name);
+      if (isAudio && f.size > 1024 * 1024 * 1024) {
+        $("#vid-status").textContent = "Audio exceeds 1 GiB — not uploading.";
         return;
       }
       $("#vid-status").textContent =
-        "Streaming " + (f.size / (1024 * 1024)).toFixed(1) + " MB to server + processing… (large files take a while)";
+        "Streaming " + (f.size / (1024 * 1024)).toFixed(1) +
+        " MB to disk (index → strip audio → process). Video is not fully decoded for the index.";
       $("#vid-actions").classList.add("hidden");
       const buf = await f.arrayBuffer();
       const res = await fetch("/api/video/upload?name=" + encodeURIComponent(f.name), {

@@ -47,8 +47,12 @@ def _resolve_static() -> Path:
 
 STATIC_DIR = _resolve_static()
 MAX_BODY = 8 * 1024 * 1024  # 8 MiB for JSON/text bodies
-MAX_MEDIA = 1024 * 1024 * 1024  # 1 GiB hard cap for audio/video
+# Owner rule: 1 GiB cap is for AUDIO only. Video has no size cap (streamed to disk).
+MAX_AUDIO = 1024 * 1024 * 1024
+MAX_VIDEO = 0  # 0 = unlimited
 MEDIA_ROOT = Path.home() / ".foreign-dub-foundation" / "media"
+# keep MAX_MEDIA as alias for audio for older tests
+MAX_MEDIA = MAX_AUDIO
 
 
 class AppState:
@@ -104,7 +108,14 @@ STATE = AppState()
 
 
 def _json_response(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def _default(o):
+        if hasattr(o, "to_json"):
+            return o.to_json()
+        if hasattr(o, "__dict__"):
+            return {k: v for k, v in o.__dict__.items() if not k.startswith("_")}
+        return str(o)
+
+    body = json.dumps(payload, ensure_ascii=False, default=_default).encode("utf-8")
     handler.send_response(code)
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
@@ -122,13 +133,20 @@ def _text_response(handler: BaseHTTPRequestHandler, code: int, text: str, ctype:
     handler.wfile.write(body)
 
 
-def _stream_body_to_file(handler: BaseHTTPRequestHandler, dest: Path) -> int:
-    """Write request body to dest in chunks (safe for ~1 GiB media)."""
+def _stream_body_to_file(
+    handler: BaseHTTPRequestHandler, dest: Path, max_size: int | None = None
+) -> int:
+    """Write request body to dest in chunks (no full-RAM buffer)."""
+    if max_size is None:
+        max_size = MAX_MEDIA
     length = int(handler.headers.get("Content-Length") or 0)
     if length <= 0:
         raise ValueError("Empty upload")
-    if length > MAX_MEDIA:
-        raise ValueError(f"File too large ({length} bytes). Max is 1 GiB.")
+    if max_size and length > max_size:
+        limit_gb = max_size / (1024**3)
+        raise ValueError(
+            f"File too large ({length} bytes). Limit is {limit_gb:.0f} GiB for this type."
+        )
     dest.parent.mkdir(parents=True, exist_ok=True)
     remaining = length
     chunk = 1024 * 1024
@@ -456,36 +474,100 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             name = P(str(query.get("name") or ["input.mp4"])[0]).name
             MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
             tmp = MEDIA_ROOT / f"upload_{int(time.time() * 1000)}_{name}"
-            size = _stream_body_to_file(handler, tmp)
+            from .media import classify
+
+            kind = classify(tmp if tmp.suffix else P(name))
+            # resolve kind from name before upload
+            kind = classify(P(name))
+            cap = MAX_AUDIO if kind == "audio" else (MAX_VIDEO or None)
+            # For video: unlimited — only guard absurd Content-Length absence
+            if kind == "video":
+                cap = None  # no cap
+            size = _stream_body_to_file(handler, tmp, max_size=cap if cap else None)
+            # For audio enforce after knowing name-based kind when cap set
+            if kind == "audio" and size > MAX_AUDIO:
+                tmp.unlink(missing_ok=True)
+                raise ValueError("Audio exceeds 1 GiB limit.")
+
             out = MEDIA_ROOT / f"{tmp.stem}_en.srt"
+            work = MEDIA_ROOT / f"work_{tmp.stem}"
+            # INDEX first (ffprobe metadata only — no full decode)
+            from .media import index_media
+
+            idx = index_media(tmp)
+            # If this is video, process (strip audio) — keep original on disk until done
+            result = None
             try:
                 result = video_to_english_srt(
                     tmp,
                     out,
                     translator_provider=STATE.settings.provider or "mock",
                     quality=STATE.settings.quality,
+                    work_dir=work,
+                    make_preview=True,
                 )
             finally:
-                # keep srt; drop large media after process to free disk
+                # Keep work_audio + preview under work/; drop only huge source after success
                 try:
-                    if tmp.is_file() and tmp.stat().st_size > 50 * 1024 * 1024:
+                    if (
+                        result is not None
+                        and result.ok
+                        and tmp.is_file()
+                        and tmp.stat().st_size > 200 * 1024 * 1024
+                    ):
                         tmp.unlink(missing_ok=True)
-                except OSError:
+                except Exception:
                     pass
+            if result is None:
+                raise ProviderError("processing failed before result")
             payload = {
                 **STATE.to_json(),
                 "video": result.__dict__,
+                "index": idx.to_json(),
                 "bytes": size,
+                "limit_note": (
+                    "audio max 1 GiB; video unlimited (streamed)"
+                    if kind == "video"
+                    else "audio max 1 GiB"
+                ),
             }
+            # serialize index nested in result
+            if payload.get("video") and isinstance(payload["video"].get("index"), object):
+                if payload["video"].get("index") is not None and hasattr(
+                    payload["video"]["index"], "to_json"
+                ):
+                    payload["video"]["index"] = payload["video"]["index"].to_json()
             if result.ok and result.out_path:
                 payload["video"]["content"] = Path(result.out_path).read_text(
                     encoding="utf-8-sig"
                 )
+            # preview proxy: expose as base64 only if small; else path note
+            if result.preview_path:
+                pp = Path(result.preview_path)
+                if pp.is_file() and pp.stat().st_size <= 8 * 1024 * 1024:
+                    import base64
+
+                    payload["video"]["preview_b64"] = base64.b64encode(
+                        pp.read_bytes()
+                    ).decode("ascii")
+                    payload["video"]["preview_name"] = "preview_proxy.mp4"
             STATE.message = result.message
             if not result.ok:
                 _json_response(handler, 400, payload)
                 return
             _json_response(handler, 200, payload)
+            return
+
+        if method == "POST" and path == "/api/media/index":
+            # Index-only: probe a server-side path without full decode / without upload
+            data = _read_json(handler)
+            from .media import index_media as _idx
+
+            path_s = str(data.get("path") or "")
+            if not path_s:
+                raise ValueError("path required")
+            idx = _idx(Path(path_s))
+            _json_response(handler, 200, {**STATE.to_json(), "index": idx.to_json()})
             return
 
         if method == "POST" and path == "/api/align/apply":

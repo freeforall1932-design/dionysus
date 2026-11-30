@@ -39,7 +39,7 @@
 | **P-4** | Tag → draft GitHub Release | **done** (`v0.3.0`) |
 | **P-5** | Publish release | **manual** — Releases → Publish |
 | **P-6** | Code-sign exe | **none** (needs cert) |
-| **P-7** | 1 GiB stream + play-to-verify | **done** |
+| **P-7** | Audio 1 GiB / video unlimited + play-to-verify + index-only probe | **done** |
 | **P-8** | Align offset CapCut-lite | **done** (global shift only) |
 
 ## C. Research (blocks many features)
@@ -49,14 +49,48 @@
 | **M0** | Model IDs, quotas, data terms, Live/ASR/TTS demos | **open** — `docs/feasibility.md` |
 | **M0b** | ffmpeg on your PC for non-wav process | **your environment** |
 
-## Suggested un-queue order
+## Un-queue order — easiest → hardest
 
-1. **M0** (unlocks B8–B11)  
-2. **B1 Batch** re-enable  
-3. **B10 real ASR**  
-4. **B2 + B11 Listen** (file first)  
-5. **B4 Dub**  
-6. B3 · B5 · B15 · B16  
+| # | Item | Why this difficulty |
+|---|---|---|
+| 1 | **B1 Batch re-enable** | Code/tests already exist; UI tab only |
+| 2 | **B7 bilingual polish** / **B18 job history** | UI over existing cache |
+| 3 | **B6 Glossary** | Prompt + settings JSON |
+| 4 | **B17 Burn-in subs** | One ffmpeg command once SRT trusted |
+| 5 | **M0 research** (do early — unlocks gated) | Docs + small paid/free tests, no UI |
+| 6 | **B8 Real Gemini translate** | Wire provider after M0 |
+| 7 | **B10 Real ASR** | Swap mock; need word timestamps for timing |
+| 8 | **B9 Cloud NMT fallback** | Second provider adapter |
+| 9 | **B2 Listen file (real Live Translate)** | Streaming + lag UX after M0 |
+| 10 | **B11 Speech-to-speech polish** | Reconnect, quotas, audio out |
+| 11 | **B4 Dub (TTS + fit)** | Duration fitting, mix, overruns |
+| 12 | **B3 System audio capture** | Windows loopback + feedback tests |
+| 13 | **B5 Full timeline editor** | Hardest UI |
+| 14 | **B16 Local Whisper/Kokoro** | Models, RAM, speed on your PC |
+| 15 | **B15 Android** | Separate platform |
+| — | B12–B14 packaging polish | After product works |
+
+**Queue without loading 1–4 GB files:** index-only path = `POST /api/media/index` (ffprobe metadata). Process path streams upload to disk, strips audio, optional low-res preview proxy — never decodes full video into RAM for the index.
+
+## Timing & dub answers (owner questions)
+
+### Will subtitles be timing-precise when generated?
+
+| Path | Timing precision |
+|---|---|
+| **Translate existing SRT/VTT** | **Exact** — app owns IDs/timestamps; model never rewrites them (enforced in code). |
+| **Video → ASR (current mock)** | **Not real** — synthetic cues for pipeline tests only. |
+| **Video → ASR (after M0)** | **As precise as Google word timestamps** — use word-level timing, not arrival time of text. Global drift → Align offset. |
+| **Live Listen** | Interpreter lags seconds; **not** export-grade timestamps without a separate alignment test. |
+
+### Do we need to adjust generated audio for dubbing?
+
+**Yes — assume you must fit TTS audio to each cue window** (speed/stretch, regenerate shorter, or flag overrun). Skipping fit means English track drifts off lips/sync. MVP rules already in PLAN: don’t truncate words; flag overruns; keep original track. **Not implemented yet** (B4 backlog).
+
+### File size rules (updated)
+
+- **Audio:** max **1 GiB**  
+- **Video:** **no size cap** — streamed to disk; **index only** for queue/metadata; strip audio to work; optional **preview proxy** (low-res) for watching while we work on audio/subtitles.
 
 ## Not on the app by design now
 

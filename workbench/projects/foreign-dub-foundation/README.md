@@ -56,7 +56,7 @@ Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 **Backlog (code exists, not on UI):** Batch folder · Listen/live · Dub · full CapCut timeline.  
 Owner clarified “queued” = later, not shipped tabs.
 
-**Limits:** media uploads **max 1 GiB** (streamed to disk). JSON/text bodies 8 MiB.
+**Limits:** **audio max 1 GiB** · **video no size cap** (stream to disk; index via ffprobe without full decode). JSON/text bodies 8 MiB. See BACKLOG for timing/dub answers.
 
 **Verify workflow:** pick file → *Play for verify* (browser local preview, no upload) → if subs early/late, *Align offset* → *Export shifted SRT* → play again.
 

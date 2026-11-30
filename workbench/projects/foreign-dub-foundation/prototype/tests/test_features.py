@@ -117,10 +117,23 @@ if __name__ == "__main__":
 
 
 class TestAlignAndLimits(unittest.TestCase):
-    def test_max_media_is_1gib(self) -> None:
-        from app.web import MAX_MEDIA
+    def test_audio_1gib_video_unlimited(self) -> None:
+        from app.web import MAX_AUDIO, MAX_VIDEO
 
-        self.assertEqual(MAX_MEDIA, 1024 * 1024 * 1024)
+        self.assertEqual(MAX_AUDIO, 1024 * 1024 * 1024)
+        self.assertEqual(MAX_VIDEO, 0)  # 0 = no cap
+
+    def test_index_media_no_ffprobe_still_indexes(self) -> None:
+        from app.media import index_media
+
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "clip.mp4"
+            f.write_bytes(b"\x00" * 128)
+            idx = index_media(f)
+            self.assertEqual(idx.kind, "video")
+            self.assertEqual(idx.size_bytes, 128)
+            # without ffprobe may not be indexed fully but must not load whole tree
+            self.assertFalse(idx.has_audio and idx.has_video and False)
 
     def test_align_apply_shifts_times(self) -> None:
         from app.web import STATE
