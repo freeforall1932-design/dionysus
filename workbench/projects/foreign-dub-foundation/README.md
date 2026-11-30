@@ -104,6 +104,7 @@ python3 package_webui.py --out DIST
 
 | Path | Role |
 |---|---|
+| [`BACKLOG.md`](BACKLOG.md) | Full backlog: hidden modules, gated Google features, packaging, M0 |
 | [`PLAN.md`](PLAN.md) | Combined foundation plan (Output B + A interfaces), agent brief, M0–M5 phases |
 | [`VERDICT.md`](VERDICT.md) | Scorecard: which of the two model answers won and why |
 | [`RELATED_PROJECTS.md`](RELATED_PROJECTS.md) | GitHub survey 2026-11-30; what we borrow vs write |
