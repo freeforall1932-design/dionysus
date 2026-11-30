@@ -1,3 +1,7 @@
 /dropins/
 __pycache__/
 *.pyc
+
+# foreign-dub-foundation prototype
+workbench/projects/foreign-dub-foundation/prototype/.venv/
+workbench/projects/foreign-dub-foundation/prototype/**/__pycache__/

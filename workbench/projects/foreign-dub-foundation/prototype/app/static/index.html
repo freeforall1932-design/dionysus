@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Foreign → English Subtitle Studio (web)</title>
+  <style>
+    :root {
+      --bg: #0f141a; --panel: #1a222c; --border: #2c3947;
+      --text: #e7eef5; --muted: #9aabbc;
+      --accent: #3d8bfd; --accent2: #2f9e6e;
+      --warn: #e6b84d; --err: #e35d6a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; }
+    header { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+      padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+      background: var(--panel); position: sticky; top: 0; z-index: 5; }
+    header h1 { font-size: 1rem; margin: 0 1rem 0 0; font-weight: 600; }
+    .tabs { display: flex; gap: 0.35rem; }
+    .tabs button { background: transparent; border: 1px solid var(--border);
+      color: var(--muted); padding: 0.4rem 0.85rem; border-radius: 6px; cursor: pointer; }
+    .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    main { padding: 1rem; max-width: 1100px; margin: 0 auto; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-bottom: 0.75rem; }
+    label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); }
+    select, input[type="text"], input[type="password"], textarea {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 0.45rem 0.55rem; font-size: 0.9rem; }
+    textarea { width: 100%; min-height: 140px; font-family: var(--mono); }
+    button.action { background: var(--accent); border: none; color: #fff;
+      padding: 0.5rem 0.9rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button.action.secondary { background: #334155; }
+    button.action.good { background: var(--accent2); }
+    button.action:disabled { opacity: 0.45; cursor: not-allowed; }
+    #status { font-size: 0.85rem; color: var(--muted); margin: 0.5rem 0 1rem; white-space: pre-wrap; }
+    #status.err { color: var(--err); }
+    #status.warn { color: var(--warn); }
+    table { width: 100%; border-collapse: collapse; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    th, td { border-bottom: 1px solid var(--border); padding: 0.45rem 0.55rem;
+      vertical-align: top; text-align: left; font-size: 0.88rem; }
+    th { color: var(--muted); font-weight: 600; background: #141b23; }
+    td.num { font-family: var(--mono); color: var(--muted); white-space: nowrap; }
+    td textarea { width: 100%; min-height: 3rem; border: 1px solid transparent; background: transparent; }
+    td textarea:focus { border-color: var(--accent); background: var(--bg); }
+    .src { color: #c5d4e3; }
+    .placeholder { border: 1px dashed var(--border); border-radius: 8px;
+      padding: 1.5rem; color: var(--muted); line-height: 1.5; }
+    .warns { color: var(--warn); font-size: 0.8rem; margin-top: 0.5rem; white-space: pre-wrap; }
+    .hidden { display: none !important; }
+    .row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    .assistant {
+    margin-top: 1rem; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel); padding: 0.75rem;
+  }
+  .assistant h2 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+  .chat-log {
+    max-height: 180px; overflow-y: auto; font-size: 0.85rem;
+    color: var(--muted); white-space: pre-wrap; margin-bottom: 0.5rem;
+    border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem;
+    background: var(--bg);
+  }
+  .chat-log .user { color: var(--accent); }
+  .chat-log .bot { color: var(--text); }
+  .quick { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem; }
+  .quick button {
+    background: #243041; border: 1px solid var(--border); color: var(--text);
+    border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+  }
+  .quick button:hover { border-color: var(--accent); }
+  .chat-row { display: flex; gap: 0.5rem; }
+  .chat-row input { flex: 1; }
+  .banner { background:#243041;border:1px solid var(--border);border-radius:8px;padding:.75rem;margin:.5rem 0;color:var(--muted);font-size:.9rem }
+  .row { display:flex; gap:.5rem; align-items:end; flex-wrap:wrap; margin:.5rem 0 }
+  footer { margin: 2rem 1rem; text-align: center; color: var(--muted); font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Subtitle Studio <span id="ver" style="color:var(--muted);font-weight:400"></span></h1>
+    <div class="tabs">
+      <button type="button" class="active" data-tab="subtitles">Subtitles</button>
+      <button type="button" data-tab="video">Video</button>
+      <button type="button" data-tab="batch">Batch</button>
+    </div>
+    <div style="flex:1"></div>
+    <button type="button" class="action secondary" id="btn-settings">Settings…</button>
+  </header>
+  <main>
+    <section id="tab-subtitles">
+      <div class="toolbar">
+        <button type="button" class="action secondary" id="btn-sample">Load sample</button>
+        <label>Upload .srt/.vtt
+          <input type="file" id="file-input" accept=".srt,.vtt,text/plain" />
+        </label>
+        <label>Provider
+          <select id="provider">
+            <option value="mock">Mock (offline)</option>
+            <option value="gemini">Gemini (M0 gate)</option>
+          </select>
+        </label>
+        <label>Quality
+          <select id="quality">
+            <option value="low">low</option>
+            <option value="medium" selected>medium</option>
+            <option value="high">high</option>
+          </select>
+        </label>
+        <label>Export
+          <select id="export-mode">
+            <option value="target_only">English only</option>
+            <option value="bilingual">Bilingual</option>
+            <option value="source_only">Source only</option>
+          </select>
+        </label>
+        <button type="button" class="action" id="btn-translate" disabled>Translate to English</button>
+        <button type="button" class="action good" id="btn-export" disabled>Export…</button>
+      </div>
+
+      <details style="margin-bottom:0.75rem">
+        <summary style="color:var(--muted);cursor:pointer">Paste subtitles instead of upload</summary>
+        <textarea id="paste-box" placeholder="Paste SRT or VTT here…" style="margin-top:0.5rem"></textarea>
+        <div class="row-actions">
+          <button type="button" class="action secondary" id="btn-paste">Load pasted text</button>
+        </div>
+      </details>
+
+      <div id="status">Loading…</div>
+      <div class="warns" id="warnings"></div>
+
+      <div id="table-wrap" class="hidden">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:3rem">ID</th>
+              <th style="width:5.5rem">Start</th>
+              <th style="width:5.5rem">End</th>
+              <th>Source</th>
+              <th>English (editable)</th>
+            </tr>
+          </thead>
+          <tbody id="cue-body"></tbody>
+        </table>
+      </div>
+      <p id="empty-hint" style="color:var(--muted)">Load sample, upload a file, or paste SRT/VTT.</p>
+    
+<div class="assistant" id="assistant">
+        <h2>Assistant (commands + chat)</h2>
+        <div class="chat-log" id="chat-log">Type a command or free text. <code>help</code> lists actions.
+Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API key.</div>
+        <div class="quick">
+          <button type="button" data-cmd="revise all">Revise all</button>
+          <button type="button" data-cmd="revise cue 1">Revise cue 1</button>
+          <button type="button" data-cmd="shift +0.5">Shift +0.5s</button>
+          <button type="button" data-cmd="shift -0.5">Shift −0.5s</button>
+          <button type="button" data-cmd="retranslate">Retranslate</button>
+          <button type="button" data-cmd="retry video">Retry video / fix audio</button>
+          <button type="button" data-cmd="help">Help</button>
+        </div>
+        <div class="chat-row">
+          <input type="text" id="chat-input" placeholder="e.g. revise all in Spanish · shift +1 · make cue 2 natural" />
+          <button type="button" class="action" id="btn-chat-send">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-video" class="hidden">
+      <div class="toolbar">
+        <label>Video (no size cap) or audio (max 1 GiB)
+          <input type="file" id="vid-file" accept="video/*,audio/*,.mp4,.mkv,.mov,.webm,.avi,.m4v,.mp3,.wav,.m4a" />
+        </label>
+        <button type="button" class="action secondary" id="btn-vid-play">Play for verify</button>
+        <button type="button" class="action" id="btn-vid-run">Process → English SRT</button>
+      </div>
+
+      <div class="banner">
+        <strong>Verify by watching:</strong> pick a file → <em>Play for verify</em> uses a local
+        preview (no upload). On process, the server <em>indexes</em> (ffprobe metadata only),
+        strips audio for subtitle work, optional light preview proxy. Use Align offset for timing.
+      </div>
+
+      <div id="vid-player-wrap" class="hidden" style="margin-bottom:0.75rem">
+        <video id="vid-player" controls style="width:100%;max-height:360px;background:#000;border-radius:8px"></video>
+        <div style="color:var(--muted);font-size:0.8rem;margin-top:0.35rem" id="vid-player-meta"></div>
+      </div>
+
+      <div class="row" style="gap:1rem;align-items:center;flex-wrap:wrap">
+        <label style="min-width:16rem">Align offset (seconds)
+          <input type="range" id="align-offset" min="-30" max="30" step="0.05" value="0" style="width:14rem" />
+        </label>
+        <span id="align-readout" style="font-family:var(--mono);color:var(--muted)">+0.00 s</span>
+        <button type="button" class="action secondary" id="btn-align-apply">Apply to loaded subs</button>
+        <button type="button" class="action secondary" id="btn-align-export">Export shifted SRT</button>
+        <button type="button" class="action secondary" id="btn-align-reset">Reset offset</button>
+      </div>
+      <div id="align-status" style="color:var(--muted);font-size:0.85rem;margin:0.5rem 0">
+        Load sample/subtitles first, then nudge offset while the video plays.
+      </div>
+
+      <div class="banner" style="margin-top:0.75rem">
+        <strong>Process</strong>: stream to disk → index (no full decode) → strip audio →
+        mock ASR → mock translate → SRT. Real Gemini ASR waits on M0.
+      </div>
+      <div id="vid-status" class="placeholder" style="padding:0.75rem">Choose a file to play or process.</div>
+      <div class="row-actions hidden" id="vid-actions">
+        <button type="button" class="action good" id="btn-vid-dl">Download SRT</button>
+      </div>
+
+    </section>
+
+    
+    <section id="tab-batch" class="hidden">
+      <div class="banner">
+        <strong>Batch:</strong> many .srt/.vtt at once → English, with cache/resume.
+        Re-enabled (B1). Mock works offline; Gemini after M0.
+      </div>
+      <div class="toolbar">
+        <label>Subtitle files (.srt/.vtt)
+          <input type="file" id="batch-files" accept=".srt,.vtt" multiple />
+        </label>
+        <label><span style="opacity:0">x</span>
+          <input type="checkbox" id="batch-cache" checked style="width:auto;align-self:center;margin-bottom:0.4rem" />
+          <span style="display:inline"> Use cache</span>
+        </label>
+        <button type="button" class="action" id="btn-batch-run" disabled>Translate all</button>
+      </div>
+      <div id="batch-status" class="placeholder" style="padding:0.75rem">Pick one or more subtitle files.</div>
+      <div id="batch-out"></div>
+
+      <h2 style="font-size:1rem;margin-top:1.25rem">Job history (cache)</h2>
+      <p style="color:var(--muted);font-size:0.85rem;margin-top:0">
+        B18 — translation cache entries from this machine. Click to inspect cue counts.
+      </p>
+      <div id="history-list" class="placeholder" style="padding:0.75rem">Loading…</div>
+      <div class="row-actions">
+        <button type="button" class="action secondary" id="btn-history-refresh">Refresh history</button>
+      </div>
+    </section>
+
+<section id="tab-settings" class="hidden">
+      <div class="toolbar" style="flex-direction:column;align-items:stretch">
+        <label>Target language
+          <input type="text" id="set-target" value="en" />
+        </label>
+        <label>Gemini API key (local only)
+          <input type="password" id="set-key" placeholder="optional until M0" autocomplete="off" />
+        </label>
+        <label>Glossary (Name=Correct form · one per line)
+          <textarea id="set-glossary" rows="4" placeholder="Aria=Ana&#10;Saruman=Saruman" style="min-height:4.5rem;font-family:var(--mono);font-size:0.8rem"></textarea>
+        </label>
+        <p style="color:var(--muted);font-size:0.8rem;margin:0">
+          Stored in <code>~/.foreign-dub-foundation/settings.json</code> on this machine.
+          Free-tier content may be used to improve Google products — confirm before private media.
+        </p>
+        <div class="row-actions">
+          <button type="button" class="action" id="btn-save-settings">Save settings</button>
+          <button type="button" class="action secondary" id="btn-close-settings">Back to Subtitles</button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer>
+    v0.4.1 · audio 1 GiB / video unlimited · Batch + history + glossary · assistant · mock needs no API key
+  </footer>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+    let state = null;
+    let editingGuard = false;
+
+    function setStatus(msg, kind) {
+      const el = $("#status");
+      el.textContent = msg || "";
+      el.className = kind || "";
+    }
+
+    function showTab(name) {
+      for (const t of ["subtitles", "video", "batch", "settings"]) {
+        const sec = document.getElementById("tab-" + t);
+        if (sec) sec.classList.toggle("hidden", t !== name);
+      }
+      document.querySelectorAll(".tabs button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === name);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function render(s) {
+      state = s;
+      const ver = document.getElementById('ver');
+      if (ver) ver.textContent = s.version ? 'v' + s.version + ' · web · no Qt' : 'web · no Qt';
+      if (s.error) setStatus(s.error, "err");
+      else setStatus(s.message || "", s.warnings && s.warnings.length ? "warn" : "");
+      $("#warnings").textContent = (s.warnings || []).join("\n");
+      $("#provider").value = s.provider || "mock";
+      $("#quality").value = s.quality || "medium";
+      $("#export-mode").value = s.export_mode || "target_only";
+      const has = !!s.has_doc && s.cue_count > 0;
+      $("#btn-translate").disabled = !has;
+      $("#btn-export").disabled = !has;
+      $("#table-wrap").classList.toggle("hidden", !has);
+      $("#empty-hint").classList.toggle("hidden", has);
+      if (!has) {
+        $("#cue-body").innerHTML = "";
+        return;
+      }
+      const body = $("#cue-body");
+      body.innerHTML = "";
+      s.cues.forEach((c, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+          '<td class="num">' + escapeHtml(c.id) + "</td>" +
+          '<td class="num">' + c.start.toFixed(3) + "</td>" +
+          '<td class="num">' + c.end.toFixed(3) + "</td>" +
+          '<td class="src">' + escapeHtml(c.source) + "</td>" +
+          "<td></td>";
+        const ta = document.createElement("textarea");
+        ta.value = c.target || "";
+        ta.placeholder = "English…";
+        ta.dataset.row = String(i);
+        ta.addEventListener("change", async () => {
+          if (editingGuard) return;
+          editingGuard = true;
+          try {
+            const res = await api("/api/edit", { row: i, target: ta.value });
+            render(res);
+          } finally {
+            editingGuard = false;
+          }
+        });
+        tr.lastElementChild.appendChild(ta);
+        body.appendChild(tr);
+      });
+    }
+
+    async function api(path, body) {
+      const opts =
+        body === undefined
+          ? {}
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            };
+      const res = await fetch(path, opts);
+      return res.json().catch(() => ({ error: "Bad response" }));
+    }
+
+    async function refresh() {
+      render(await api("/api/state"));
+    }
+
+    document.querySelectorAll(".tabs button").forEach((b) => {
+      b.addEventListener("click", () => showTab(b.dataset.tab));
+    });
+    $("#btn-settings").addEventListener("click", () => {
+      $("#set-target").value = (state && state.target_language) || "en";
+      $("#set-glossary").value = (state && state.glossary)
+        ? Object.entries(state.glossary).map(([k, v]) => k + "=" + v).join("\n")
+        : "";
+      showTab("settings");
+    });
+    $("#btn-close-settings").addEventListener("click", () => showTab("subtitles"));
+    $("#btn-save-settings").addEventListener("click", async () => {
+      const s = await const gtext = $("#set-glossary").value || "";
+      const glossary = {};
+      for (const line of gtext.split(/\n+/)) {
+        const i = line.indexOf("=");
+        if (i > 0) glossary[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+      }
+      await api("/api/settings", { glossary,
+        target_language: $("#set-target").value.trim() || "en",
+        gemini_api_key: $("#set-key").value,
+        provider: $("#provider").value,
+        quality: $("#quality").value,
+        export_mode: $("#export-mode").value,
+      });
+      $("#set-key").value = "";
+      render(s);
+      showTab("subtitles");
+    });
+    $("#btn-sample").addEventListener("click", async () => {
+      render(await api("/api/sample", {}));
+    });
+    $("#btn-paste").addEventListener("click", async () => {
+      render(await api("/api/paste", { text: $("#paste-box").value }));
+    });
+    $("#file-input").addEventListener("change", async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const buf = await f.arrayBuffer();
+      const res = await fetch("/api/upload?name=" + encodeURIComponent(f.name), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: buf,
+      });
+      render(await res.json());
+      ev.target.value = "";
+    });
+    $("#btn-translate").addEventListener("click", async () => {
+      $("#btn-translate").disabled = true;
+      try {
+        render(
+          await api("/api/translate", {
+            provider: $("#provider").value,
+            quality: $("#quality").value,
+          })
+        );
+      } finally {
+        if (state && state.has_doc) $("#btn-translate").disabled = false;
+      }
+    });
+    $("#btn-export").addEventListener("click", () => {
+      const mode = $("#export-mode").value;
+      window.location.href = "/api/export?mode=" + encodeURIComponent(mode);
+    });
+    $("#provider").addEventListener("change", async () => {
+      render(await api("/api/settings", { provider: $("#provider").value }));
+    });
+    $("#quality").addEventListener("change", async () => {
+      render(await api("/api/settings", { quality: $("#quality").value }));
+    });
+    $("#export-mode").addEventListener("change", async () => {
+      render(await api("/api/settings", { export_mode: $("#export-mode").value }));
+    });
+
+    // ---- Video: local preview (1 GiB OK — no server upload) ----
+    let videoSrt = "";
+    let videoObjectUrl = "";
+    $("#btn-vid-play").addEventListener("click", () => {
+      const f = $("#vid-file").files && $("#vid-file").files[0];
+      if (!f) { $("#vid-status").textContent = "Choose a file first."; return; }
+      const isAudio = (f.type || "").startsWith("audio/") || /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name);
+      if (isAudio && f.size > 1024 * 1024 * 1024) {
+        $("#vid-status").textContent = "Audio exceeds 1 GiB limit.";
+        return;
+      }
+      if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
+      videoObjectUrl = URL.createObjectURL(f);
+      const v = $("#vid-player");
+      v.src = videoObjectUrl;
+      $("#vid-player-wrap").classList.remove("hidden");
+      $("#vid-player-meta").textContent =
+        f.name + " — " + (f.size / (1024 * 1024)).toFixed(1) + " MB (local preview, not uploaded)";
+      $("#vid-status").textContent =
+        "Playing locally. Watch picture/audio here to verify. Use Align offset if subs are early/late.";
+      v.play().catch(() => {});
+    });
+
+    $("#btn-vid-run").addEventListener("click", async () => {
+      const f = $("#vid-file").files && $("#vid-file").files[0];
+      if (!f) { $("#vid-status").textContent = "Choose a file first."; return; }
+      const isAudio = (f.type || "").startsWith("audio/") || /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name);
+      if (isAudio && f.size > 1024 * 1024 * 1024) {
+        $("#vid-status").textContent = "Audio exceeds 1 GiB — not uploading.";
+        return;
+      }
+      $("#vid-status").textContent =
+        "Streaming " + (f.size / (1024 * 1024)).toFixed(1) +
+        " MB to disk (index → strip audio → process). Video is not fully decoded for the index.";
+      $("#vid-actions").classList.add("hidden");
+      const buf = await f.arrayBuffer();
+      const res = await fetch("/api/video/upload?name=" + encodeURIComponent(f.name), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: buf,
+      });
+      const data = await res.json();
+      if (data.error || (data.video && !data.video.ok)) {
+        $("#vid-status").textContent = (data.error || (data.video && data.video.message) || "Failed");
+        return;
+      }
+      videoSrt = (data.video && data.video.content) || "";
+      $("#vid-status").textContent =
+        ((data.video && data.video.message) || "Done") +
+        " — play the video above to verify, or download the SRT.";
+      $("#vid-actions").classList.toggle("hidden", !videoSrt);
+    });
+
+    $("#btn-vid-dl").addEventListener("click", () => {
+      const blob = new Blob(["\ufeff" + videoSrt], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "translated_en.srt";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    // ---- Align (simple CapCut-lite: global offset only) ----
+    const alignSlider = $("#align-offset");
+    function alignLabel() {
+      const v = parseFloat(alignSlider.value || "0");
+      $("#align-readout").textContent = (v >= 0 ? "+" : "") + v.toFixed(2) + " s";
+      return v;
+    }
+    alignSlider.addEventListener("input", alignLabel);
+    $("#btn-align-reset").addEventListener("click", () => {
+      alignSlider.value = "0";
+      alignLabel();
+      $("#align-status").textContent = "Offset reset to 0.00 s (cues unchanged until Apply).";
+    });
+    $("#btn-align-apply").addEventListener("click", async () => {
+      const off = alignLabel();
+      const res = await fetch("/api/align/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offset_seconds: off }),
+      });
+      const data = await res.json();
+      if (data.error) { $("#align-status").textContent = data.error; return; }
+      $("#align-status").textContent =
+        (data.message || "Applied") + " Now re-export from Subtitles or Export shifted SRT, then play to verify.";
+      if (data.cues) render(data);
+    });
+    $("#btn-align-export").addEventListener("click", async () => {
+      const off = alignLabel();
+      const res = await fetch("/api/align/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offset_seconds: off }),
+      });
+      const data = await res.json();
+      if (data.error) { $("#align-status").textContent = data.error; return; }
+      let out = "WEBVTT\n\n";
+      for (const c of data.cues || []) {
+        const fmt = (t) => {
+          const ms = Math.max(0, Math.round(t * 1000));
+          const hh = String(Math.floor(ms / 3600000)).padStart(2, "0");
+          const mm = String(Math.floor((ms % 3600000) / 60000)).padStart(2, "0");
+          const ss = String(Math.floor((ms % 60000) / 1000)).padStart(2, "0");
+          const xxx = String(ms % 1000).padStart(3, "0");
+          return hh + ":" + mm + ":" + ss + "." + xxx;
+        };
+        out += fmt(c.start) + " --> " + fmt(c.end) + "\n" + (c.target || c.source) + "\n\n";
+      }
+      const blob = new Blob(["\ufeff" + out], { type: "text/vtt;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "aligned_en.vtt";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      $("#align-status").textContent = "Downloaded aligned_en.vtt at offset " + off + " s. Play video to verify.";
+    });
+
+
+
+    
+    // ---- Batch (B1) ----
+    let batchFiles = [];
+    $("#batch-files").addEventListener("change", async (e) => {
+      batchFiles = [];
+      for (const f of e.target.files || []) {
+        batchFiles.push({ name: f.name, content: await f.text() });
+      }
+      $("#btn-batch-run").disabled = batchFiles.length === 0;
+      $("#batch-status").textContent = batchFiles.length
+        ? batchFiles.length + " file(s) ready."
+        : "Pick one or more subtitle files.";
+    });
+    $("#btn-batch-run").addEventListener("click", async () => {
+      if (!batchFiles.length) return;
+      $("#batch-status").textContent = "Running batch (" + batchFiles.length + " files)…";
+      $("#btn-batch-run").disabled = true;
+      try {
+        const res = await fetch("/api/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            files: batchFiles,
+            use_cache: $("#batch-cache").checked,
+            provider: $("#provider").value,
+          }),
+        });
+        const data = await res.json();
+        if (data.error) {
+          $("#batch-status").textContent = data.error;
+          return;
+        }
+        const b = data.batch || { ok: 0, errors: 0, outputs: [] };
+        $("#batch-status").textContent =
+          "Done: " + b.ok + " ok, " + b.errors + " errors, " + (b.elapsed_s || 0) + "s.";
+        const out = $("#batch-out");
+        out.innerHTML = "";
+        for (const item of b.outputs || []) {
+          const row = document.createElement("div");
+          row.className = "row-actions";
+          row.style.marginTop = "0.4rem";
+          const label = document.createElement("span");
+          label.style.cssText = "color:var(--muted);font-size:0.85rem;flex:1";
+          label.textContent = item.name + " — " + item.status + " (" + item.cue_count + " cues)";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "action secondary";
+          btn.textContent = "Download";
+          btn.addEventListener("click", () => {
+            const blob = new Blob(["\ufeff" + (item.content || "")], { type: "text/plain;charset=utf-8" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = item.name || "out.srt";
+            a.click();
+            URL.revokeObjectURL(a.href);
+          });
+          row.appendChild(label);
+          row.appendChild(btn);
+          out.appendChild(row);
+        }
+        if (data.message) setStatus(data.message, "");
+        loadHistory();
+      } catch (err) {
+        $("#batch-status").textContent = String(err);
+      } finally {
+        $("#btn-batch-run").disabled = batchFiles.length === 0;
+      }
+    });
+
+    // ---- Job history (B18) ----
+    async function loadHistory() {
+      try {
+        const res = await fetch("/api/history");
+        const data = await res.json();
+        const hist = data.history || [];
+        const el = $("#history-list");
+        if (!hist.length) {
+          el.textContent = "No cache entries yet. Run a batch or translate a file.";
+          return;
+        }
+        el.innerHTML = "";
+        for (const row of hist) {
+          const d = document.createElement("div");
+          d.style.cssText = "display:flex;gap:0.75rem;padding:0.35rem 0;border-bottom:1px solid var(--border);font-size:0.85rem";
+          d.innerHTML =
+            "<span style=\"font-family:var(--mono);color:var(--muted);flex:1\">" +
+            escapeHtml(row.id) +
+            "</span><span>" + row.translated + "/" + row.cue_count + " cues</span><span style=\"color:var(--muted)\">" +
+            new Date(row.mtime * 1000).toLocaleString() + "</span>";
+          el.appendChild(d);
+        }
+      } catch (e) {
+        $("#history-list").textContent = "History unavailable: " + e;
+      }
+    }
+    $("#btn-history-refresh").addEventListener("click", loadHistory);
+
+    // Cue row click → assistant revise cue
+    document.getElementById("cue-body").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr");
+      if (!tr || !tr.cells || !tr.cells[0]) return;
+      const id = tr.cells[0].textContent.trim();
+      if (!id) return;
+      const inp = document.getElementById("chat-input");
+      if (inp) {
+        inp.value = "revise cue " + id;
+        inp.focus();
+      }
+    });
+
+// ---- Assistant ----
+    function logChat(who, text) {
+      const el = document.getElementById("chat-log");
+      const line = document.createElement("div");
+      line.className = who;
+      line.textContent = (who === "user" ? "› " : "· ") + text;
+      el.appendChild(line);
+      el.scrollTop = el.scrollHeight;
+    }
+    async function sendAssistant(msg) {
+      if (!msg || !msg.trim()) return;
+      logChat("user", msg.trim());
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg.trim(),
+          provider: document.getElementById("provider").value,
+        }),
+      });
+      const data = await res.json();
+      const a = data.assistant || { message: data.error || "No reply", ok: false };
+      logChat("bot", a.message || data.error || "error");
+      if (data.cues) render(data);
+      if (data.message) setStatus(data.message, a.ok ? "" : "err");
+    }
+    document.getElementById("btn-chat-send").addEventListener("click", () => {
+      const inp = document.getElementById("chat-input");
+      sendAssistant(inp.value);
+      inp.value = "";
+    });
+    document.getElementById("chat-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("btn-chat-send").click();
+      }
+    });
+    document.querySelectorAll(".quick button").forEach((b) => {
+      b.addEventListener("click", () => sendAssistant(b.dataset.cmd));
+    });
+
+    refresh().catch((e) => setStatus(String(e), "err"));
+    loadHistory().catch(() => {});
+  </script>
+</body>
+</html>

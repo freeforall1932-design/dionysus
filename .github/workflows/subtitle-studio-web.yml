@@ -1,0 +1,154 @@
+# Distributable artifacts for Foreign → English Subtitle Studio (web UI).
+#
+# Formats produced (none need Qt/libGL):
+#   1. portable zip          — unpack + python3 run_web.py
+#   2. offline .html         — double-click, mock-only, no server
+#   3. Windows .exe          — PyInstaller onefile, opens browser, full local API
+#
+# Qt/PySide6 is excluded from the build (see spec `excludes=`).
+
+name: subtitle-studio-web
+
+on:
+  push:
+    paths:
+      - "workbench/projects/foreign-dub-foundation/**"
+      - ".github/workflows/subtitle-studio-web.yml"
+  pull_request:
+    paths:
+      - "workbench/projects/foreign-dub-foundation/**"
+      - ".github/workflows/subtitle-studio-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-ui-linux:
+    name: Tests + zip + offline HTML (no Qt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: workbench/projects/foreign-dub-foundation/prototype
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Byte-compile
+        run: python3 -m compileall -q app tests run_web.py run_web_exe.py package_webui.py build_standalone_html.py
+
+      - name: Unit tests (core + web API; no display, no API key)
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Prove web path does not need PySide6
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          assert importlib.util.find_spec("PySide6") is None
+          from app.web import create_server
+          print("ok: no Qt on web path")
+          PY
+
+      - name: HTTP smoke
+        run: |
+          python3 run_web.py --host 127.0.0.1 --port 8765 --no-browser &
+          echo $! > /tmp/web.pid
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8765/api/state >/dev/null && break
+            sleep 0.2
+          done
+          curl -sf http://127.0.0.1:8765/ | grep -q "Subtitle Studio"
+          curl -sf -X POST http://127.0.0.1:8765/api/sample | grep -q '"has_doc": true'
+          curl -sf -X POST http://127.0.0.1:8765/api/translate \
+            -H 'Content-Type: application/json' -d '{"provider":"mock"}' \
+            | grep -q '"translated_count"'
+          curl -sf "http://127.0.0.1:8765/api/export?mode=target_only" | grep -q -- "-->"
+          kill "$(cat /tmp/web.pid)" || true
+
+      - name: Package zip + offline HTML
+        run: |
+          python3 package_webui.py --out DIST
+          python3 build_standalone_html.py
+          ls -la DIST
+
+      - name: Upload linux/web artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: subtitle-studio-web
+          path: workbench/projects/foreign-dub-foundation/prototype/DIST/*
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-exe:
+    name: Windows .exe (PyInstaller, no Qt)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: workbench/projects/foreign-dub-foundation/prototype
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packager only (not PySide6)
+        run: pip install pyinstaller
+
+      - name: Assert Qt is not installed
+        shell: bash
+        run: |
+          python -c "import importlib.util; assert importlib.util.find_spec('PySide6') is None, 'PySide6 must not be present'; print('ok no PySide6')"
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build offline HTML (same as linux)
+        run: python build_standalone_html.py
+
+      - name: Build onefile exe
+        run: pyinstaller --noconfirm subtitle_studio_web.spec
+
+      - name: Show versions
+        shell: bash
+        run: |
+          python -c "from app import __version__; print('app', __version__)"
+          ls -la dist DIST 2>/dev/null || ls -la dist
+
+      - name: Assemble real-app folder zip
+        shell: bash
+        run: python package_real_app.py
+
+      - name: Smoke-test exe (starts server, hits API, exits)
+        shell: bash
+        run: |
+          EXE=dist/SubtitleStudioWeb.exe
+          test -f "$EXE"
+          "$EXE" --host 127.0.0.1 --port 8766 --no-browser &
+          EPID=$!
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8766/api/state >/dev/null && break
+            sleep 0.3
+          done
+          curl -sf http://127.0.0.1:8766/ | grep -q "Subtitle Studio"
+          curl -sf -X POST http://127.0.0.1:8766/api/sample | grep -q '"has_doc": true'
+          kill $EPID || true
+          wait $EPID 2>/dev/null || true
+
+      - name: Upload Windows exe artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: subtitle-studio-web-windows-exe
+          path: |
+            workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb.exe
+            workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb-win64.zip
+            workbench/projects/foreign-dub-foundation/prototype/DIST/subtitle-studio-offline.html
+            workbench/projects/foreign-dub-foundation/prototype/DIST_HOW_TO_RUN.txt
+          if-no-files-found: error
+          retention-days: 30
+          # flat file names in the zip: SubtitleStudioWeb.exe + HOW_TO_RUN.txt

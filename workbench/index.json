@@ -37,6 +37,17 @@
       "last_verified": "2026-10-18"
     },
     {
+      "id": "projects/foreign-dub-foundation",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Python + PySide6 + FFmpeg; Google Gemini/Cloud APIs (providers gated until M0)",
+      "entry": "projects/foreign-dub-foundation/README.md",
+      "read_when": "the task is the foreign→English subtitle translator / live interpreter / video dub foundation, its M0 research spike, M1 subtitle translator, Google cost-privacy questions, or the prototype GUI under that project",
+      "skip_when": "any other project (kobold-cli, skills, research, tools); do not treat Google free-tier quotas or Live Translate as verified until docs/feasibility.md is filled",
+      "session_added": "2026-11-30",
+      "last_verified": "2026-11-30"
+    },
+    {
       "id": "projects/kobold-cli",
       "kind": "project",
       "layer": "project",

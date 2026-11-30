@@ -1,0 +1,12 @@
+SubtitleStudioWeb.exe  (v0.3.x)
+================================
+1. Double-click SubtitleStudioWeb.exe (or run from a terminal).
+2. Browser opens the app: Subtitles + Video tabs.
+3. Video tab: choose a file (max 1 GiB) → Play for verify (local preview).
+4. Align offset to shift subtitle times; export; play again to check.
+5. Process builds English SRT (mock ASR/translate until M0).
+
+Batch / Listen / Dub are backlog — not on this build's UI.
+
+No Qt. No install. SmartScreen: More info → Run anyway if you trust the build.
+CLI: SubtitleStudioWeb.exe --port 9000 --no-browser

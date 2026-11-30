@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:02,000
+Bonjour tout le monde
+
+2
+00:00:02,100 --> 00:00:04,000
+Comment ça va aujourd'hui ?
+
+3
+00:00:04,100 --> 00:00:07,500
+Je suis ravi de vous rencontrer enfin.
+
+4
+00:00:07,600 --> 00:00:10,200
+Nous devons partir avant la nuit.
+
+5
+00:00:10,300 --> 00:00:13,000
+Merci beaucoup pour votre aide.
