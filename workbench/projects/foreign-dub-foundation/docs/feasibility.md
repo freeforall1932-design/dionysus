@@ -14,6 +14,8 @@
 | **Untested** | Not yet run (needs credentials, hardware, or time) |
 
 > Until the spike completes, treat everything in [PLAN.md](../PLAN.md) §3 as **Documented (secondary sources) / Untested**.
+>
+> **Short path:** [m0-runbook.md](m0-runbook.md) (~15 min). **Privacy row:** [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) → Free Tier → “Used to improve our products: Yes”.
 
 ---
 
@@ -23,7 +25,7 @@
 |---|---|---|
 | Model id for natural dialogue (Gemini text class) | Untested | PLAN candidates only |
 | Free-tier availability on this project | Untested | |
-| Free-tier data-use terms (improve products?) | Documented (secondary) / Untested on account | PLAN §3 privacy rule |
+| Free-tier data-use terms (improve products?) | **Documented on [pricing](https://ai.google.dev/gemini-api/docs/pricing)** / Untested on account | Free=Yes improve; Paid=No. Owner: public/YouTube only on free |
 | Quality: medium vs high vs xhigh on sample cues | Untested | Use `prototype/samples/demo_fr.srt` |
 | Cloud Translation free character allowance | Documented (~500k/mo secondary) / Untested | Confirm on Cloud pricing page |
 | Neighboring-cue context improves names/idioms | Hypothesis | A/B on same file |
