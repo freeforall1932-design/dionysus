@@ -57,7 +57,7 @@
 </head>
 <body>
   <header>
-    <h1>Subtitle Studio <span style="color:var(--muted);font-weight:400">(web · no Qt)</span></h1>
+    <h1>Subtitle Studio <span id="ver" style="color:var(--muted);font-weight:400"></span></h1>
     <div class="tabs">
       <button type="button" class="active" data-tab="subtitles">Subtitles</button>
       <button type="button" data-tab="listen">Listen</button>
@@ -199,6 +199,8 @@
 
     function render(s) {
       state = s;
+      const ver = document.getElementById('ver');
+      if (ver) ver.textContent = s.version ? 'v' + s.version + ' · web · no Qt' : 'web · no Qt';
       if (s.error) setStatus(s.error, "err");
       else setStatus(s.message || "", s.warnings && s.warnings.length ? "warn" : "");
       $("#warnings").textContent = (s.warnings || []).join("\n");

@@ -51,6 +51,10 @@ class TestWebApi(unittest.TestCase):
         with urlopen(req, timeout=5) as r:
             return json.loads(r.read().decode("utf-8"))
 
+    def test_version_in_state(self) -> None:
+        s = self._get("/api/state")
+        self.assertTrue(s.get("version"))
+
     def test_index_served(self) -> None:
         with urlopen(self.base + "/", timeout=5) as r:
             body = r.read().decode("utf-8")

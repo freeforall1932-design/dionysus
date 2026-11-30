@@ -108,8 +108,17 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Build offline HTML (same as linux)
+        run: python build_standalone_html.py
+
       - name: Build onefile exe
         run: pyinstaller --noconfirm subtitle_studio_web.spec
+
+      - name: Show versions
+        shell: bash
+        run: |
+          python -c "from app import __version__; print('app', __version__)"
+          ls -la dist DIST 2>/dev/null || ls -la dist
 
       - name: Smoke-test exe (starts server, hits API, exits)
         shell: bash
@@ -133,6 +142,7 @@ jobs:
           name: subtitle-studio-web-windows-exe
           path: |
             workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb.exe
+            workbench/projects/foreign-dub-foundation/prototype/DIST/subtitle-studio-offline.html
             workbench/projects/foreign-dub-foundation/prototype/DIST_HOW_TO_RUN.txt
           if-no-files-found: error
           retention-days: 30

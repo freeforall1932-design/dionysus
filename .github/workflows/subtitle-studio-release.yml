@@ -1,0 +1,78 @@
+# Draft a GitHub Release with the web/exe artifacts when a v* tag is pushed.
+# Artifacts come from a fresh build (same jobs as subtitle-studio-web).
+
+name: subtitle-studio-release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Packager only
+        run: pip install pyinstaller
+      - name: Tests + offline HTML + exe
+        working-directory: workbench/projects/foreign-dub-foundation/prototype
+        run: |
+          python -m unittest discover -s tests -q
+          python build_standalone_html.py
+          pyinstaller --noconfirm subtitle_studio_web.spec
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-windows
+          path: |
+            workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb.exe
+            workbench/projects/foreign-dub-foundation/prototype/DIST/subtitle-studio-offline.html
+            workbench/projects/foreign-dub-foundation/prototype/DIST_HOW_TO_RUN.txt
+          if-no-files-found: error
+
+  linux-artifact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Zip + HTML
+        working-directory: workbench/projects/foreign-dub-foundation/prototype
+        run: |
+          python3 package_webui.py --out DIST
+          python3 build_standalone_html.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-linux
+          path: |
+            workbench/projects/foreign-dub-foundation/prototype/DIST/*
+          if-no-files-found: error
+
+  release:
+    needs: [linux-artifact, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: artifacts
+      - name: Flatten files
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f -exec cp -v {} release-assets/ \;
+          ls -la release-assets
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

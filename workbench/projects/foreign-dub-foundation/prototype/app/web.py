@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from . import __version__
 from .cues import SubtitleDocument
 from .providers import ProviderError, TranslationRequest, get_provider
 from .review import overrun_message
@@ -77,6 +78,7 @@ class AppState:
                     if w:
                         warnings.append(w)
         return {
+            "version": __version__,
             "message": self.message,
             "provider": self.settings.provider,
             "quality": self.settings.quality,
@@ -422,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
     display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     url = f"http://{display_host}:{args.port}/"
     httpd = create_server(host, args.port)
-    print(f"Subtitle Studio (web) listening on {url}")
+    print(f"Subtitle Studio (web) v{__version__} listening on {url}")
     print("Ctrl+C to stop. Same mock/gemini providers as the desktop shell.")
     if not args.no_browser:
         _open_browser(url)

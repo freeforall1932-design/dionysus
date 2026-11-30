@@ -6,11 +6,11 @@
 > dub for a local video — using documented Google APIs behind replaceable
 > providers. Not a YouTube downloader; no DRM/scrape; no voice cloning in MVP.
 
-> **Status (2026-11-30): foundation + P1 GUI prototype only.**
+> **Status (2026-11-30): foundation + P1 GUI prototype only (v0.2.0 web/exe).**
 > Plan and verdict are written; M0 research (real Google model IDs, quotas,
 > free-vs-paid data terms, Live Translate demo) is **open**. The prototype runs
 > offline with a **mock** translator; the Gemini provider is intentionally
-> **gated** until M0. Unit tests: **17 OK** headless. Full Qt window was **not
+> **gated** until M0. Unit tests: **23 OK** headless. Full Qt window was **not
 > verifiable in the Linux sandbox** (no `libGL`) — open `prototype/run.py` on a
 > desktop. Committed on branch `arena/0ef3bf85-dionysus`.
 
@@ -32,7 +32,7 @@
 cd workbench/projects/foreign-dub-foundation/prototype
 python3 run_web.py --host 0.0.0.0 --port 8765
 # browser: http://127.0.0.1:8765/
-python3 -m unittest discover -s tests -v   # 22 tests, no API key
+python3 -m unittest discover -s tests -v   # 23 tests, no API key
 ```
 
 **Desktop shell (optional, needs Qt + display):**
