@@ -55,7 +55,7 @@ Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 | Assistant | Chat/command bar: revise, shift timing, retranslate, retry video, free chat (mock; Gemini after M0) |
 | Batch | Multi-file SRT/VTT → English, cache/resume, **job history**, **glossary** in Settings |
 
-**Backlog (code exists, not on UI):** Batch folder · Listen/live · Dub · full CapCut timeline.  
+**Backlog (not on UI):** Listen/live · Dub · full CapCut timeline · system audio · Android.  
 Owner clarified “queued” = later, not shipped tabs.
 
 **Limits:** **audio max 1 GiB** · **video no size cap** (stream to disk; index via ffprobe without full decode). JSON/text bodies 8 MiB. See BACKLOG for timing/dub answers.
