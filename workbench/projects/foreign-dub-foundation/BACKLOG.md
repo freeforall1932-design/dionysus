@@ -96,3 +96,16 @@
 
 Batch · Listen · Dub · full timeline · Android · native Qt · mic live — all **backlog**.  
 Python modules for Batch/Listen already exist; re-enable is mostly UI.
+
+
+## Assistant feasibility (owner ask)
+
+| Need | Feasible? | How |
+|---|---|---|
+| Button/chat to re-run API on bad audio/subs | **Yes** | `retry video` / `retranslate` commands |
+| Fix wrong language / off timing by typing | **Yes** | `revise …`, `shift ±s`, Align offset |
+| Ask for revised dub/sub version | **Yes** (text revise now; TTS re-dub = B4) | `revise all` |
+| Free chat controlling features | **Yes, allowlisted only** | parse commands; no shell/exec |
+| Real LLM answers in chat | **After M0 + API key** | offline = deterministic mock |
+
+Safety: assistant may only mutate cues/settings via known verbs — it cannot run arbitrary code.

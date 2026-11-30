@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
+from .assistant import handle_command
 from .batch import run_batch
 from .cues import SubtitleDocument
 from .live import get_session, start_file_session, stop_session
@@ -622,6 +623,27 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
         if method == "GET" and path == "/api/live":
             _json_response(
                 handler, 200, {**STATE.to_json(), "live": get_session().to_json()}
+            )
+            return
+
+        if method == "POST" and path == "/api/assistant":
+            data = _read_json(handler)
+            message = str(data.get("message") or "")
+            # optional cue context from UI
+            gemini_ok = bool(STATE.settings.gemini_api_key) and False  # M0 gate
+            reply = handle_command(
+                message,
+                STATE.doc,
+                STATE.settings,
+                provider_name=str(data.get("provider") or STATE.settings.provider),
+                retry_video=None,
+                gemini_available=gemini_ok,
+            )
+            STATE.message = reply.message.split("\n")[0][:200]
+            _json_response(
+                handler,
+                200 if reply.ok else 400,
+                {**STATE.to_json(), "assistant": reply.to_json()},
             )
             return
 

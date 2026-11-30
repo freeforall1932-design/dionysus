@@ -52,7 +52,30 @@
     .warns { color: var(--warn); font-size: 0.8rem; margin-top: 0.5rem; white-space: pre-wrap; }
     .hidden { display: none !important; }
     .row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
-    footer { margin: 2rem 1rem; text-align: center; color: var(--muted); font-size: 0.75rem; }
+    .assistant {
+    margin-top: 1rem; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel); padding: 0.75rem;
+  }
+  .assistant h2 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+  .chat-log {
+    max-height: 180px; overflow-y: auto; font-size: 0.85rem;
+    color: var(--muted); white-space: pre-wrap; margin-bottom: 0.5rem;
+    border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem;
+    background: var(--bg);
+  }
+  .chat-log .user { color: var(--accent); }
+  .chat-log .bot { color: var(--text); }
+  .quick { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem; }
+  .quick button {
+    background: #243041; border: 1px solid var(--border); color: var(--text);
+    border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+  }
+  .quick button:hover { border-color: var(--accent); }
+  .chat-row { display: flex; gap: 0.5rem; }
+  .chat-row input { flex: 1; }
+  .banner { background:#243041;border:1px solid var(--border);border-radius:8px;padding:.75rem;margin:.5rem 0;color:var(--muted);font-size:.9rem }
+  .row { display:flex; gap:.5rem; align-items:end; flex-wrap:wrap; margin:.5rem 0 }
+  footer { margin: 2rem 1rem; text-align: center; color: var(--muted); font-size: 0.75rem; }
   </style>
 </head>
 <body>
@@ -65,7 +88,6 @@
     <div style="flex:1"></div>
     <button type="button" class="action secondary" id="btn-settings">Settings…</button>
   </header>
-
   <main>
     <section id="tab-subtitles">
       <div class="toolbar">
@@ -123,9 +145,72 @@
         </table>
       </div>
       <p id="empty-hint" style="color:var(--muted)">Load sample, upload a file, or paste SRT/VTT.</p>
+    
+<div class="assistant" id="assistant">
+        <h2>Assistant (commands + chat)</h2>
+        <div class="chat-log" id="chat-log">Type a command or free text. <code>help</code> lists actions.
+Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API key.</div>
+        <div class="quick">
+          <button type="button" data-cmd="revise all">Revise all</button>
+          <button type="button" data-cmd="revise cue 1">Revise cue 1</button>
+          <button type="button" data-cmd="shift +0.5">Shift +0.5s</button>
+          <button type="button" data-cmd="shift -0.5">Shift −0.5s</button>
+          <button type="button" data-cmd="retranslate">Retranslate</button>
+          <button type="button" data-cmd="retry video">Retry video / fix audio</button>
+          <button type="button" data-cmd="help">Help</button>
+        </div>
+        <div class="chat-row">
+          <input type="text" id="chat-input" placeholder="e.g. revise all in Spanish · shift +1 · make cue 2 natural" />
+          <button type="button" class="action" id="btn-chat-send">Send</button>
+        </div>
+      </div>
     </section>
 
-    <section id="tab-settings" class="hidden"><section id="tab-settings" class="hidden">
+    <section id="tab-video" class="hidden">
+      <div class="toolbar">
+        <label>Video (no size cap) or audio (max 1 GiB)
+          <input type="file" id="vid-file" accept="video/*,audio/*,.mp4,.mkv,.mov,.webm,.avi,.m4v,.mp3,.wav,.m4a" />
+        </label>
+        <button type="button" class="action secondary" id="btn-vid-play">Play for verify</button>
+        <button type="button" class="action" id="btn-vid-run">Process → English SRT</button>
+      </div>
+
+      <div class="banner">
+        <strong>Verify by watching:</strong> pick a file → <em>Play for verify</em> uses a local
+        preview (no upload). On process, the server <em>indexes</em> (ffprobe metadata only),
+        strips audio for subtitle work, optional light preview proxy. Use Align offset for timing.
+      </div>
+
+      <div id="vid-player-wrap" class="hidden" style="margin-bottom:0.75rem">
+        <video id="vid-player" controls style="width:100%;max-height:360px;background:#000;border-radius:8px"></video>
+        <div style="color:var(--muted);font-size:0.8rem;margin-top:0.35rem" id="vid-player-meta"></div>
+      </div>
+
+      <div class="row" style="gap:1rem;align-items:center;flex-wrap:wrap">
+        <label style="min-width:16rem">Align offset (seconds)
+          <input type="range" id="align-offset" min="-30" max="30" step="0.05" value="0" style="width:14rem" />
+        </label>
+        <span id="align-readout" style="font-family:var(--mono);color:var(--muted)">+0.00 s</span>
+        <button type="button" class="action secondary" id="btn-align-apply">Apply to loaded subs</button>
+        <button type="button" class="action secondary" id="btn-align-export">Export shifted SRT</button>
+        <button type="button" class="action secondary" id="btn-align-reset">Reset offset</button>
+      </div>
+      <div id="align-status" style="color:var(--muted);font-size:0.85rem;margin:0.5rem 0">
+        Load sample/subtitles first, then nudge offset while the video plays.
+      </div>
+
+      <div class="banner" style="margin-top:0.75rem">
+        <strong>Process</strong>: stream to disk → index (no full decode) → strip audio →
+        mock ASR → mock translate → SRT. Real Gemini ASR waits on M0.
+      </div>
+      <div id="vid-status" class="placeholder" style="padding:0.75rem">Choose a file to play or process.</div>
+      <div class="row-actions hidden" id="vid-actions">
+        <button type="button" class="action good" id="btn-vid-dl">Download SRT</button>
+      </div>
+
+    </section>
+
+    <section id="tab-settings" class="hidden">
       <div class="toolbar" style="flex-direction:column;align-items:stretch">
         <label>Target language
           <input type="text" id="set-target" value="en" />
@@ -142,11 +227,12 @@
           <button type="button" class="action secondary" id="btn-close-settings">Back to Subtitles</button>
         </div>
       </div>
+
     </section>
   </main>
 
   <footer>
-    v0.3.x · max 1 GiB media · play-to-verify · Batch/Listen are backlog (not on this UI) · mock needs no API key
+    v0.3.x · audio 1 GiB / video unlimited · play-to-verify · assistant commands · mock needs no API key
   </footer>
 
   <script>
@@ -426,6 +512,48 @@
       $("#align-status").textContent = "Downloaded aligned_en.vtt at offset " + off + " s. Play video to verify.";
     });
 
+
+
+    // ---- Assistant ----
+    function logChat(who, text) {
+      const el = document.getElementById("chat-log");
+      const line = document.createElement("div");
+      line.className = who;
+      line.textContent = (who === "user" ? "› " : "· ") + text;
+      el.appendChild(line);
+      el.scrollTop = el.scrollHeight;
+    }
+    async function sendAssistant(msg) {
+      if (!msg || !msg.trim()) return;
+      logChat("user", msg.trim());
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg.trim(),
+          provider: document.getElementById("provider").value,
+        }),
+      });
+      const data = await res.json();
+      const a = data.assistant || { message: data.error || "No reply", ok: false };
+      logChat("bot", a.message || data.error || "error");
+      if (data.cues) render(data);
+      if (data.message) setStatus(data.message, a.ok ? "" : "err");
+    }
+    document.getElementById("btn-chat-send").addEventListener("click", () => {
+      const inp = document.getElementById("chat-input");
+      sendAssistant(inp.value);
+      inp.value = "";
+    });
+    document.getElementById("chat-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("btn-chat-send").click();
+      }
+    });
+    document.querySelectorAll(".quick button").forEach((b) => {
+      b.addEventListener("click", () => sendAssistant(b.dataset.cmd));
+    });
 
     refresh().catch((e) => setStatus(String(e), "err"));
   </script>

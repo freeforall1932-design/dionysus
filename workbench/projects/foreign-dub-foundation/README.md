@@ -51,7 +51,8 @@ Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 | Tab | Status |
 |---|---|
 | Subtitles | Load/upload/paste, mock translate, edit, export |
-| Video | **Local play-to-verify** (1 GiB), process → English SRT, **align offset** (simple CapCut-lite) |
+| Video | **Local play-to-verify** (video unlimited / audio 1 GiB), process → English SRT, **align offset** |
+| Assistant | Chat/command bar: revise, shift timing, retranslate, retry video, free chat (mock; Gemini after M0) |
 
 **Backlog (code exists, not on UI):** Batch folder · Listen/live · Dub · full CapCut timeline.  
 Owner clarified “queued” = later, not shipped tabs.
