@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 INCLUDE = [
     "README.md",
+    "package_real_app.py",
     "DIST_HOW_TO_RUN.txt",
     "run_web.py",
     "run_web_exe.py",

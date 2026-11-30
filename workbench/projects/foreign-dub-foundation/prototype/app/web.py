@@ -13,7 +13,10 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
+from .batch import run_batch
 from .cues import SubtitleDocument
+from .live import get_session, start_file_session, stop_session
+from .media import video_to_english_srt
 from .providers import ProviderError, TranslationRequest, get_provider
 from .review import overrun_message
 from .settings import AppSettings
@@ -315,6 +318,160 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             )
             handler.end_headers()
             handler.wfile.write(body)
+            return
+
+        if method == "POST" and path == "/api/batch":
+            data = _read_json(handler)
+            if data.get("provider"):
+                STATE.settings.provider = str(data["provider"])
+            if data.get("quality"):
+                STATE.settings.quality = str(data["quality"])
+            files = data.get("files") or []
+            if not isinstance(files, list) or not files:
+                raise ValueError("files: [{name, content}] required")
+            import tempfile
+            from pathlib import Path as P
+
+            provider = get_provider(
+                STATE.settings.provider,
+                api_key=STATE.settings.gemini_api_key or None,
+            )
+            tmp_root = Path(tempfile.mkdtemp(prefix="batch_in_"))
+            out_root = Path(tempfile.mkdtemp(prefix="batch_out_"))
+            paths = []
+            for i, f in enumerate(files):
+                name = str(f.get("name") or f"in{i}.srt")
+                content = str(f.get("content") or "")
+                safe = P(name).name or f"in{i}.srt"
+                fp = tmp_root / safe
+                fp.write_text(content, encoding="utf-8")
+                paths.append(fp)
+            report = run_batch(
+                paths,
+                provider,
+                out_root,
+                quality=STATE.settings.quality,
+                target_language=STATE.settings.target_language or "en",
+                use_cache=bool(data.get("use_cache", True)),
+                mode=str(data.get("export_mode") or STATE.settings.export_mode),
+            )
+            STATE.message = (
+                f"Batch: {report.to_json()['ok']}/{len(files)} ok, "
+                f"{report.to_json()['errors']} errors"
+            )
+            _json_response(
+                handler,
+                200,
+                {
+                    **STATE.to_json(),
+                    "batch": {
+                        **report.to_json(),
+                        "outputs": [
+                            {
+                                "name": Path(i.out_path).name if i.out_path else "",
+                                "content": Path(i.out_path).read_text(encoding="utf-8-sig")
+                                if i.out_path and Path(i.out_path).is_file()
+                                else "",
+                                **{k: i.__dict__[k] for k in i.__dict__ if k != "out_path"},
+                            }
+                            for i in report.items
+                        ],
+                    },
+                },
+            )
+            return
+
+        if method == "POST" and path == "/api/video":
+            data = _read_json(handler)
+            # accepts either {path} on server or {name, content} upload
+            import tempfile
+            from pathlib import Path as P
+
+            if data.get("path"):
+                video = P(str(data["path"]))
+            elif data.get("content") is not None:
+                name = str(data.get("name") or "input.mp4")
+                tmp = Path(tempfile.mkdtemp(prefix="vid_")) / P(name).name
+                # content is base64? keep raw string for text; binary via upload endpoint preferred
+                if data.get("encoding") == "base64":
+                    import base64
+
+                    tmp.write_bytes(base64.b64decode(str(data["content"])))
+                else:
+                    tmp.write_text(str(data["content"]), encoding="utf-8")
+                video = tmp
+            else:
+                raise ValueError("path or name+content required")
+            out = Path(tempfile.mkdtemp(prefix="vidout_")) / (
+                video.stem + "_en.srt"
+            )
+            result = video_to_english_srt(
+                video,
+                out,
+                translator_provider=STATE.settings.provider or "mock",
+                quality=STATE.settings.quality,
+            )
+            payload = {**STATE.to_json(), "video": result.__dict__}
+            if result.ok and result.out_path:
+                payload["video"]["content"] = Path(result.out_path).read_text(
+                    encoding="utf-8-sig"
+                )
+            STATE.message = result.message
+            if not result.ok:
+                _json_response(handler, 400, payload)
+                return
+            _json_response(handler, 200, payload)
+            return
+
+        if method == "POST" and path == "/api/video/upload":
+            # raw binary body, name in query
+            length = int(handler.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 64 * 1024 * 1024:
+                raise ValueError("Empty or oversized video")
+            import tempfile
+            from pathlib import Path as P
+
+            raw = handler.rfile.read(length)
+            name = P(str(query.get("name") or ["input.mp4"])[0]).name
+            tmp = Path(tempfile.mkdtemp(prefix="vidup_")) / name
+            tmp.write_bytes(raw)
+            out = Path(tempfile.mkdtemp(prefix="vidout_")) / (tmp.stem + "_en.srt")
+            result = video_to_english_srt(
+                tmp,
+                out,
+                translator_provider=STATE.settings.provider or "mock",
+                quality=STATE.settings.quality,
+            )
+            payload = {**STATE.to_json(), "video": result.__dict__}
+            if result.ok and result.out_path:
+                payload["video"]["content"] = Path(result.out_path).read_text(
+                    encoding="utf-8-sig"
+                )
+            STATE.message = result.message
+            if not result.ok:
+                _json_response(handler, 400, payload)
+                return
+            _json_response(handler, 200, payload)
+            return
+
+        if method == "POST" and path == "/api/live/start":
+            data = _read_json(handler)
+            file_path = str(data.get("path") or "")
+            if not file_path:
+                raise ValueError("path required (local audio/video/srt)")
+            sess = start_file_session(Path(file_path))
+            _json_response(handler, 200, {**STATE.to_json(), "live": sess.to_json()})
+            return
+
+        if method == "POST" and path == "/api/live/stop":
+            sess = stop_session()
+            _json_response(handler, 200, {**STATE.to_json(), "live": sess.to_json()})
+            return
+
+        if method == "GET" and path == "/api/live":
+            _json_response(
+                handler, 200, {**STATE.to_json(), "live": get_session().to_json()}
+            )
             return
 
         _json_response(handler, 404, {"error": f"No route {method} {path}"})

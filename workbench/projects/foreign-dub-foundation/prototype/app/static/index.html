@@ -60,6 +60,8 @@
     <h1>Subtitle Studio <span id="ver" style="color:var(--muted);font-weight:400"></span></h1>
     <div class="tabs">
       <button type="button" class="active" data-tab="subtitles">Subtitles</button>
+      <button type="button" data-tab="batch">Batch</button>
+      <button type="button" data-tab="video">Video</button>
       <button type="button" data-tab="listen">Listen</button>
       <button type="button" data-tab="dub">Dub</button>
     </div>
@@ -127,17 +129,66 @@
     </section>
 
     <section id="tab-listen" class="hidden">
-      <div class="placeholder">
-        <strong>Listen (M2) — not built yet.</strong><br /><br />
-        Planned: local file → 16 kHz mono PCM →
-        <code>gemini-3.5-live-translate-preview</code> (verify in M0) →
-        24 kHz English audio. Near-live voice-over, not a studio dub.
+      <div class="toolbar">
+        <label>Local file path (audio / video / srt)
+          <input type="text" id="live-path" placeholder="C:/Videos/clip.mp4 or /path/clip.srt" style="min-width:28rem" />
+        </label>
+        <button type="button" class="action" id="btn-live-start">Start session</button>
+        <button type="button" class="action secondary" id="btn-live-stop">Stop</button>
+        <button type="button" class="action secondary" id="btn-live-refresh">Refresh</button>
       </div>
+      <div class="banner">
+        Streams segments progressively (mock live for now). Real speech-to-speech:
+        <code>gemini-3.5-live-translate-preview</code> after M0. Windows system capture later.
+      </div>
+      <div id="live-status" class="placeholder" style="padding:0.75rem">Idle.</div>
+      <table class="hidden" id="live-tbl" style="margin-top:0.75rem">
+        <thead><tr><th>#</th><th>Time</th><th>Source</th><th>English</th></tr></thead>
+        <tbody id="live-body"></tbody>
+      </table>
+    </section>
+
+    <section id="tab-video" class="hidden">
+      <div class="toolbar">
+        <label>Video / audio file
+          <input type="file" id="vid-file" accept=".mp4,.mkv,.mov,.webm,.avi,.m4v,.mp3,.wav,.m4a" />
+        </label>
+        <button type="button" class="action" id="btn-vid-run">Extract → ASR → English SRT</button>
+      </div>
+      <div class="banner">
+        Pipeline: ffmpeg extract (if installed) → mock ASR → mock translate → download SRT.
+        Real Gemini ASR waits on M0. Non-wav needs <code>ffmpeg</code> on PATH.
+      </div>
+      <div id="vid-status" class="placeholder" style="padding:0.75rem">Choose a file.</div>
+      <div class="row-actions hidden" id="vid-actions">
+        <button type="button" class="action good" id="btn-vid-dl">Download SRT</button>
+      </div>
+    </section>
+
+    <section id="tab-batch" class="hidden">
+      <div class="toolbar">
+        <label>Subtitle files (.srt/.vtt)
+          <input type="file" id="batch-files" accept=".srt,.vtt" multiple />
+        </label>
+        <label>Export
+          <select id="batch-mode">
+            <option value="target_only">English only</option>
+            <option value="bilingual">Bilingual</option>
+          </select>
+        </label>
+        <button type="button" class="action" id="btn-batch-run">Translate all</button>
+      </div>
+      <div class="banner">
+        Multi-file translate with local cache (resume). Gemini gated on M0; mock works offline.
+        Outputs download as individual SRT/VTT files after the run.
+      </div>
+      <div id="batch-status" class="placeholder" style="padding:0.75rem">Select files.</div>
+      <div id="batch-out"></div>
     </section>
 
     <section id="tab-dub" class="hidden">
       <div class="placeholder">
-        <strong>Dub (P3) — not built yet.</strong><br /><br />
+        <strong>Dub (P3) — still a stub.</strong><br /><br />
         Planned: subtitles/ASR → translate → TTS per segment → fit timeline →
         mix English track (original kept). One generic voice in MVP.
       </div>
@@ -180,7 +231,7 @@
     }
 
     function showTab(name) {
-      for (const t of ["subtitles", "listen", "dub", "settings"]) {
+      for (const t of ["subtitles", "batch", "video", "listen", "dub", "settings"]) {
         const sec = document.getElementById("tab-" + t);
         if (sec) sec.classList.toggle("hidden", t !== name);
       }
@@ -326,6 +377,136 @@
     $("#export-mode").addEventListener("change", async () => {
       render(await api("/api/settings", { export_mode: $("#export-mode").value }));
     });
+
+    // ---- Video ----
+    let videoSrt = "";
+    $("#btn-vid-run").addEventListener("click", async () => {
+      const f = $("#vid-file").files && $("#vid-file").files[0];
+      if (!f) { $("#vid-status").textContent = "Choose a file first."; return; }
+      $("#vid-status").textContent = "Uploading + processing…";
+      $("#vid-actions").classList.add("hidden");
+      const buf = await f.arrayBuffer();
+      const res = await fetch("/api/video/upload?name=" + encodeURIComponent(f.name), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: buf,
+      });
+      const data = await res.json();
+      if (data.error || (data.video && !data.video.ok)) {
+        $("#vid-status").textContent = (data.error || (data.video && data.video.message) || "Failed");
+        $("#vid-status").className = "placeholder";
+        return;
+      }
+      videoSrt = (data.video && data.video.content) || "";
+      $("#vid-status").textContent = (data.video && data.video.message) || "Done";
+      $("#vid-actions").classList.toggle("hidden", !videoSrt);
+    });
+    $("#btn-vid-dl").addEventListener("click", () => {
+      const blob = new Blob(["\ufeff" + videoSrt], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "translated_en.srt";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    // ---- Batch ----
+    $("#btn-batch-run").addEventListener("click", async () => {
+      const input = $("#batch-files");
+      const files = Array.from(input.files || []);
+      if (!files.length) { $("#batch-status").textContent = "Select .srt/.vtt files."; return; }
+      $("#batch-status").textContent = "Translating " + files.length + " file(s)…";
+      const payload = { files: [], export_mode: $("#batch-mode").value, use_cache: true, provider: $("#provider").value, quality: $("#quality").value };
+      for (const f of files) {
+        payload.files.push({ name: f.name, content: await f.text() });
+      }
+      const res = await fetch("/api/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.error) { $("#batch-status").textContent = data.error; return; }
+      const b = data.batch || { outputs: [], ok: 0, errors: 0 };
+      $("#batch-status").textContent = "Done: " + b.ok + " ok, " + b.errors + " errors";
+      const out = $("#batch-out");
+      out.innerHTML = "";
+      (b.outputs || []).forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "row-actions";
+        const label = document.createElement("span");
+        label.textContent = item.name + " — " + item.status + " (" + item.translated + "/" + item.cue_count + ")";
+        label.style.color = item.status === "error" ? "var(--err)" : "var(--muted)";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "action good";
+        btn.textContent = "Download";
+        btn.onclick = () => {
+          const blob = new Blob(["\ufeff" + (item.content || "")], { type: "text/plain;charset=utf-8" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = item.name || "out.srt";
+          a.click();
+          URL.revokeObjectURL(a.href);
+        };
+        row.appendChild(label);
+        if (item.content) row.appendChild(btn);
+        out.appendChild(row);
+      });
+    });
+
+    // ---- Live ----
+    function renderLive(live) {
+      if (!live) return;
+      $("#live-status").textContent = live.status + ": " + (live.message || "");
+      const tbl = $("#live-tbl");
+      const body = $("#live-body");
+      if (!live.segments || !live.segments.length) {
+        tbl.classList.add("hidden");
+        body.innerHTML = "";
+        return;
+      }
+      tbl.classList.remove("hidden");
+      body.innerHTML = "";
+      live.segments.forEach((s) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td class='num'>" + s.index + "</td><td class='num'>" +
+          s.start.toFixed(1) + "-" + s.end.toFixed(1) + "</td><td class='src'>" +
+          escapeHtml(s.source) + "</td><td>" + escapeHtml(s.target) + "</td>";
+        body.appendChild(tr);
+      });
+    }
+    $("#btn-live-start").addEventListener("click", async () => {
+      const path = $("#live-path").value.trim();
+      if (!path) { $("#live-status").textContent = "Enter a local file path."; return; }
+      const res = await fetch("/api/live/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      const data = await res.json();
+      if (data.error) { $("#live-status").textContent = data.error; return; }
+      renderLive(data.live);
+    });
+    $("#btn-live-stop").addEventListener("click", async () => {
+      const res = await fetch("/api/live/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      renderLive((await res.json()).live);
+    });
+    $("#btn-live-refresh").addEventListener("click", async () => {
+      const res = await fetch("/api/live");
+      renderLive((await res.json()).live);
+    });
+    // poll while tab open
+    setInterval(async () => {
+      if ($("#tab-listen").classList.contains("hidden")) return;
+      try {
+        const res = await fetch("/api/live");
+        const data = await res.json();
+        if (data.live && data.live.status === "running") renderLive(data.live);
+      } catch (e) {}
+    }, 800);
+
+
     refresh().catch((e) => setStatus(String(e), "err"));
   </script>
 </body>

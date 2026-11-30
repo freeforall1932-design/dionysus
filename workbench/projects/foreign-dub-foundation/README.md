@@ -46,6 +46,18 @@ python run.py
 Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 `~/.foreign-dub-foundation/settings.json` (never commit it).
 
+## Features in prototype (v0.3.0)
+
+| Tab | Status |
+|---|---|
+| Subtitles | Load/upload/paste, mock translate, edit, export |
+| Batch | Multi-file SRT/VTT, cache/resume, download each |
+| Video | ffmpeg extract (if present) → mock ASR → English SRT download |
+| Listen | Local file → progressive mock live segments; Stop/Refresh |
+| Dub | Stub (P3 — after M0) |
+
+Gemini providers stay **gated** until M0 (your choice). Real ASR/Live Translate are scaffolded behind clear messages.
+
 ## Download formats (CI artifacts)
 
 | Artifact | What it is | Needs |

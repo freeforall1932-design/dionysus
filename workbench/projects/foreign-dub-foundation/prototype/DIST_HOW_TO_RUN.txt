@@ -1,4 +1,4 @@
-SubtitleStudioWeb.exe  (v0.2.0)
+SubtitleStudioWeb.exe  (v0.3.0)
 ================================
 1. Double-click (or run from a terminal).
 2. A local server starts and your default browser opens.

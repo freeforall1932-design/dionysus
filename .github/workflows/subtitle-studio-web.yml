@@ -120,6 +120,10 @@ jobs:
           python -c "from app import __version__; print('app', __version__)"
           ls -la dist DIST 2>/dev/null || ls -la dist
 
+      - name: Assemble real-app folder zip
+        shell: bash
+        run: python package_real_app.py
+
       - name: Smoke-test exe (starts server, hits API, exits)
         shell: bash
         run: |
@@ -142,6 +146,7 @@ jobs:
           name: subtitle-studio-web-windows-exe
           path: |
             workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb.exe
+            workbench/projects/foreign-dub-foundation/prototype/dist/SubtitleStudioWeb-win64.zip
             workbench/projects/foreign-dub-foundation/prototype/DIST/subtitle-studio-offline.html
             workbench/projects/foreign-dub-foundation/prototype/DIST_HOW_TO_RUN.txt
           if-no-files-found: error
