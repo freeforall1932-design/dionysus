@@ -72,3 +72,28 @@ GitHub Actions workflow `.github/workflows/subtitle-studio-web.yml`:
 
 That is how this project dodges the Qt/`libGL` problem in CI: **the product UI
 runs in the browser; CI only needs Python.**
+
+## Distributable formats
+
+```bash
+# 1) Portable zip (CI artifact subtitle-studio-web)
+python3 package_webui.py --out DIST
+
+# 2) Offline single-file HTML (mock only — double-click in a browser)
+python3 build_standalone_html.py
+# → DIST/subtitle-studio-offline.html
+
+# 3) Windows onefile exe (CI job windows-exe; no Qt)
+pyinstaller --noconfirm subtitle_studio_web.spec
+# → dist/SubtitleStudioWeb.exe
+# opens http://127.0.0.1:8765/ automatically unless --no-browser
+```
+
+| Format | Good for |
+|---|---|
+| `.exe` | End user on Windows who does not want Python |
+| `.html` | Quick demo / share / no-install mock |
+| `.zip` | Developers and servers with Python |
+
+All three share the same product idea; only the **full** path (upload + real
+translate + export integrity) needs the server (exe or `run_web.py`).

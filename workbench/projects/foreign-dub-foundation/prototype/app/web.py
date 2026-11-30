@@ -23,7 +23,24 @@ from .subtitle_io import (
     validate_cue_integrity,
 )
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+def _resolve_static() -> Path:
+    candidates = [Path(__file__).resolve().parent / "static"]
+    try:
+        import sys
+
+        me = getattr(sys, "_MEIPASS", None)
+        if me:
+            candidates.insert(0, Path(me) / "app" / "static")
+            candidates.append(Path(me) / "static")
+    except Exception:
+        pass
+    for c in candidates:
+        if (c / "index.html").is_file():
+            return c
+    return candidates[0]
+
+
+STATIC_DIR = _resolve_static()
 MAX_BODY = 8 * 1024 * 1024  # 8 MiB upload
 
 
@@ -112,10 +129,37 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict:
     return data
 
 
+def _sample_candidates() -> list[Path]:
+    here = Path(__file__).resolve().parent  # app/
+    roots = [here.parent, here, Path(here.parent.parent)]  # bundle root, app, parent
+    # frozen onefile: datas land under sys._MEIPASS/samples and .../app/static
+    try:
+        import sys
+
+        me = getattr(sys, "_MEIPASS", None)
+        if me:
+            roots.insert(0, Path(me))
+    except Exception:
+        pass
+    out: list[Path] = []
+    for r in roots:
+        out.append(r / "samples" / "demo_fr.srt")
+        out.append(r / "app" / "samples" / "demo_fr.srt")
+        out.append(here.parent / "samples" / "demo_fr.srt")
+    # unique, existing first
+    seen: set[Path] = set()
+    uniq: list[Path] = []
+    for c in out:
+        if c not in seen:
+            seen.add(c)
+            uniq.append(c)
+    return uniq
+
+
 def _load_sample() -> SubtitleDocument:
-    sample = STATIC_DIR.parent / "samples" / "demo_fr.srt"
-    if sample.is_file():
-        return load_subtitle_file(sample)
+    for sample in _sample_candidates():
+        if sample.is_file():
+            return load_subtitle_file(sample)
     text = (
         "1\n00:00:00,000 --> 00:00:01,500\nBonjour tout le monde\n\n"
         "2\n00:00:01,600 --> 00:00:03,200\nComment ca va ?\n"
@@ -341,18 +385,47 @@ def create_server(host: str = "0.0.0.0", port: int = 8765) -> ThreadingHTTPServe
     return ThreadingHTTPServer((host, port), Handler)
 
 
+def _open_browser(url: str) -> None:
+    import threading
+    import webbrowser
+
+    def _go() -> None:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+
+    threading.Timer(0.4, _go).start()
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
     p = argparse.ArgumentParser(
         description="Foreign -> English Subtitle Studio (web UI, no Qt)"
     )
-    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not open the system browser on start",
+    )
+    p.add_argument(
+        "--no-browser-on-error",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
     args = p.parse_args(argv)
-    httpd = create_server(args.host, args.port)
-    print(f"Subtitle Studio (web) listening on http://{args.host}:{args.port}/")
+    host = args.host
+    # Prefer 127.0.0.1 for local exe/zip use; still allow 0.0.0.0 for preview.
+    display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    url = f"http://{display_host}:{args.port}/"
+    httpd = create_server(host, args.port)
+    print(f"Subtitle Studio (web) listening on {url}")
     print("Ctrl+C to stop. Same mock/gemini providers as the desktop shell.")
+    if not args.no_browser:
+        _open_browser(url)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent
 INCLUDE = [
     "README.md",
     "run_web.py",
+    "run_web_exe.py",
+    "package_webui.py",
+    "build_standalone_html.py",
+    "subtitle_studio_web.spec",
     "requirements.txt",
     ".gitignore",
     "app",

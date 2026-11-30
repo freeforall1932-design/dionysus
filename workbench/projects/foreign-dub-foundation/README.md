@@ -46,6 +46,18 @@ python run.py
 Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 `~/.foreign-dub-foundation/settings.json` (never commit it).
 
+## Download formats (CI artifacts)
+
+| Artifact | What it is | Needs |
+|---|---|---|
+| `subtitle-studio-web` (zip) | Portable source: `python3 run_web.py` | Python 3 only |
+| `subtitle-studio-offline.html` | **Double-click HTML** — mock translate, load/edit/export in the browser | Nothing (no server) |
+| `subtitle-studio-web-windows-exe` | **`SubtitleStudioWeb.exe`** — PyInstaller onefile; starts local server + opens browser | Windows; **no Qt** |
+
+Qt is never linked into the exe (`excludes=PySide6` in the spec). The exe is a
+local web server + browser UI, which is the deliberate workaround for missing
+OpenGL/Qt on CI and locked-down PCs.
+
 ## How the web UI solves the Qt problem
 
 | | Desktop (`run.py`) | Web (`run_web.py`) |
