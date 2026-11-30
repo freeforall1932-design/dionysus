@@ -1,5 +1,7 @@
 # Feasibility report (M0 research spike)
 
+> **Execution checklist:** [m0-runbook.md](m0-runbook.md) — ordered steps, pass criteria, go/no-go.
+
 **Date checked:** _fill when spike runs_  
 **Account / project:** _fill_  
 **Status legend:**

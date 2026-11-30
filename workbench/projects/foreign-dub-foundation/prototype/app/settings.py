@@ -17,6 +17,8 @@ class AppSettings:
     target_language: str = "en"
     gemini_api_key: str = field(default="", repr=False)
     export_mode: str = "target_only"  # target_only | bilingual | source_only
+    # B6: name/term consistency — {"Hero": "Aria"} applied by providers that support it
+    glossary: dict[str, str] = field(default_factory=dict)
 
     def save(self) -> Path:
         p = settings_path()

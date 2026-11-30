@@ -10,12 +10,12 @@
 
 | ID | Feature | Status | Depends on | Notes |
 |---|---|---|---|---|
-| **B1** | Batch folder — many SRT/VTT, cache/resume, downloads | **hidden** (`app/batch.py`, `/api/batch`) | M0 for real provider | Re-enable is mostly one tab; mock works now |
+| **B1** | Batch folder — many SRT/VTT, cache/resume, downloads | **on UI** (`/api/batch`) | M0 for real provider | Multi-file + download; mock works now |
 | **B2** | Listen/live from local file — progressive English | **hidden** (`app/live.py`, `/api/live*`) | **M0** Live Translate for real S2S | Mock stream works; mic later |
 | **B3** | Listen — Windows system audio loopback | **none** | B2 + M0 + hardware | Avoid self-capture feedback loop |
 | **B4** | Batch dub (P3) — TTS English track, keep original | **stub** | M0 ASR+TTS | No voice clone |
 | **B5** | Full CapCut-style multi-track timeline | **none** | after align proves useful | Offset + play-to-verify is the stand-in |
-| **B6** | Glossary / names consistency | **none** | M1 polish | |
+| **B6** | Glossary / names consistency | **on UI** (Settings) | providers use `glossary` | `Name=Form` lines |
 | **B7** | Bilingual review polish (diff view) | partial | — | Cell edit exists |
 | **B8** | Real Gemini quality (low/medium/high/xhigh) | **gated** | **M0** | Stub until quotas verified |
 | **B9** | Cloud Translation NMT fallback | **none** | **M0** | ~500k chars/mo secondary — verify |
@@ -46,7 +46,7 @@
 
 | ID | Item | Status |
 |---|---|---|
-| **M0** | Model IDs, quotas, data terms, Live/ASR/TTS demos | **open** — `docs/feasibility.md` |
+| **M0** | Model IDs, quotas, data terms, Live/ASR/TTS demos | **open** — `docs/feasibility.md` + **`docs/m0-runbook.md`** |
 | **M0b** | ffmpeg on your PC for non-wav process | **your environment** |
 
 ## Un-queue order — easiest → hardest

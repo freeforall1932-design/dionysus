@@ -54,11 +54,15 @@ def translate_document(
     provider: TranslationProvider,
     quality: str = "medium",
     target_language: str = "en",
+    glossary: dict[str, str] | None = None,
 ) -> SubtitleDocument:
     before = [(c.id, c.start, c.end, c.source_text) for c in doc.cues]
     result = provider.translate(
         TranslationRequest(
-            cues=list(doc.cues), quality=quality, target_language=target_language
+            cues=list(doc.cues),
+            quality=quality,
+            target_language=target_language,
+            glossary=glossary,
         )
     )
     if len(result.translated) != len(doc.cues):
@@ -82,6 +86,7 @@ def run_batch(
     target_language: str = "en",
     use_cache: bool = True,
     mode: str = "target_only",
+    glossary: dict[str, str] | None = None,
 ) -> BatchReport:
     report = BatchReport(started=time.time())
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -136,7 +141,7 @@ def run_batch(
 
             doc = load_subtitle_file(path)
             item.cue_count = len(doc)
-            translate_document(doc, provider, quality, target_language)
+            translate_document(doc, provider, quality, target_language, glossary=glossary)
             save_subtitle_file(out_path, doc.cues, mode=mode)
             if use_cache:
                 payload = {
@@ -165,3 +170,31 @@ def run_batch(
 
     report.finished = time.time()
     return report
+
+
+def list_cache_history(limit: int = 40) -> list[dict]:
+    """Job history from translation cache (B18) — newest first."""
+    cache = cache_dir()
+    if not cache.is_dir():
+        return []
+    rows: list[dict] = []
+    for f in sorted(cache.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
+        try:
+            import json as _json
+            import os
+
+            data = _json.loads(f.read_text(encoding="utf-8"))
+            cues = data.get("cues") or []
+            rows.append(
+                {
+                    "id": f.stem,
+                    "file": f.name,
+                    "cue_count": len(cues),
+                    "translated": sum(1 for c in cues if c.get("target")),
+                    "mtime": f.stat().st_mtime,
+                    "size": f.stat().st_size,
+                }
+            )
+        except (OSError, ValueError):
+            continue
+    return rows

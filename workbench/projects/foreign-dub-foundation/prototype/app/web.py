@@ -95,6 +95,7 @@ class AppState:
             "quality": self.settings.quality,
             "export_mode": self.settings.export_mode,
             "target_language": self.settings.target_language,
+            "glossary": dict(self.settings.glossary or {}),
             "has_doc": doc is not None,
             "source_path": doc.source_path if doc else "",
             "source_format": doc.source_format if doc else "",
@@ -288,6 +289,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 cues=list(doc.cues),
                 target_language=STATE.settings.target_language or "en",
                 quality=STATE.settings.quality,
+                glossary=dict(STATE.settings.glossary or {}) or None,
             )
             result = provider.translate(req)
             if len(result.translated) != len(doc.cues):
@@ -327,6 +329,19 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                     setattr(STATE.settings, key, str(data[key]))
             if "gemini_api_key" in data:
                 STATE.settings.gemini_api_key = str(data["gemini_api_key"] or "")
+            if "glossary" in data and data["glossary"] is not None:
+                g = data["glossary"]
+                if isinstance(g, str):
+                    # "A=B\nC=D" lines
+                    parsed = {}
+                    for line in g.splitlines():
+                        if "=" in line:
+                            k, v = line.split("=", 1)
+                            if k.strip():
+                                parsed[k.strip()] = v.strip()
+                    STATE.settings.glossary = parsed
+                elif isinstance(g, dict):
+                    STATE.settings.glossary = {str(k): str(v) for k, v in g.items()}
             STATE.settings.save()
             STATE.message = "Settings saved locally."
             _json_response(handler, 200, STATE.to_json())
@@ -399,6 +414,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 target_language=STATE.settings.target_language or "en",
                 use_cache=bool(data.get("use_cache", True)),
                 mode=str(data.get("export_mode") or STATE.settings.export_mode),
+                glossary=dict(STATE.settings.glossary or {}) or None,
             )
             STATE.message = (
                 f"Batch: {report.to_json()['ok']}/{len(files)} ok, "
@@ -644,6 +660,16 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 handler,
                 200 if reply.ok else 400,
                 {**STATE.to_json(), "assistant": reply.to_json()},
+            )
+            return
+
+        if method == "GET" and path == "/api/history":
+            from .batch import list_cache_history
+
+            _json_response(
+                handler,
+                200,
+                {**STATE.to_json(), "history": list_cache_history()},
             )
             return
 

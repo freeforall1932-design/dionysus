@@ -84,6 +84,7 @@
     <div class="tabs">
       <button type="button" class="active" data-tab="subtitles">Subtitles</button>
       <button type="button" data-tab="video">Video</button>
+      <button type="button" data-tab="batch">Batch</button>
     </div>
     <div style="flex:1"></div>
     <button type="button" class="action secondary" id="btn-settings">Settings…</button>
@@ -210,13 +211,45 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
 
     </section>
 
-    <section id="tab-settings" class="hidden">
+    
+    <section id="tab-batch" class="hidden">
+      <div class="banner">
+        <strong>Batch:</strong> many .srt/.vtt at once → English, with cache/resume.
+        Re-enabled (B1). Mock works offline; Gemini after M0.
+      </div>
+      <div class="toolbar">
+        <label>Subtitle files (.srt/.vtt)
+          <input type="file" id="batch-files" accept=".srt,.vtt" multiple />
+        </label>
+        <label><span style="opacity:0">x</span>
+          <input type="checkbox" id="batch-cache" checked style="width:auto;align-self:center;margin-bottom:0.4rem" />
+          <span style="display:inline"> Use cache</span>
+        </label>
+        <button type="button" class="action" id="btn-batch-run" disabled>Translate all</button>
+      </div>
+      <div id="batch-status" class="placeholder" style="padding:0.75rem">Pick one or more subtitle files.</div>
+      <div id="batch-out"></div>
+
+      <h2 style="font-size:1rem;margin-top:1.25rem">Job history (cache)</h2>
+      <p style="color:var(--muted);font-size:0.85rem;margin-top:0">
+        B18 — translation cache entries from this machine. Click to inspect cue counts.
+      </p>
+      <div id="history-list" class="placeholder" style="padding:0.75rem">Loading…</div>
+      <div class="row-actions">
+        <button type="button" class="action secondary" id="btn-history-refresh">Refresh history</button>
+      </div>
+    </section>
+
+<section id="tab-settings" class="hidden">
       <div class="toolbar" style="flex-direction:column;align-items:stretch">
         <label>Target language
           <input type="text" id="set-target" value="en" />
         </label>
         <label>Gemini API key (local only)
           <input type="password" id="set-key" placeholder="optional until M0" autocomplete="off" />
+        </label>
+        <label>Glossary (Name=Correct form · one per line)
+          <textarea id="set-glossary" rows="4" placeholder="Aria=Ana&#10;Saruman=Saruman" style="min-height:4.5rem;font-family:var(--mono);font-size:0.8rem"></textarea>
         </label>
         <p style="color:var(--muted);font-size:0.8rem;margin:0">
           Stored in <code>~/.foreign-dub-foundation/settings.json</code> on this machine.
@@ -232,7 +265,7 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
   </main>
 
   <footer>
-    v0.3.x · audio 1 GiB / video unlimited · play-to-verify · assistant commands · mock needs no API key
+    v0.4.1 · audio 1 GiB / video unlimited · Batch + history + glossary · assistant · mock needs no API key
   </footer>
 
   <script>
@@ -247,7 +280,7 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
     }
 
     function showTab(name) {
-      for (const t of ["subtitles", "video", "settings"]) {
+      for (const t of ["subtitles", "video", "batch", "settings"]) {
         const sec = document.getElementById("tab-" + t);
         if (sec) sec.classList.toggle("hidden", t !== name);
       }
@@ -334,11 +367,20 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
     });
     $("#btn-settings").addEventListener("click", () => {
       $("#set-target").value = (state && state.target_language) || "en";
+      $("#set-glossary").value = (state && state.glossary)
+        ? Object.entries(state.glossary).map(([k, v]) => k + "=" + v).join("\n")
+        : "";
       showTab("settings");
     });
     $("#btn-close-settings").addEventListener("click", () => showTab("subtitles"));
     $("#btn-save-settings").addEventListener("click", async () => {
-      const s = await api("/api/settings", {
+      const s = await const gtext = $("#set-glossary").value || "";
+      const glossary = {};
+      for (const line of gtext.split(/\n+/)) {
+        const i = line.indexOf("=");
+        if (i > 0) glossary[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+      }
+      await api("/api/settings", { glossary,
         target_language: $("#set-target").value.trim() || "en",
         gemini_api_key: $("#set-key").value,
         provider: $("#provider").value,
@@ -514,7 +556,117 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
 
 
 
-    // ---- Assistant ----
+    
+    // ---- Batch (B1) ----
+    let batchFiles = [];
+    $("#batch-files").addEventListener("change", async (e) => {
+      batchFiles = [];
+      for (const f of e.target.files || []) {
+        batchFiles.push({ name: f.name, content: await f.text() });
+      }
+      $("#btn-batch-run").disabled = batchFiles.length === 0;
+      $("#batch-status").textContent = batchFiles.length
+        ? batchFiles.length + " file(s) ready."
+        : "Pick one or more subtitle files.";
+    });
+    $("#btn-batch-run").addEventListener("click", async () => {
+      if (!batchFiles.length) return;
+      $("#batch-status").textContent = "Running batch (" + batchFiles.length + " files)…";
+      $("#btn-batch-run").disabled = true;
+      try {
+        const res = await fetch("/api/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            files: batchFiles,
+            use_cache: $("#batch-cache").checked,
+            provider: $("#provider").value,
+          }),
+        });
+        const data = await res.json();
+        if (data.error) {
+          $("#batch-status").textContent = data.error;
+          return;
+        }
+        const b = data.batch || { ok: 0, errors: 0, outputs: [] };
+        $("#batch-status").textContent =
+          "Done: " + b.ok + " ok, " + b.errors + " errors, " + (b.elapsed_s || 0) + "s.";
+        const out = $("#batch-out");
+        out.innerHTML = "";
+        for (const item of b.outputs || []) {
+          const row = document.createElement("div");
+          row.className = "row-actions";
+          row.style.marginTop = "0.4rem";
+          const label = document.createElement("span");
+          label.style.cssText = "color:var(--muted);font-size:0.85rem;flex:1";
+          label.textContent = item.name + " — " + item.status + " (" + item.cue_count + " cues)";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "action secondary";
+          btn.textContent = "Download";
+          btn.addEventListener("click", () => {
+            const blob = new Blob(["\ufeff" + (item.content || "")], { type: "text/plain;charset=utf-8" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = item.name || "out.srt";
+            a.click();
+            URL.revokeObjectURL(a.href);
+          });
+          row.appendChild(label);
+          row.appendChild(btn);
+          out.appendChild(row);
+        }
+        if (data.message) setStatus(data.message, "");
+        loadHistory();
+      } catch (err) {
+        $("#batch-status").textContent = String(err);
+      } finally {
+        $("#btn-batch-run").disabled = batchFiles.length === 0;
+      }
+    });
+
+    // ---- Job history (B18) ----
+    async function loadHistory() {
+      try {
+        const res = await fetch("/api/history");
+        const data = await res.json();
+        const hist = data.history || [];
+        const el = $("#history-list");
+        if (!hist.length) {
+          el.textContent = "No cache entries yet. Run a batch or translate a file.";
+          return;
+        }
+        el.innerHTML = "";
+        for (const row of hist) {
+          const d = document.createElement("div");
+          d.style.cssText = "display:flex;gap:0.75rem;padding:0.35rem 0;border-bottom:1px solid var(--border);font-size:0.85rem";
+          d.innerHTML =
+            "<span style=\"font-family:var(--mono);color:var(--muted);flex:1\">" +
+            escapeHtml(row.id) +
+            "</span><span>" + row.translated + "/" + row.cue_count + " cues</span><span style=\"color:var(--muted)\">" +
+            new Date(row.mtime * 1000).toLocaleString() + "</span>";
+          el.appendChild(d);
+        }
+      } catch (e) {
+        $("#history-list").textContent = "History unavailable: " + e;
+      }
+    }
+    $("#btn-history-refresh").addEventListener("click", loadHistory);
+
+    // Cue row click → assistant revise cue
+    document.getElementById("cue-body").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr");
+      if (!tr || !tr.cells || !tr.cells[0]) return;
+      const id = tr.cells[0].textContent.trim();
+      if (!id) return;
+      const inp = document.getElementById("chat-input");
+      if (inp) {
+        inp.value = "revise cue " + id;
+        inp.focus();
+      }
+    });
+
+// ---- Assistant ----
     function logChat(who, text) {
       const el = document.getElementById("chat-log");
       const line = document.createElement("div");
@@ -556,6 +708,7 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
     });
 
     refresh().catch((e) => setStatus(String(e), "err"));
+    loadHistory().catch(() => {});
   </script>
 </body>
 </html>

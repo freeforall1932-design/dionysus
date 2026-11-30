@@ -285,6 +285,7 @@ def _retranslate(doc: SubtitleDocument, settings, provider_name: str | None) -> 
             cues=list(doc.cues),
             target_language=settings.target_language or "en",
             quality=settings.quality,
+            glossary=getattr(settings, "glossary", None) or None,
         )
     )
     if len(result.translated) != len(doc.cues):
