@@ -150,7 +150,7 @@
 <div class="assistant" id="assistant">
         <h2>Assistant (commands + chat)</h2>
         <div class="chat-log" id="chat-log">Type a command or free text. <code>help</code> lists actions.
-Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API key.</div>
+Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (public media only). Free chat stays offline.</div>
         <div class="quick">
           <button type="button" data-cmd="revise all">Revise all</button>
           <button type="button" data-cmd="revise cue 1">Revise cue 1</button>
@@ -202,7 +202,7 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
 
       <div class="banner" style="margin-top:0.75rem">
         <strong>Process</strong>: stream to disk → index (no full decode) → strip audio →
-        mock ASR → mock translate → SRT. Real Gemini ASR waits on M0.
+        mock ASR → mock translate → SRT. Real Gemini ASR still gated (M0 probe).
       </div>
       <div id="vid-status" class="placeholder" style="padding:0.75rem">Choose a file to play or process.</div>
       <div class="row-actions hidden" id="vid-actions">
