@@ -46,17 +46,21 @@ python run.py
 Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 `~/.foreign-dub-foundation/settings.json` (never commit it).
 
-## Features in prototype (v0.3.0)
+## Features in prototype (v0.3.x — owner scope)
 
 | Tab | Status |
 |---|---|
 | Subtitles | Load/upload/paste, mock translate, edit, export |
-| Batch | Multi-file SRT/VTT, cache/resume, download each |
-| Video | ffmpeg extract (if present) → mock ASR → English SRT download |
-| Listen | Local file → progressive mock live segments; Stop/Refresh |
-| Dub | Stub (P3 — after M0) |
+| Video | **Local play-to-verify** (1 GiB), process → English SRT, **align offset** (simple CapCut-lite) |
 
-Gemini providers stay **gated** until M0 (your choice). Real ASR/Live Translate are scaffolded behind clear messages.
+**Backlog (code exists, not on UI):** Batch folder · Listen/live · Dub · full CapCut timeline.  
+Owner clarified “queued” = later, not shipped tabs.
+
+**Limits:** media uploads **max 1 GiB** (streamed to disk). JSON/text bodies 8 MiB.
+
+**Verify workflow:** pick file → *Play for verify* (browser local preview, no upload) → if subs early/late, *Align offset* → *Export shifted SRT* → play again.
+
+Gemini stays **gated** until M0.
 
 ## Download formats (CI artifacts)
 

@@ -1,17 +1,12 @@
-SubtitleStudioWeb.exe  (v0.3.0)
+SubtitleStudioWeb.exe  (v0.3.x)
 ================================
-1. Double-click (or run from a terminal).
-2. A local server starts and your default browser opens.
-3. Load sample / upload SRT / translate (mock) / export.
+1. Double-click SubtitleStudioWeb.exe (or run from a terminal).
+2. Browser opens the app: Subtitles + Video tabs.
+3. Video tab: choose a file (max 1 GiB) → Play for verify (local preview).
+4. Align offset to shift subtitle times; export; play again to check.
+5. Process builds English SRT (mock ASR/translate until M0).
 
-No Qt. No install. API key optional (Settings) after M0.
+Batch / Listen / Dub are backlog — not on this build's UI.
 
-Also in this download (when present):
-  - subtitle-studio-offline.html  → double-click for mock-only demo (no server)
-  - HOW_TO_RUN.txt                → this file
-
-Windows SmartScreen may warn (unsigned binary):
-  More info → Run anyway  (only if you trust this build).
-
-CLI:
-  SubtitleStudioWeb.exe --port 9000 --no-browser
+No Qt. No install. SmartScreen: More info → Run anyway if you trust the build.
+CLI: SubtitleStudioWeb.exe --port 9000 --no-browser

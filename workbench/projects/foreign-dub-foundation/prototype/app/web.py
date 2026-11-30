@@ -6,6 +6,7 @@ No third-party web framework. Open in a browser (or Arena live preview).
 from __future__ import annotations
 
 import json
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -45,7 +46,9 @@ def _resolve_static() -> Path:
 
 
 STATIC_DIR = _resolve_static()
-MAX_BODY = 8 * 1024 * 1024  # 8 MiB upload
+MAX_BODY = 8 * 1024 * 1024  # 8 MiB for JSON/text bodies
+MAX_MEDIA = 1024 * 1024 * 1024  # 1 GiB hard cap for audio/video
+MEDIA_ROOT = Path.home() / ".foreign-dub-foundation" / "media"
 
 
 class AppState:
@@ -117,6 +120,29 @@ def _text_response(handler: BaseHTTPRequestHandler, code: int, text: str, ctype:
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
+
+
+def _stream_body_to_file(handler: BaseHTTPRequestHandler, dest: Path) -> int:
+    """Write request body to dest in chunks (safe for ~1 GiB media)."""
+    length = int(handler.headers.get("Content-Length") or 0)
+    if length <= 0:
+        raise ValueError("Empty upload")
+    if length > MAX_MEDIA:
+        raise ValueError(f"File too large ({length} bytes). Max is 1 GiB.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    remaining = length
+    chunk = 1024 * 1024
+    with dest.open("wb") as f:
+        while remaining > 0:
+            buf = handler.rfile.read(min(chunk, remaining))
+            if not buf:
+                break
+            f.write(buf)
+            remaining -= len(buf)
+    if remaining:
+        dest.unlink(missing_ok=True)
+        raise ValueError("Upload truncated")
+    return length
 
 
 def _read_json(handler: BaseHTTPRequestHandler) -> dict:
@@ -424,25 +450,33 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             return
 
         if method == "POST" and path == "/api/video/upload":
-            # raw binary body, name in query
-            length = int(handler.headers.get("Content-Length") or 0)
-            if length <= 0 or length > 64 * 1024 * 1024:
-                raise ValueError("Empty or oversized video")
-            import tempfile
+            # Streamed raw body (max 1 GiB), name in query — no full RAM buffer
             from pathlib import Path as P
 
-            raw = handler.rfile.read(length)
             name = P(str(query.get("name") or ["input.mp4"])[0]).name
-            tmp = Path(tempfile.mkdtemp(prefix="vidup_")) / name
-            tmp.write_bytes(raw)
-            out = Path(tempfile.mkdtemp(prefix="vidout_")) / (tmp.stem + "_en.srt")
-            result = video_to_english_srt(
-                tmp,
-                out,
-                translator_provider=STATE.settings.provider or "mock",
-                quality=STATE.settings.quality,
-            )
-            payload = {**STATE.to_json(), "video": result.__dict__}
+            MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+            tmp = MEDIA_ROOT / f"upload_{int(time.time() * 1000)}_{name}"
+            size = _stream_body_to_file(handler, tmp)
+            out = MEDIA_ROOT / f"{tmp.stem}_en.srt"
+            try:
+                result = video_to_english_srt(
+                    tmp,
+                    out,
+                    translator_provider=STATE.settings.provider or "mock",
+                    quality=STATE.settings.quality,
+                )
+            finally:
+                # keep srt; drop large media after process to free disk
+                try:
+                    if tmp.is_file() and tmp.stat().st_size > 50 * 1024 * 1024:
+                        tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            payload = {
+                **STATE.to_json(),
+                "video": result.__dict__,
+                "bytes": size,
+            }
             if result.ok and result.out_path:
                 payload["video"]["content"] = Path(result.out_path).read_text(
                     encoding="utf-8-sig"
@@ -452,6 +486,41 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 _json_response(handler, 400, payload)
                 return
             _json_response(handler, 200, payload)
+            return
+
+        if method == "POST" and path == "/api/align/apply":
+            # Simple CapCut-lite: shift all cue times by offset_seconds, optional export
+            data = _read_json(handler)
+            offset = float(data.get("offset_seconds") or 0.0)
+            doc = STATE.ensure_doc()
+            for cue in doc.cues:
+                cue.start = max(0.0, cue.start + offset)
+                cue.end = max(cue.start + 0.05, cue.end + offset)
+            STATE.message = f"Applied offset {offset:+.3f}s to {len(doc)} cues."
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/align/preview":
+            # Return shifted copy without mutating (for scrub preview)
+            data = _read_json(handler)
+            offset = float(data.get("offset_seconds") or 0.0)
+            doc = STATE.ensure_doc()
+            cues = []
+            for c in doc.cues:
+                cues.append(
+                    {
+                        "id": c.id,
+                        "start": max(0.0, c.start + offset),
+                        "end": max(0.0, c.end + offset),
+                        "source": c.source_text,
+                        "target": c.translated_text,
+                    }
+                )
+            _json_response(
+                handler,
+                200,
+                {"offset_seconds": offset, "cues": cues, "count": len(cues)},
+            )
             return
 
         if method == "POST" and path == "/api/live/start":

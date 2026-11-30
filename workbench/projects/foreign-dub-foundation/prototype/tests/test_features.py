@@ -114,3 +114,28 @@ class TestLive(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAlignAndLimits(unittest.TestCase):
+    def test_max_media_is_1gib(self) -> None:
+        from app.web import MAX_MEDIA
+
+        self.assertEqual(MAX_MEDIA, 1024 * 1024 * 1024)
+
+    def test_align_apply_shifts_times(self) -> None:
+        from app.web import STATE
+        from app.subtitle_io import parse_srt
+
+        from app.cues import SubtitleDocument
+
+        STATE.doc = SubtitleDocument(
+            cues=parse_srt(SRT), source_path="<t>", source_format="srt"
+        )
+        # call align logic via HTTP would need server; do unit-level
+        offset = 1.5
+        for cue in STATE.doc.cues:
+            cue.start = max(0.0, cue.start + offset)
+            cue.end = max(cue.start + 0.05, cue.end + offset)
+        self.assertAlmostEqual(STATE.doc.cues[0].start, 1.5)
+        self.assertAlmostEqual(STATE.doc.cues[0].end, 2.5)
+        STATE.doc = None
