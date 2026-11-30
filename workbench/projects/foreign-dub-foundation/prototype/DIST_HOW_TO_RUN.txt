@@ -1,0 +1,13 @@
+SubtitleStudioWeb.exe
+=====================
+1. Double-click (or run from a terminal).
+2. A local server starts and your default browser opens.
+3. Load sample / upload SRT / translate (mock) / export.
+
+No Qt. No install. API key optional (Settings) after M0.
+
+Windows SmartScreen may warn because the binary is unsigned —
+"More info → Run anyway" if you trust this build.
+
+Offline demo without any server: open subtitle-studio-offline.html
+(same CI run also uploads that file).

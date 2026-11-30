@@ -130,20 +130,13 @@ jobs:
       - name: Stage exe for upload
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p DIST
+          test -f dist/SubtitleStudioWeb.exe
           cp dist/SubtitleStudioWeb.exe DIST/
-          # README for humans who download the artifact
-          cat > DIST/HOW_TO_RUN.txt << 'TXT'
-          SubtitleStudioWeb.exe
-          =====================
-          1. Double-click (or run from a terminal).
-          2. A local server starts and your default browser opens.
-          3. Load sample / upload SRT / translate (mock) / export.
-          No Qt. No install. API key optional (Settings) after M0.
-          Windows SmartScreen may warn because the binary is unsigned —
-          "More info → Run anyway" if you trust this build.
-          TXT
+          cp DIST_HOW_TO_RUN.txt DIST/HOW_TO_RUN.txt
           ls -la DIST
+          wc -c DIST/SubtitleStudioWeb.exe
 
       - name: Upload Windows exe artifact
         uses: actions/upload-artifact@v6
