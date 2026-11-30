@@ -26,12 +26,21 @@
 
 ## Try the prototype
 
+**Web UI (Qt substitute — no PySide6 / no libGL):**
+
 ```bash
 cd workbench/projects/foreign-dub-foundation/prototype
-python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python3 run_web.py --host 0.0.0.0 --port 8765
+# browser: http://127.0.0.1:8765/
+python3 -m unittest discover -s tests -v   # 22 tests, no API key
+```
+
+**Desktop shell (optional, needs Qt + display):**
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python run.py
-python -m unittest discover -s tests -v              # no API key
 ```
 
 Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
@@ -51,7 +60,7 @@ Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 | [`docs/decisions/0002-live-translate-not-batch-for-live.md`](docs/decisions/0002-live-translate-not-batch-for-live.md) | ADR: Live Translate ≠ batch dub |
 | [`docs/ISSUE_m0_research_spike.md`](docs/ISSUE_m0_research_spike.md) | Paste into execution repo as first issue |
 | [`docs/ISSUE_m1_subtitle_translator.md`](docs/ISSUE_m1_subtitle_translator.md) | M1 acceptance criteria |
-| [`prototype/`](prototype/) | PySide6 shell: Subtitles / Listen / Dub tabs, mock + gated Gemini |
+| [`prototype/`](prototype/) | **Web UI (Qt substitute)** + optional PySide6 shell; mock + gated Gemini |
 
 ## Products (do not conflate)
 
@@ -68,6 +77,6 @@ Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 
 ## Evidence / limits
 
-- **Tested here:** 17 unit tests (SRT/VTT integrity, mock align, overrun, batching); code compiles; PySide6 installs in `.venv`.
-- **Not verifiable here:** interactive Qt window (`libGL` missing); live Google quotas; Live Translate free/paid on your project; Windows loopback.
+- **Tested here:** 22 unit tests (SRT/VTT integrity, mock, overrun, batching, web API); web index + sample/translate/export paths hit headless; PySide6 installs in `.venv`.
+- **Not verifiable here:** interactive Qt window (`libGL` missing); live Google quotas; Live Translate free/paid on your project; Windows loopback. Web UI **is** verified headless (HTTP smoke + tests).
 - **License:** original prototype code for this project. Prior art cited only (SubTranslator MIT patterns, VideoLingo Apache-2.0 chunking idea) — no AGPL/unknown-license code copied.

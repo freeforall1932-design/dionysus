@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Foreign → English Subtitle Studio (web)</title>
+  <style>
+    :root {
+      --bg: #0f141a; --panel: #1a222c; --border: #2c3947;
+      --text: #e7eef5; --muted: #9aabbc;
+      --accent: #3d8bfd; --accent2: #2f9e6e;
+      --warn: #e6b84d; --err: #e35d6a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; }
+    header { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+      padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+      background: var(--panel); position: sticky; top: 0; z-index: 5; }
+    header h1 { font-size: 1rem; margin: 0 1rem 0 0; font-weight: 600; }
+    .tabs { display: flex; gap: 0.35rem; }
+    .tabs button { background: transparent; border: 1px solid var(--border);
+      color: var(--muted); padding: 0.4rem 0.85rem; border-radius: 6px; cursor: pointer; }
+    .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    main { padding: 1rem; max-width: 1100px; margin: 0 auto; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-bottom: 0.75rem; }
+    label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.75rem; color: var(--muted); }
+    select, input[type="text"], input[type="password"], textarea {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 0.45rem 0.55rem; font-size: 0.9rem; }
+    textarea { width: 100%; min-height: 140px; font-family: var(--mono); }
+    button.action { background: var(--accent); border: none; color: #fff;
+      padding: 0.5rem 0.9rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button.action.secondary { background: #334155; }
+    button.action.good { background: var(--accent2); }
+    button.action:disabled { opacity: 0.45; cursor: not-allowed; }
+    #status { font-size: 0.85rem; color: var(--muted); margin: 0.5rem 0 1rem; white-space: pre-wrap; }
+    #status.err { color: var(--err); }
+    #status.warn { color: var(--warn); }
+    table { width: 100%; border-collapse: collapse; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    th, td { border-bottom: 1px solid var(--border); padding: 0.45rem 0.55rem;
+      vertical-align: top; text-align: left; font-size: 0.88rem; }
+    th { color: var(--muted); font-weight: 600; background: #141b23; }
+    td.num { font-family: var(--mono); color: var(--muted); white-space: nowrap; }
+    td textarea { width: 100%; min-height: 3rem; border: 1px solid transparent; background: transparent; }
+    td textarea:focus { border-color: var(--accent); background: var(--bg); }
+    .src { color: #c5d4e3; }
+    .placeholder { border: 1px dashed var(--border); border-radius: 8px;
+      padding: 1.5rem; color: var(--muted); line-height: 1.5; }
+    .warns { color: var(--warn); font-size: 0.8rem; margin-top: 0.5rem; white-space: pre-wrap; }
+    .hidden { display: none !important; }
+    .row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    footer { margin: 2rem 1rem; text-align: center; color: var(--muted); font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Subtitle Studio <span style="color:var(--muted);font-weight:400">(web · no Qt)</span></h1>
+    <div class="tabs">
+      <button type="button" class="active" data-tab="subtitles">Subtitles</button>
+      <button type="button" data-tab="listen">Listen</button>
+      <button type="button" data-tab="dub">Dub</button>
+    </div>
+    <div style="flex:1"></div>
+    <button type="button" class="action secondary" id="btn-settings">Settings…</button>
+  </header>
+
+  <main>
+    <section id="tab-subtitles">
+      <div class="toolbar">
+        <button type="button" class="action secondary" id="btn-sample">Load sample</button>
+        <label>Upload .srt/.vtt
+          <input type="file" id="file-input" accept=".srt,.vtt,text/plain" />
+        </label>
+        <label>Provider
+          <select id="provider">
+            <option value="mock">Mock (offline)</option>
+            <option value="gemini">Gemini (M0 gate)</option>
+          </select>
+        </label>
+        <label>Quality
+          <select id="quality">
+            <option value="low">low</option>
+            <option value="medium" selected>medium</option>
+            <option value="high">high</option>
+          </select>
+        </label>
+        <label>Export
+          <select id="export-mode">
+            <option value="target_only">English only</option>
+            <option value="bilingual">Bilingual</option>
+            <option value="source_only">Source only</option>
+          </select>
+        </label>
+        <button type="button" class="action" id="btn-translate" disabled>Translate to English</button>
+        <button type="button" class="action good" id="btn-export" disabled>Export…</button>
+      </div>
+
+      <details style="margin-bottom:0.75rem">
+        <summary style="color:var(--muted);cursor:pointer">Paste subtitles instead of upload</summary>
+        <textarea id="paste-box" placeholder="Paste SRT or VTT here…" style="margin-top:0.5rem"></textarea>
+        <div class="row-actions">
+          <button type="button" class="action secondary" id="btn-paste">Load pasted text</button>
+        </div>
+      </details>
+
+      <div id="status">Loading…</div>
+      <div class="warns" id="warnings"></div>
+
+      <div id="table-wrap" class="hidden">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:3rem">ID</th>
+              <th style="width:5.5rem">Start</th>
+              <th style="width:5.5rem">End</th>
+              <th>Source</th>
+              <th>English (editable)</th>
+            </tr>
+          </thead>
+          <tbody id="cue-body"></tbody>
+        </table>
+      </div>
+      <p id="empty-hint" style="color:var(--muted)">Load sample, upload a file, or paste SRT/VTT.</p>
+    </section>
+
+    <section id="tab-listen" class="hidden">
+      <div class="placeholder">
+        <strong>Listen (M2) — not built yet.</strong><br /><br />
+        Planned: local file → 16 kHz mono PCM →
+        <code>gemini-3.5-live-translate-preview</code> (verify in M0) →
+        24 kHz English audio. Near-live voice-over, not a studio dub.
+      </div>
+    </section>
+
+    <section id="tab-dub" class="hidden">
+      <div class="placeholder">
+        <strong>Dub (P3) — not built yet.</strong><br /><br />
+        Planned: subtitles/ASR → translate → TTS per segment → fit timeline →
+        mix English track (original kept). One generic voice in MVP.
+      </div>
+    </section>
+
+    <section id="tab-settings" class="hidden">
+      <div class="toolbar" style="flex-direction:column;align-items:stretch">
+        <label>Target language
+          <input type="text" id="set-target" value="en" />
+        </label>
+        <label>Gemini API key (local only)
+          <input type="password" id="set-key" placeholder="optional until M0" autocomplete="off" />
+        </label>
+        <p style="color:var(--muted);font-size:0.8rem;margin:0">
+          Stored in <code>~/.foreign-dub-foundation/settings.json</code> on this machine.
+          Free-tier content may be used to improve Google products — confirm before private media.
+        </p>
+        <div class="row-actions">
+          <button type="button" class="action" id="btn-save-settings">Save settings</button>
+          <button type="button" class="action secondary" id="btn-close-settings">Back to Subtitles</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Qt substitute: browser UI over the same Python core · mock needs no API key ·
+    export preserves cue IDs and timestamps
+  </footer>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+    let state = null;
+    let editingGuard = false;
+
+    function setStatus(msg, kind) {
+      const el = $("#status");
+      el.textContent = msg || "";
+      el.className = kind || "";
+    }
+
+    function showTab(name) {
+      for (const t of ["subtitles", "listen", "dub", "settings"]) {
+        const sec = document.getElementById("tab-" + t);
+        if (sec) sec.classList.toggle("hidden", t !== name);
+      }
+      document.querySelectorAll(".tabs button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === name);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function render(s) {
+      state = s;
+      if (s.error) setStatus(s.error, "err");
+      else setStatus(s.message || "", s.warnings && s.warnings.length ? "warn" : "");
+      $("#warnings").textContent = (s.warnings || []).join("\n");
+      $("#provider").value = s.provider || "mock";
+      $("#quality").value = s.quality || "medium";
+      $("#export-mode").value = s.export_mode || "target_only";
+      const has = !!s.has_doc && s.cue_count > 0;
+      $("#btn-translate").disabled = !has;
+      $("#btn-export").disabled = !has;
+      $("#table-wrap").classList.toggle("hidden", !has);
+      $("#empty-hint").classList.toggle("hidden", has);
+      if (!has) {
+        $("#cue-body").innerHTML = "";
+        return;
+      }
+      const body = $("#cue-body");
+      body.innerHTML = "";
+      s.cues.forEach((c, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+          '<td class="num">' + escapeHtml(c.id) + "</td>" +
+          '<td class="num">' + c.start.toFixed(3) + "</td>" +
+          '<td class="num">' + c.end.toFixed(3) + "</td>" +
+          '<td class="src">' + escapeHtml(c.source) + "</td>" +
+          "<td></td>";
+        const ta = document.createElement("textarea");
+        ta.value = c.target || "";
+        ta.placeholder = "English…";
+        ta.dataset.row = String(i);
+        ta.addEventListener("change", async () => {
+          if (editingGuard) return;
+          editingGuard = true;
+          try {
+            const res = await api("/api/edit", { row: i, target: ta.value });
+            render(res);
+          } finally {
+            editingGuard = false;
+          }
+        });
+        tr.lastElementChild.appendChild(ta);
+        body.appendChild(tr);
+      });
+    }
+
+    async function api(path, body) {
+      const opts =
+        body === undefined
+          ? {}
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            };
+      const res = await fetch(path, opts);
+      return res.json().catch(() => ({ error: "Bad response" }));
+    }
+
+    async function refresh() {
+      render(await api("/api/state"));
+    }
+
+    document.querySelectorAll(".tabs button").forEach((b) => {
+      b.addEventListener("click", () => showTab(b.dataset.tab));
+    });
+    $("#btn-settings").addEventListener("click", () => {
+      $("#set-target").value = (state && state.target_language) || "en";
+      showTab("settings");
+    });
+    $("#btn-close-settings").addEventListener("click", () => showTab("subtitles"));
+    $("#btn-save-settings").addEventListener("click", async () => {
+      const s = await api("/api/settings", {
+        target_language: $("#set-target").value.trim() || "en",
+        gemini_api_key: $("#set-key").value,
+        provider: $("#provider").value,
+        quality: $("#quality").value,
+        export_mode: $("#export-mode").value,
+      });
+      $("#set-key").value = "";
+      render(s);
+      showTab("subtitles");
+    });
+    $("#btn-sample").addEventListener("click", async () => {
+      render(await api("/api/sample", {}));
+    });
+    $("#btn-paste").addEventListener("click", async () => {
+      render(await api("/api/paste", { text: $("#paste-box").value }));
+    });
+    $("#file-input").addEventListener("change", async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const buf = await f.arrayBuffer();
+      const res = await fetch("/api/upload?name=" + encodeURIComponent(f.name), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: buf,
+      });
+      render(await res.json());
+      ev.target.value = "";
+    });
+    $("#btn-translate").addEventListener("click", async () => {
+      $("#btn-translate").disabled = true;
+      try {
+        render(
+          await api("/api/translate", {
+            provider: $("#provider").value,
+            quality: $("#quality").value,
+          })
+        );
+      } finally {
+        if (state && state.has_doc) $("#btn-translate").disabled = false;
+      }
+    });
+    $("#btn-export").addEventListener("click", () => {
+      const mode = $("#export-mode").value;
+      window.location.href = "/api/export?mode=" + encodeURIComponent(mode);
+    });
+    $("#provider").addEventListener("change", async () => {
+      render(await api("/api/settings", { provider: $("#provider").value }));
+    });
+    $("#quality").addEventListener("change", async () => {
+      render(await api("/api/settings", { quality: $("#quality").value }));
+    });
+    $("#export-mode").addEventListener("change", async () => {
+      render(await api("/api/settings", { export_mode: $("#export-mode").value }));
+    });
+    refresh().catch((e) => setStatus(String(e), "err"));
+  </script>
+</body>
+</html>

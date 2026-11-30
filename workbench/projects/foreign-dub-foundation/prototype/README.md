@@ -10,10 +10,19 @@ This is **foundation / proof UI**, not the full product. Live Interpreter (P2) a
 - Context-chunk translation idea from [Huanshere/VideoLingo](https://github.com/Huanshere/VideoLingo) (Apache-2.0)
 - See [RELATED_PROJECTS.md](../RELATED_PROJECTS.md)
 
-## Run
+## Run — web UI (Qt substitute, recommended)
+
+Stdlib-only browser UI. **No PySide6, no `libGL`.** Same core and providers.
 
 ```bash
 cd workbench/projects/foreign-dub-foundation/prototype
+python3 run_web.py --host 0.0.0.0 --port 8765
+# open http://127.0.0.1:8765/
+```
+
+Optional desktop shell (needs Qt + display libs):
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt

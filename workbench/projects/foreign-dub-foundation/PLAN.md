@@ -211,7 +211,7 @@ workbench/projects/foreign-dub-foundation/
       0002-live-translate-not-batch-for-live.md
     ISSUE_m0_research_spike.md  # paste into execution repo
     ISSUE_m1_subtitle_translator.md
-  prototype/                    # P1 shell (mock providers; Gemini gated)
+  prototype/                    # P1 shell: web UI (Qt substitute) + optional PySide6
     app/  tests/  samples/  run.py
 scripts/                        # future: spike_translate_subtitles.py
                                 #         spike_live_translate_file.py

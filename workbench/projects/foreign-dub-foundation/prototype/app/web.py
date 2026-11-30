@@ -1,0 +1,366 @@
+"""Stdlib HTTP UI — Qt/PySide6 substitute for headless or browser-first use.
+
+Same core as the desktop shell: cues, subtitle_io, providers, review.
+No third-party web framework. Open in a browser (or Arena live preview).
+"""
+from __future__ import annotations
+
+import json
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from .cues import SubtitleDocument
+from .providers import ProviderError, TranslationRequest, get_provider
+from .review import overrun_message
+from .settings import AppSettings
+from .subtitle_io import (
+    load_subtitle_file,
+    parse_srt,
+    parse_vtt,
+    validate_cue_integrity,
+)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_BODY = 8 * 1024 * 1024  # 8 MiB upload
+
+
+class AppState:
+    """Single-process session state (fine for personal local use)."""
+
+    def __init__(self) -> None:
+        self.settings = AppSettings.load()
+        self.doc: SubtitleDocument | None = None
+        self.message = "Load a sample or paste/upload SRT/VTT."
+
+    def ensure_doc(self) -> SubtitleDocument:
+        if self.doc is None:
+            raise ProviderError("No subtitle document loaded.")
+        return self.doc
+
+    def to_json(self) -> dict[str, Any]:
+        doc = self.doc
+        cues = []
+        warnings = []
+        if doc:
+            for c in doc.cues:
+                cues.append(
+                    {
+                        "id": c.id,
+                        "start": c.start,
+                        "end": c.end,
+                        "source": c.source_text,
+                        "target": c.translated_text,
+                    }
+                )
+                if c.translated_text:
+                    w = overrun_message(c.translated_text, c)
+                    if w:
+                        warnings.append(w)
+        return {
+            "message": self.message,
+            "provider": self.settings.provider,
+            "quality": self.settings.quality,
+            "export_mode": self.settings.export_mode,
+            "target_language": self.settings.target_language,
+            "has_doc": doc is not None,
+            "source_path": doc.source_path if doc else "",
+            "source_format": doc.source_format if doc else "",
+            "cue_count": len(doc) if doc else 0,
+            "translated_count": doc.translated_count() if doc else 0,
+            "cues": cues,
+            "warnings": warnings[:12],
+        }
+
+
+STATE = AppState()
+
+
+def _json_response(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    handler.send_response(code)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _text_response(handler: BaseHTTPRequestHandler, code: int, text: str, ctype: str) -> None:
+    body = text.encode("utf-8")
+    handler.send_response(code)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _read_json(handler: BaseHTTPRequestHandler) -> dict:
+    length = int(handler.headers.get("Content-Length") or 0)
+    if length <= 0:
+        return {}
+    if length > MAX_BODY:
+        raise ValueError("Body too large")
+    raw = handler.rfile.read(length)
+    if not raw:
+        return {}
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("JSON object expected")
+    return data
+
+
+def _load_sample() -> SubtitleDocument:
+    sample = STATIC_DIR.parent / "samples" / "demo_fr.srt"
+    if sample.is_file():
+        return load_subtitle_file(sample)
+    text = (
+        "1\n00:00:00,000 --> 00:00:01,500\nBonjour tout le monde\n\n"
+        "2\n00:00:01,600 --> 00:00:03,200\nComment ca va ?\n"
+    )
+    return SubtitleDocument(
+        cues=parse_srt(text), source_path="<sample>", source_format="srt"
+    )
+
+
+def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: dict) -> None:
+    try:
+        if method == "GET" and path == "/api/state":
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/sample":
+            STATE.doc = _load_sample()
+            STATE.message = f"Loaded sample ({len(STATE.doc)} cues)."
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/paste":
+            data = _read_json(handler)
+            text = str(data.get("text") or "")
+            fmt = str(data.get("format") or "").lower()
+            if not text.strip():
+                raise ValueError("Empty subtitle text")
+            if fmt not in ("srt", "vtt"):
+                fmt = "vtt" if text.lstrip().startswith("WEBVTT") else "srt"
+            cues = parse_vtt(text) if fmt == "vtt" else parse_srt(text)
+            if not cues:
+                raise ValueError("No cues parsed")
+            STATE.doc = SubtitleDocument(
+                cues=cues, source_path="<pasted>", source_format=fmt
+            )
+            STATE.message = f"Pasted {len(cues)} cues ({fmt})."
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/upload":
+            length = int(handler.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_BODY:
+                raise ValueError("Empty or oversized upload")
+            raw = handler.rfile.read(length)
+            name = str(query.get("name") or ["upload.srt"])[0]
+            text = raw.decode("utf-8-sig", errors="replace")
+            p = Path(name)
+            fmt = (
+                "vtt"
+                if p.suffix.lower() == ".vtt" or text.lstrip().startswith("WEBVTT")
+                else "srt"
+            )
+            cues = parse_vtt(text) if fmt == "vtt" else parse_srt(text)
+            if not cues:
+                raise ValueError("No cues parsed from upload")
+            STATE.doc = SubtitleDocument(
+                cues=cues, source_path=name, source_format=fmt
+            )
+            STATE.message = f"Uploaded {name} ({len(cues)} cues)."
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/translate":
+            data = _read_json(handler)
+            if data.get("provider"):
+                STATE.settings.provider = str(data["provider"])
+            if data.get("quality"):
+                STATE.settings.quality = str(data["quality"])
+            doc = STATE.ensure_doc()
+            provider = get_provider(
+                STATE.settings.provider,
+                api_key=STATE.settings.gemini_api_key or None,
+            )
+            before = [(c.id, c.start, c.end, c.source_text) for c in doc.cues]
+            req = TranslationRequest(
+                cues=list(doc.cues),
+                target_language=STATE.settings.target_language or "en",
+                quality=STATE.settings.quality,
+            )
+            result = provider.translate(req)
+            if len(result.translated) != len(doc.cues):
+                raise ProviderError("Provider returned wrong cue count; discarded.")
+            after = [(c.id, c.start, c.end, c.source_text) for c in doc.cues]
+            if before != after:
+                raise ProviderError("Cue ids/timings/source changed; discarded.")
+            for cue, en in zip(doc.cues, result.translated):
+                cue.translated_text = en
+            STATE.settings.save()
+            STATE.message = (
+                f"Translated with {result.provider} ({STATE.settings.quality}). "
+                f"{doc.translated_count()}/{len(doc)} cues. {result.notes}"
+            )
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/edit":
+            data = _read_json(handler)
+            row = int(data.get("row", -1))
+            target = str(data.get("target", ""))
+            doc = STATE.ensure_doc()
+            if row < 0 or row >= len(doc.cues):
+                raise ValueError("Bad row")
+            doc.cues[row].translated_text = target
+            w = overrun_message(target, doc.cues[row])
+            STATE.message = (
+                f"Edited cue {doc.cues[row].id}." + (f" {w}" if w else "")
+            )
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "POST" and path == "/api/settings":
+            data = _read_json(handler)
+            for key in ("provider", "quality", "export_mode", "target_language"):
+                if key in data and data[key] is not None:
+                    setattr(STATE.settings, key, str(data[key]))
+            if "gemini_api_key" in data:
+                STATE.settings.gemini_api_key = str(data["gemini_api_key"] or "")
+            STATE.settings.save()
+            STATE.message = "Settings saved locally."
+            _json_response(handler, 200, STATE.to_json())
+            return
+
+        if method == "GET" and path == "/api/export":
+            doc = STATE.ensure_doc()
+            mode = str(query.get("mode") or [STATE.settings.export_mode])[0]
+            if mode not in ("target_only", "bilingual", "source_only"):
+                mode = "target_only"
+            fmt = str(query.get("format") or [doc.source_format or "srt"])[0]
+            if fmt not in ("srt", "vtt"):
+                fmt = "srt"
+            from .subtitle_io import render_srt, render_vtt
+
+            text = (
+                render_vtt(doc.cues, mode) if fmt == "vtt" else render_srt(doc.cues, mode)
+            )
+            snap = list(doc.cues)
+            problems = validate_cue_integrity(snap, doc.cues)
+            if problems:
+                STATE.message = "Export warnings: " + "; ".join(problems[:5])
+            else:
+                STATE.message = f"Exported {fmt} ({mode}); ids/timings preserved."
+            filename = "translated_en." + fmt
+            body = text.encode("utf-8-sig")
+            handler.send_response(200)
+            handler.send_header(
+                "Content-Type", "application/octet-stream; charset=utf-8"
+            )
+            handler.send_header("Content-Length", str(len(body)))
+            handler.send_header(
+                "Content-Disposition", f'attachment; filename="{filename}"'
+            )
+            handler.end_headers()
+            handler.wfile.write(body)
+            return
+
+        _json_response(handler, 404, {"error": f"No route {method} {path}"})
+    except ProviderError as exc:
+        _json_response(handler, 400, {"error": str(exc), **STATE.to_json()})
+    except ValueError as exc:
+        _json_response(handler, 400, {"error": str(exc), **STATE.to_json()})
+    except json.JSONDecodeError as exc:
+        _json_response(handler, 400, {"error": f"Bad JSON: {exc}", **STATE.to_json()})
+    except Exception as exc:  # noqa: BLE001 — surface to UI for local tool
+        traceback.print_exc()
+        _json_response(
+            handler,
+            500,
+            {"error": f"{type(exc).__name__}: {exc}", **STATE.to_json()},
+        )
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ForeignDubWeb/0.1"
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        pass
+
+    def _route(self, method: str) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+        if method in ("GET", "POST") and path.startswith("/api/"):
+            handle_api(self, method, path, query)
+            return
+        if method == "GET":
+            if path in ("/", "/index.html"):
+                index = STATIC_DIR / "index.html"
+                if index.is_file():
+                    _text_response(
+                        self,
+                        200,
+                        index.read_text(encoding="utf-8"),
+                        "text/html; charset=utf-8",
+                    )
+                    return
+                _text_response(
+                    self,
+                    200,
+                    "<h1>static/index.html missing</h1>",
+                    "text/html; charset=utf-8",
+                )
+                return
+            rel = path.lstrip("/")
+            target = (STATIC_DIR / rel).resolve()
+            if str(target).startswith(str(STATIC_DIR.resolve())) and target.is_file():
+                ctype = "text/plain; charset=utf-8"
+                if target.suffix == ".css":
+                    ctype = "text/css; charset=utf-8"
+                elif target.suffix == ".js":
+                    ctype = "application/javascript; charset=utf-8"
+                _text_response(self, 200, target.read_text(encoding="utf-8"), ctype)
+                return
+        _text_response(self, 404, "Not found", "text/plain; charset=utf-8")
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._route("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._route("POST")
+
+
+def create_server(host: str = "0.0.0.0", port: int = 8765) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    p = argparse.ArgumentParser(
+        description="Foreign -> English Subtitle Studio (web UI, no Qt)"
+    )
+    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--port", type=int, default=8765)
+    args = p.parse_args(argv)
+    httpd = create_server(args.host, args.port)
+    print(f"Subtitle Studio (web) listening on http://{args.host}:{args.port}/")
+    print("Ctrl+C to stop. Same mock/gemini providers as the desktop shell.")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
