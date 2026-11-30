@@ -99,7 +99,7 @@
         <label>Provider
           <select id="provider">
             <option value="mock">Mock (offline)</option>
-            <option value="gemini">Gemini (M0 gate)</option>
+            <option value="gemini">Gemini (needs key; public media)</option>
           </select>
         </label>
         <label>Quality
@@ -246,7 +246,7 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
           <input type="text" id="set-target" value="en" />
         </label>
         <label>Gemini API key (local only)
-          <input type="password" id="set-key" placeholder="optional until M0" autocomplete="off" />
+          <input type="password" id="set-key" placeholder="Gemini key — free tier = public/YouTube only" autocomplete="off" />
         </label>
         <label>Glossary (Name=Correct form · one per line)
           <textarea id="set-glossary" rows="4" placeholder="Aria=Ana&#10;Saruman=Saruman" style="min-height:4.5rem;font-family:var(--mono);font-size:0.8rem"></textarea>

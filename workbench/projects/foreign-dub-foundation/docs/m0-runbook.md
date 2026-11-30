@@ -24,9 +24,10 @@
 | 4 | Read pricing row above → say **ACCEPT** or **REJECT** | Written decision |
 | — | **Optional later:** ASR/Live/TTS probes | Only if translate worked |
 
-## After ACCEPT
+## After ACCEPT — **DONE 2026-11-30**
 
-I wire `gemini_stub` → real HTTP (still **default = mock**). ASR (B10) and Live (B2/B11) stay gated until their own one-line probes.
+- **B8 text translate wired** (`app/providers/gemini_stub.py` → `generateContent` HTTP). Default provider stays **mock**.
+- ASR (B10) and Live (B2/B11) still need their own probes.
 
 ## Not required for 15-min path
 

@@ -646,7 +646,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             data = _read_json(handler)
             message = str(data.get("message") or "")
             # optional cue context from UI
-            gemini_ok = bool(STATE.settings.gemini_api_key) and False  # M0 gate
+            gemini_ok = bool(STATE.settings.gemini_api_key)  # M0 ACCEPT 2026-11-30 — text translate live; free chat still mock
             reply = handle_command(
                 message,
                 STATE.doc,

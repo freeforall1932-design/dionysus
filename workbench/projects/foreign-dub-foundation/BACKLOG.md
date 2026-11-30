@@ -17,7 +17,7 @@
 | **B5** | Full CapCut-style multi-track timeline | **none** | after align proves useful | Offset + play-to-verify is the stand-in |
 | **B6** | Glossary / names consistency | **on UI** (Settings) | providers use `glossary` | `Name=Form` lines |
 | **B7** | Bilingual review polish (diff view) | partial | — | Cell edit exists |
-| **B8** | Real Gemini quality (low/medium/high/xhigh) | **gated** | **M0** | Stub until quotas verified |
+| **B8** | Real Gemini quality (low/medium/high/xhigh) | **wired** (M0 text path) | Settings key | HTTP `generateContent`; **default still mock**; free=public media only |
 | **B9** | Cloud Translation NMT fallback | **none** | **M0** | ~500k chars/mo secondary — verify |
 | **B10** | Video → real ASR | **gated** (mock ASR) | **M0** | Swap `MockAsrProvider` |
 | **B11** | True speech-to-speech Live Translate | **gated** | **M0** | Google claims **voice-preserving** (intonation/pitch/pacing) — **not** exact clone; model card: voice can shift. Virtual mic (Voicemod/etc) is **separate** from Live Translate |
