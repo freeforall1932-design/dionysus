@@ -38,6 +38,14 @@ why the tier gates in [PLAN.md](PLAN.md) are *numeric parity*, not *copying*.
 | `ui/` | The chart: zero-dep Node server, TradingView's Apache-2.0 `lightweight-charts` renderer, our layout, and a UDF data feed over public candles |
 | `tools/` | Schema validator and fixture tooling (stdlib only) |
 
+## Documents
+
+- [PLAN.md](PLAN.md) — the 12 checkpoint gates
+- [STATUS.md](STATUS.md) — where it stands today
+- [SESSION_HANDOFF.md](SESSION_HANDOFF.md) — for the next session: decisions awaiting review, what is not done
+- [BACKLOG.md](BACKLOG.md) — every unordered item with an ID and a status
+- [docs/constraints.md](docs/constraints.md) — the rulebook
+
 ## Run the gates
 
 ```sh
@@ -46,6 +54,7 @@ python3 tools/validate_schemas.py            # schemas are valid JSON Schema + t
 python3 tools/validate_schemas.py --selftest # proves the validator can fail
 node --test tests/*.test.js                           # engine unit tests (node:test, no dependencies)
 python3 tools/check_docs.py                  # PLAN/STATUS consistency
+python3 tools/check_backlog.py               # BACKLOG/PLAN agreement
 ```
 
 From the repository root, `python3 skills/validate_skills.py` must also stay

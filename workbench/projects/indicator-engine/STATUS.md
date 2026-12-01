@@ -24,12 +24,25 @@ CP-1 through CP-6.
 | Researched how TV actually works from the artifacts | [docs/how-tradingview-works-2026-11-30.md](docs/how-tradingview-works-2026-11-30.md): desktop = thin sandboxed shell (3 IPC-backed globals, 13 channels, zero study code); Android = native Compose + protocol clients, and its only study-named package (`studylib.sdk`, 62 classes) is the **bar/session layer**, not indicators; entitlements ship as `benefits.json` data (free = 2 indicators, 5,000 bars) |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
 
+## Documents for the next session
+
+| Doc | Purpose |
+|---|---|
+| [SESSION_HANDOFF.md](SESSION_HANDOFF.md) | what happened, the seven decisions **written but not reviewed** (`R-1`…`R-7`), what is not done, where the evidence lives |
+| [BACKLOG.md](BACKLOG.md) | 38 items with IDs and a status legend; `E-` engine, `U-` UI, `D-` data, `P-` process. Checked by `workbench/projects/indicator-engine/tools/check_backlog.py` |
+| [PLAN.md](PLAN.md) | the checkpoint gates |
+
+> Owner-facing state: **PR #8 is open and green; nothing is merged.** Nothing in
+> `specs/` has been written, no indicator is verified against real probes, and
+> the parity harness does not exist — those are `E-5`, `E-8`, `E-9`.
+
 ## Gates you can run right now
 
 ```sh
 cd workbench/projects/indicator-engine
 python3 tools/validate_schemas.py --selftest
 python3 tools/check_docs.py
+python3 tools/check_backlog.py
 node --test tests/*.test.js
 node ui/server.mjs          # then open the preview
 ```

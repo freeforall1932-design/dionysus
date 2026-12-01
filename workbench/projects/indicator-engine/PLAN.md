@@ -1,6 +1,6 @@
 # PLAN — indicator-engine
 
-**Status:** CP-0 complete · **Next:** CP-1
+**Status:** CP-0 complete · **Next:** CP-1 · **Handoff:** [SESSION_HANDOFF.md](SESSION_HANDOFF.md) · **Worklist:** [BACKLOG.md](BACKLOG.md)
 
 > CP-6 and CP-9 are `doing` on purpose: five indicators are implemented and a
 > chart runs (`ui/`), but neither is signed off — that needs CP-7/CP-8 and the
@@ -28,7 +28,7 @@ the shape of this table.
 | CP-10 | Release | Agent + Human | CP-8, CP-9 | todo | Licence reviewed, `THIRD-PARTY-NOTICE` complete, no proprietary artifact in the tree, no compliance step skipped |
 | CP-R | Optional: RE study of an artifact the owner supplies locally | Human + Agent | CP-3 | done | Owner-provided artifact is inspected **privately**; only findings (a convention, a default) reach `docs/`, never code or assets; written up in `docs/conventions.md` |
 
-**Next:** CP-1
+**Next:** CP-1 · **Handoff:** [SESSION_HANDOFF.md](SESSION_HANDOFF.md) · **Worklist:** [BACKLOG.md](BACKLOG.md)
 
 > CP-6 and CP-9 are `doing` on purpose: five indicators are implemented and a
 > chart runs (`ui/`), but neither is signed off — that needs CP-7/CP-8 and the

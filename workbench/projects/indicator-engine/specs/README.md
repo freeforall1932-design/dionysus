@@ -31,11 +31,15 @@ disagree, the JSON is what the code follows and the page gets fixed.
 cases) → `shipped`. A spec that cannot be reproduced from allowed inputs is
 `blocked`, stays out of the release, and keeps its open questions visible.
 
-## Tier 1 files to appear (CP-4)
+## Tier 1 files — **planned, none written yet** (CP-4)
+
+Status: `planned`. The list below is the target, not the current tree; `specs/`
+contains this README and nothing else until CP-4.
 
 `sma.md` · `ema.md` · `rsi.md` · `macd.md` · `bb.md` · `atr.md` · `vwap.md`
 
 Tier 2 (after CP-8): `stoch.md` · `adx.md` · `supertrend.md` · `ichimoku.md`
 
-`fixtures/example-sma-synthetic.json` already points at `specs/sma.md`; that file
-lands in CP-4.
+`fixtures/example-sma-synthetic.json` and `fixtures/synthetic-btc-like-1h.json`
+already point at `specs/sma.md`; that file lands in CP-4, and `workbench/projects/indicator-engine/tools/validate_schemas.py`
+prints a note about it on every run until then (deliberately visible, not silenced).
