@@ -1,0 +1,96 @@
+{
+ "schema_version": 1,
+ "indicator": "supertrend",
+ "display_name": "Supertrend",
+ "tier": 2,
+ "status": "draft",
+ "category": "trend",
+ "inputs": [
+  {
+   "id": "length",
+   "title": "ATR Length",
+   "type": "integer",
+   "default": 10,
+   "min": 1,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "id": "mult",
+   "title": "Multiplier",
+   "type": "float",
+   "default": 3,
+   "min": 0.1,
+   "max": 20,
+   "step": 0.1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "supertrend",
+   "title": "Supertrend",
+   "style": "line",
+   "pane": "main"
+  },
+  {
+   "id": "direction",
+   "title": "Direction",
+   "style": "line",
+   "pane": "separate"
+  }
+ ],
+ "warmup": {
+  "bars": 9,
+  "description": "The ATR warm-up; nothing is drawn before the first ATR."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "ATR over `length`.",
+   "evidence": "public-formula",
+   "reference": "see atr.md"
+  },
+  {
+   "step": 2,
+   "statement": "mid = (high + low) / 2; upper = mid + mult × ATR; lower = mid − mult × ATR.",
+   "evidence": "public-formula",
+   "reference": "published formulation"
+  },
+  {
+   "step": 3,
+   "statement": "Ratchet upper down while the previous close ≤ upper_prev, and lower up while the previous close ≥ lower_prev.",
+   "evidence": "public-formula",
+   "reference": "published formulation"
+  },
+  {
+   "step": 4,
+   "statement": "Flip: close below the lower band → down, above the upper → up; the line is the band in the trend direction.",
+   "evidence": "dated-observation",
+   "reference": "published pseudocode differs between authors"
+  },
+  {
+   "step": 5,
+   "statement": "direction = +1 / −1.",
+   "evidence": "public-formula",
+   "reference": "—"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "public-doc",
+   "note": "the widely circulated Supertrend formulation, not any one vendor's code"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: band is on the correct side of price"
+  }
+ ],
+ "open_questions": [
+  "Flip test against the current band or the ratcheted previous band?",
+  "Ratchet references the previous close or the previous supertrend value?",
+  "First bar forced to up-trend, or seeded from close vs mid?",
+  "ATR seeded by SMA (ours) or by the first true range?"
+ ]
+}

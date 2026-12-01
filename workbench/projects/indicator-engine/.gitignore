@@ -1,0 +1,15 @@
+# CP-0: proprietary artifacts are never committed here.
+*.deb
+*.msix
+*.dmg
+*.asar
+*.AppImage
+/vendor/
+parity/parity-report.json
+# offline cache / generated reports
+ui/.cache/
+ui/parity-report.json
+artifacts/render-check.png
+
+# rendered output of the pixel gate; the goldens are committed
+docs/screenshots/actual/

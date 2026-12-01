@@ -101,6 +101,17 @@
       "skip_when": "inside-project work; the question is not about harness installation",
       "session_added": "2026-10-14",
       "last_verified": "2026-10-14"
+    },
+    {
+      "id": "projects/indicator-engine",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Node ESM (no deps) + Python stdlib tooling; JSON Schema contracts",
+      "entry": "projects/indicator-engine/README.md",
+      "read_when": "the task is the TradingView-compatible indicator engine: CP-0..CP-10 plan, probe fixtures, specs, parity harness, or the Windows-vs-Linux desktop claim",
+      "skip_when": "any other project; assuming the engine already reproduces TradingView numbers (nothing is implemented until CP-6)",
+      "session_added": "2026-11-30",
+      "last_verified": "2026-11-30"
     }
   ]
 }

@@ -1,0 +1,102 @@
+{
+ "schema_version": 1,
+ "indicator": "macd",
+ "display_name": "Moving Average Convergence Divergence",
+ "tier": 1,
+ "status": "draft",
+ "category": "momentum",
+ "inputs": [
+  {
+   "id": "fast",
+   "title": "Fast length",
+   "type": "integer",
+   "default": 12,
+   "min": 1,
+   "max": 200,
+   "step": 1
+  },
+  {
+   "id": "slow",
+   "title": "Slow length",
+   "type": "integer",
+   "default": 26,
+   "min": 2,
+   "max": 400,
+   "step": 1
+  },
+  {
+   "id": "signal",
+   "title": "Signal length",
+   "type": "integer",
+   "default": 9,
+   "min": 1,
+   "max": 100,
+   "step": 1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "macd",
+   "title": "MACD",
+   "style": "line",
+   "pane": "separate"
+  },
+  {
+   "id": "signal",
+   "title": "Signal",
+   "style": "line",
+   "pane": "separate"
+  },
+  {
+   "id": "hist",
+   "title": "Histogram",
+   "style": "histogram",
+   "pane": "separate"
+  }
+ ],
+ "warmup": {
+  "bars": "slow-1 + signal-1",
+  "description": "MACD line at slow-1; signal and histogram a further signal-1 bars later (chain warm-up, not the maximum)."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "macdLine[i] = EMA(close, fast)[i] - EMA(close, slow)[i].",
+   "evidence": "public-formula",
+   "reference": "Appel"
+  },
+  {
+   "step": 2,
+   "statement": "signal[i] = Wilder-smoothed macdLine, seeded from the first non-null macdLine value.",
+   "evidence": "public-formula",
+   "reference": "signal line"
+  },
+  {
+   "step": 3,
+   "statement": "hist[i] = macdLine[i] - signal[i].",
+   "evidence": "public-formula"
+  },
+  {
+   "step": 4,
+   "statement": "Signal smoothing starts where the MACD line starts, so the signal warms up later than the MACD line.",
+   "evidence": "public-formula",
+   "reference": "chain warm-up"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "public-doc",
+   "note": "MACD, Gerald Appel",
+   "url": "https://en.wikipedia.org/wiki/MACD"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: macd@25 signal@33 hist@33 for 12/26/9"
+  }
+ ],
+ "open_questions": [
+  "Signal line smoothing: EMA(9) or RMA(9)? Both appear in the wild; CP-2 decides."
+ ]
+}

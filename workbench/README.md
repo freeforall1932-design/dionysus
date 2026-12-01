@@ -25,6 +25,7 @@ per unit) and the gate fails if a unit is missing from it or from this page.
 | `skills/lua-game-modding` | Lua mod hooks, engine boundaries, input safety or fake-engine tests | no Lua game mod involved |
 | `skills/qt6-cmake-cpp` | the build entry point is CMake + `find_package(Qt6 …)` | no Qt 6 CMake target |
 | `projects/foreign-dub-foundation` | foreign→English subtitles, near-live speech translation, or batch dubbing foundation; M0 Google research; the PySide6 prototype under that folder | any other project; treating free-tier Google quotas or Live Translate as already verified |
+| `projects/indicator-engine` | the TradingView-compatible indicator engine (clean-room), its CP-0 skeleton, probe schemas, or the Windows-vs-Linux desktop claim check | any other project; expecting indicator parity before CP-6 |
 | `projects/kobold-cli` | the task is KoboldCpp-on-Colab as a pooled endpoint for the AI team, or its owner test notebook | any other project; relying on the endpoint until W-021 terms evidence exists |
 | `research/modding-engines-2026-10-14.md` | choosing modding/RE tooling or a route | not about modding |
 | `research/skills-repo-and-unified-2026-10-14.md` | deciding where skills live or how the process layer composes with a writing register | inside-project work |

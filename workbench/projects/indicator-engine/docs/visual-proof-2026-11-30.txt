@@ -1,0 +1,29 @@
+# Visual gate: proof it can fail (2026-11-30)
+
+## 1. Golden written from five scenes
+  ok   candles-ema-rsi — golden written — updated
+  ok   line-no-studies — golden written — updated
+  ok   bars-no-studies — golden written — updated
+  ok   hollow-ema — golden written — updated
+  ok   drawings-fib-measure — golden written — updated
+VISUAL PASS
+
+## 2. Second run — determinism
+  ok   candles-ema-rsi — matches golden — changed 0/3276800 px (0.000%), budget 0.2%
+  ok   line-no-studies — matches golden — changed 0/3276800 px (0.000%), budget 0.2%
+  ok   bars-no-studies — matches golden — changed 0/3276800 px (0.000%), budget 0.2%
+  ok   hollow-ema — matches golden — changed 0/3276800 px (0.000%), budget 0.2%
+  ok   drawings-fib-measure — matches golden — changed 0/3276800 px (0.000%), budget 0.2%
+VISUAL PASS
+
+## 3. Candle colours changed (#26a69a/#ef5350 -> #3fb950/#d29922)
+  FAIL candles-ema-rsi — changed 156249/3276800 px (4.768%), budget 0.2%
+  FAIL line-no-studies — changed 142156/3276800 px (4.338%), budget 0.2%
+  FAIL bars-no-studies — changed 140983/3276800 px (4.302%), budget 0.2%
+  FAIL hollow-ema — changed 156249/3276800 px (4.768%), budget 0.2%
+  FAIL drawings-fib-measure — changed 155540/3276800 px (4.747%), budget 0.2%
+VISUAL FAIL (5)
+
+## 4. Colours restored
+  ok   drawings-fib-measure — matches golden — changed 0/3276800 px (0.000%)
+VISUAL PASS

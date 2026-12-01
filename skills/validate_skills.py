@@ -48,6 +48,9 @@ MACHINE_PATH_RE = re.compile(r"(?<![\w])(?:[A-Za-z]:[\\/][A-Za-z]|/home/[A-Za-z0
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 SKIP_CHARS = set("…<>*$ {}|\\\"'")
+
+# Never walked when checking project docs: build output and dependency trees.
+IGNORED_DIRS = {"node_modules", ".git", "__pycache__", ".venv", "dist", "build", ".next", ".turbo"}
 SHA_RE = re.compile(r"\b[0-9a-f]{64}\b")
 
 results: list[tuple[bool, str]] = []
@@ -262,6 +265,9 @@ def main(argv: list[str]) -> int:
         if check(os.path.isdir(projects_dir), "projects/ exists"):
             check(os.path.isfile(os.path.join(projects_dir, "README.md")), "projects/README.md exists")
             for dirpath, dirnames, filenames in os.walk(projects_dir, followlinks=True):
+                # Dependency trees are not our documentation: their READMEs link
+                # to files their own packagers omit, and they are git-ignored.
+                dirnames[:] = [d for d in dirnames if d not in IGNORED_DIRS]
                 for fn in sorted(filenames):
                     if fn.endswith(".md"):
                         check_paths_in(os.path.join(dirpath, fn), root, None)

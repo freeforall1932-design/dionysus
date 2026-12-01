@@ -1,0 +1,86 @@
+{
+ "schema_version": 1,
+ "indicator": "bb",
+ "display_name": "Bollinger Bands",
+ "tier": 1,
+ "status": "draft",
+ "category": "volatility",
+ "inputs": [
+  {
+   "id": "length",
+   "title": "Length",
+   "type": "integer",
+   "default": 20,
+   "min": 1,
+   "max": 500,
+   "step": 1
+  },
+  {
+   "id": "mult",
+   "title": "Std dev multiplier",
+   "type": "float",
+   "default": 2,
+   "min": 0.1,
+   "max": 10,
+   "step": 0.1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "basis",
+   "title": "Basis",
+   "style": "line",
+   "pane": "main"
+  },
+  {
+   "id": "upper",
+   "title": "Upper",
+   "style": "band",
+   "pane": "main"
+  },
+  {
+   "id": "lower",
+   "title": "Lower",
+   "style": "band",
+   "pane": "main"
+  }
+ ],
+ "warmup": {
+  "bars": 19,
+  "description": "All three plots start together with the basis window."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "basis = SMA(close, length).",
+   "evidence": "public-formula",
+   "reference": "Bollinger"
+  },
+  {
+   "step": 2,
+   "statement": "sd = population standard deviation of the same window (divide by n, not n-1).",
+   "evidence": "public-formula",
+   "reference": "definition used by the reference product in our probes"
+  },
+  {
+   "step": 3,
+   "statement": "upper = basis + mult*sd; lower = basis - mult*sd.",
+   "evidence": "public-formula"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "book",
+   "note": "Bollinger, J., Bollinger on Bollinger Bands (2001)"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: bands are symmetric around the basis"
+  }
+ ],
+ "open_questions": [
+  "Population vs sample standard deviation is a CP-3 probe (they differ by sqrt(n/(n-1)))."
+ ]
+}
