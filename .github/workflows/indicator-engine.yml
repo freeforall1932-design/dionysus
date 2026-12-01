@@ -70,12 +70,14 @@ jobs:
             echo "::warning title=Pixel drift::Rendered output differs from docs/screenshots/golden/ (see the pixel-drift artifact)"
           fi
 
+      # NOTE: `uses:` steps resolve `path` from the repository root, not from the
+      # job's working-directory — hence the long path here.
       - name: Upload the drifting renders for inspection
         if: always() && steps.visual.outputs.outcome == 'drift'
         uses: actions/upload-artifact@v4
         with:
           name: pixel-drift
-          path: docs/screenshots/actual/
+          path: workbench/projects/indicator-engine/docs/screenshots/actual/
           retention-days: 7
           if-no-files-found: warn
 
