@@ -1,19 +1,20 @@
-// chart.js — the TV *feel*, assembled from open parts.
+// chart.js — the chart, assembled from open parts plus code we wrote.
 //
-// Renderer: TradingView's own lightweight-charts (Apache-2.0, vendored in
-// ui/vendor/). It is the same library their public widget uses for candles,
-// panes, axes, crosshair and price-scale behaviour — which is why this feels
-// like a trading terminal: the interaction model is theirs, not a re-creation.
+//   renderer   lightweight-charts (Apache-2.0, vendored)
+//   studies    ui/src/indicators.js (published maths)
+//   dialog     ui/src/settings.js   (generated from each study's input schema)
+//   drawings   ui/src/drawings.js   (our own SVG layer over the chart canvas)
 //
-// Ours: the layout (toolbar, legend, status bar), the oscillator pane wiring, and
-// the indicator maths. See docs/ui-recipe-2026-11-30.md for the layer split.
+// Nothing here is TradingView's code, assets, CSS or fonts. See
+// docs/ui-recipe-2026-11-30.md for the layer-by-layer licence map.
 
 import { barsFromKlines, fetchKlines } from "./data.js";
 import { INDICATORS, computeIndicator } from "./indicators.js";
+import { openSettings } from "./settings.js";
+import { createDrawingLayer } from "./drawings.js";
 
 const { createChart, ColorType, CrosshairMode, LineStyle } = LightweightCharts;
 
-// Our palette, not a copy of theirs. Same five values drive everything.
 const C = {
   bg: "#131722", panel: "#1a1e29", grid: "#1e222d", border: "#2a2e39",
   text: "#d1d4dc", up: "#26a69a", down: "#ef5350", accent: "#f0b90b",
@@ -37,13 +38,14 @@ const state = {
   interval: "1h",
   bars: [],
   synthetic: false,
-  main: null,        // chart
-  mainSeries: null,  // candlesticks
+  main: null,
+  mainSeries: null,
   volume: null,
-  osc: null,         // chart
-  oscSeries: [],     // oscillator series
-  indicators: [],    // [{ id, settings, api }]
+  osc: null,
+  drawings: null,
+  indicators: [],   // [{ uid, id, settings, api }]
   hoverT: null,
+  seq: 1,
 };
 
 const fmt = (v, d = 2) =>
@@ -51,25 +53,24 @@ const fmt = (v, d = 2) =>
     ? "–"
     : v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 
+const digitsFor = (series) => (series.price >= 1000 ? 2 : series.price >= 1 ? 4 : 6);
+
 /* ------------------------------------------------------------------ layout */
 
 function buildCharts() {
-  document.getElementById("chart").innerHTML = "";
-  document.getElementById("osc").innerHTML = "";
+  const mainEl = document.getElementById("chart");
+  const oscEl = document.getElementById("osc");
+  mainEl.innerHTML = "";
+  oscEl.innerHTML = "";
 
-  state.main = createChart(document.getElementById("chart"), {
-    ...OPTIONS,
-    localization: { priceFormatter: (p) => fmt(p, 2) },
-  });
+  state.main = createChart(mainEl, { ...OPTIONS, localization: { priceFormatter: (p) => fmt(p, 2) } });
   state.mainSeries = state.main.addCandlestickSeries({
     upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false,
   });
   state.mainSeries.setData(state.bars);
 
-  // Volume rides the bottom 15% of the main pane on its own price scale id.
   state.volume = state.main.addHistogramSeries({
-    priceScaleId: "vol", priceFormat: { type: "volume" },
-    lastValueVisible: false, priceLineVisible: false,
+    priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false,
   });
   state.volume.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
   state.volume.setData(
@@ -79,16 +80,20 @@ function buildCharts() {
   state.main.timeScale().fitContent();
   state.main.subscribeCrosshairMove(onHover);
 
-  // Oscillator pane: a second chart with its own price scale and a 0–100 range.
-  state.osc = createChart(document.getElementById("osc"), {
-    ...OPTIONS,
-    localization: { priceFormatter: (p) => fmt(p, 2) },
-  });
+  state.osc = createChart(oscEl, { ...OPTIONS, localization: { priceFormatter: (p) => fmt(p, 2) } });
   state.osc.subscribeCrosshairMove(onHover);
   linkTimeScales(state.main, state.osc);
+
+  // Drawings live above the main canvas and re-project on every viewport change.
+  state.drawings?.destroy();
+  state.drawings = createDrawingLayer({
+    container: mainEl,
+    chart: state.main,
+    series: state.mainSeries,
+  });
+  state.drawings.setTool(document.querySelector("[data-tool].active")?.dataset.tool ?? "none");
 }
 
-/** Two-way time-scale sync. Guarded so the mirrors don't bounce forever. */
 function linkTimeScales(a, b) {
   let syncing = false;
   for (const [from, to] of [[a, b], [b, a]]) {
@@ -109,34 +114,34 @@ function onHover(param) {
 /* -------------------------------------------------------------- indicators */
 
 const paneOf = (id) => INDICATORS[id].pane;
-
-function hasOscillator() {
-  return state.indicators.some((i) => paneOf(i.id) === "separate");
-}
+const uid = (id) => `${id}#${state.seq++}`;
 
 function addIndicator(id, settings) {
   const def = INDICATORS[id];
   if (!def) return;
-  state.indicators.push({ id, settings: { ...def.defaults, ...(settings ?? {}) }, api: null });
+  const entry = { uid: uid(id), id, settings: { ...def.defaults, ...(settings ?? {}) }, api: null };
+  state.indicators.push(entry);
   renderAll();
+  return entry;
 }
 
-function removeIndicator(id) {
-  const i = state.indicators.findIndex((x) => x.id === id);
+function removeIndicator(entryUid) {
+  const i = state.indicators.findIndex((x) => x.uid === entryUid);
   if (i < 0) return;
   const [entry] = state.indicators.splice(i, 1);
-  entry.api?.series.forEach((s) => (entry.api.chart === "osc" ? state.osc : state.main).removeSeries(s));
+  const chart = entry.api?.chart === "osc" ? state.osc : state.main;
+  entry.api?.series.forEach((s) => chart?.removeSeries(s));
   renderAll();
 }
 
-/** Create every series for every indicator from scratch — idempotent and simple. */
 function renderSeries() {
   for (const ind of state.indicators) {
-    ind.api?.series.forEach((s) => (ind.api.chart === "osc" ? state.osc : state.main).removeSeries(s));
+    const chart = ind.api?.chart === "osc" ? state.osc : state.main;
+    ind.api?.series.forEach((s) => chart?.removeSeries(s));
     ind.api = null;
   }
-  // Tear the oscillator pane down when nothing needs it.
-  const wantOsc = hasOscillator();
+
+  const wantOsc = state.indicators.some((i) => paneOf(i.id) === "separate");
   document.getElementById("osc").hidden = !wantOsc;
   document.querySelector(".workspace").classList.toggle("has-osc", wantOsc);
 
@@ -145,55 +150,74 @@ function renderSeries() {
     const out = computeIndicator(ind.id, state.bars, ind.settings);
     const target = def.pane === "separate" ? "osc" : "main";
     const chart = target === "osc" ? state.osc : state.main;
+    if (!chart) continue;
     const series = [];
+
     for (const plot of def.plots) {
       let s;
       if (plot.style === "histogram") {
-        s = chart.addHistogramSeries({
-          color: plot.color, priceLineVisible: false, lastValueVisible: false,
-          priceScaleId: target === "osc" ? "right" : "right",
-        });
+        s = chart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
         s.setData(
-          state.bars
-            .map((b, i) => (out[plot.id][i] === null ? null : {
-              time: b.time,
-              value: out[plot.id][i],
-              color: out[plot.id][i] >= 0 ? C.up + "aa" : C.down + "aa",
-            }))
-            .filter(Boolean),
+          state.bars.map((b, i) => (out[plot.id][i] === null ? null : {
+            time: b.time, value: out[plot.id][i],
+            color: out[plot.id][i] >= 0 ? C.up + "aa" : C.down + "aa",
+          })).filter(Boolean),
         );
       } else {
         s = chart.addLineSeries({
-          color: plot.color,
-          lineWidth: plot.width ?? 1,
+          color: plot.color, lineWidth: plot.width ?? 1,
           lineStyle: plot.dashed ? LineStyle.Dashed : LineStyle.Solid,
-          priceLineVisible: false,
-          lastValueVisible: plot.lastValue !== false,
+          priceLineVisible: false, lastValueVisible: plot.lastValue !== false,
         });
         s.setData(
-          state.bars
-            .map((b, i) => (out[plot.id][i] === null ? null : { time: b.time, value: out[plot.id][i] }))
-            .filter(Boolean),
+          state.bars.map((b, i) => (out[plot.id][i] === null ? null : { time: b.time, value: out[plot.id][i] })).filter(Boolean),
         );
       }
       series.push(s);
     }
-    // Reference levels (RSI 30/70, MACD 0) as price lines on the first series.
+
+    // Supertrend flips direction: recolour the line per segment so up/down reads
+    // at a glance, without drawing a second series.
+    if (ind.id === "supertrend" && series[0]) {
+      series[0].setData(
+        state.bars.map((b, i) => {
+          const v = out.supertrend[i];
+          if (v === null) return null;
+          return { time: b.time, value: v, color: out.direction[i] === 1 ? C.up : C.down };
+        }).filter(Boolean),
+      );
+      series[0].applyOptions({ color: C.up });
+    }
+
     if (def.levels && series.length) {
       for (const lv of def.levels) {
-        series[0].createPriceLine({ price: lv, color: C.border, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: String(lv) });
+        series[0].createPriceLine({
+          price: lv, color: C.border, lineWidth: 1, lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true, title: String(lv),
+        });
       }
     }
+
     ind.api = { series, chart: target, out };
   }
 
   if (wantOsc && state.osc) {
-    const oscInds = state.indicators.filter((i) => paneOf(i.id) === "separate");
-    const ref = oscInds[0];
-    state.osc.priceScale("right").applyOptions(
-      ref?.id === "rsi" ? { autoScale: false, scaleMargins: { top: 0.05, bottom: 0.05 } } : {},
-    );
-    state.osc.timeScale().setVisibleLogicalRange(state.main.timeScale().getVisibleLogicalRange());
+    const first = state.indicators.find((i) => paneOf(i.id) === "separate");
+    const range = INDICATORS[first.id].range;
+    if (range) {
+      state.osc.priceScale("right").applyOptions({
+        autoScale: false,
+        scaleMargins: { top: 0.08, bottom: 0.08 },
+      });
+      // Pin the pane's scale to the indicator's natural range.
+      const anchor = state.osc.addLineSeries({ color: "transparent", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      anchor.setData(state.bars.map((b) => ({ time: b.time, value: range[0] })));
+      const anchor2 = state.osc.addLineSeries({ color: "transparent", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      anchor2.setData(state.bars.map((b) => ({ time: b.time, value: range[1] })));
+      first.api.series.push(anchor, anchor2);
+    }
+    const r = state.main.timeScale().getVisibleLogicalRange();
+    if (r) state.osc.timeScale().setVisibleLogicalRange(r);
   }
 }
 
@@ -212,25 +236,40 @@ function renderToolbar() {
   iv.innerHTML = ["1m", "5m", "15m", "1h", "4h", "1d"].map((s) => `<option ${s === state.interval ? "selected" : ""}>${s}</option>`).join("");
 
   const pick = document.getElementById("add-indicator");
-  const active = new Set(state.indicators.map((i) => i.id));
-  pick.innerHTML = Object.entries(INDICATORS)
-    .map(([id, d]) => `<option value="${id}" ${active.has(id) ? "disabled" : ""}>${d.label}</option>`)
+  const grouped = {};
+  for (const [id, d] of Object.entries(INDICATORS)) (grouped[d.category] ??= []).push([id, d]);
+  pick.innerHTML = Object.entries(grouped)
+    .map(([cat, items]) => `<optgroup label="${cat}">${items
+      .map(([id, d]) => `<option value="${id}">${d.label}</option>`).join("")}</optgroup>`)
     .join("");
 
   const chips = document.getElementById("active");
   chips.innerHTML = state.indicators
-    .map((i) => `<span class="chip">${INDICATORS[i.id].label}<button data-remove="${i.id}" title="remove">×</button></span>`)
+    .map((i) => `<span class="chip" data-uid="${i.uid}" title="${INDICATORS[i.id].full} — click to edit settings">
+        ${INDICATORS[i.id].label}<button data-remove="${i.uid}" title="remove">×</button></span>`)
     .join("");
-  chips.querySelectorAll("button[data-remove]").forEach((b) => b.addEventListener("click", () => removeIndicator(b.dataset.remove)));
+  chips.querySelectorAll(".chip").forEach((c) =>
+    c.addEventListener("click", (e) => {
+      if (e.target.closest("[data-remove]")) return;
+      const entry = state.indicators.find((x) => x.uid === c.dataset.uid);
+      if (!entry) return;
+      openSettings({
+        def: INDICATORS[entry.id],
+        settings: entry.settings,
+        onApply: (next) => { entry.settings = next; renderAll(); },
+        onRemove: () => removeIndicator(entry.uid),
+      });
+    }));
+  chips.querySelectorAll("[data-remove]").forEach((b) =>
+    b.addEventListener("click", (e) => { e.stopPropagation(); removeIndicator(b.dataset.remove); }));
 }
 
 function renderLegend() {
   const el = document.getElementById("legend");
   const t = state.hoverT;
-  const bar =
-    t === null || t === undefined
-      ? state.bars[state.bars.length - 1]
-      : state.bars.find((b) => b.time === t) ?? state.bars[state.bars.length - 1];
+  const bar = t === null || t === undefined
+    ? state.bars[state.bars.length - 1]
+    : state.bars.find((b) => b.time === t) ?? state.bars[state.bars.length - 1];
   if (!bar) { el.innerHTML = ""; return; }
 
   const tag = state.synthetic ? ' <em class="syn">SYNTH</em>' : "";
@@ -243,13 +282,10 @@ function renderLegend() {
   for (const ind of state.indicators) {
     const def = INDICATORS[ind.id];
     const plots = def.plots
-      .map((p) => {
-        const v = ind.api?.out?.[p.id]?.[idx];
-        return `<span class="plot" style="color:${p.color}">${p.label} ${fmt(v, p.digits ?? 2)}</span>`;
-      })
+      .map((p) => `<span class="plot" style="color:${p.color}">${p.label} ${fmt(ind.api?.out?.[p.id]?.[idx], 2)}</span>`)
       .join(" ");
-    const args = Object.entries(ind.settings).map(([k, v]) => `${k}=${v}`).join(", ");
-    rows.push(`<div class="row ${def.pane === "separate" ? "osc" : ""}"><span class="name">${def.label} <em>(${args})</em></span>${plots}</div>`);
+    const args = Object.entries(ind.settings).map(([k, v]) => `${k}=${v}`).join(",");
+    rows.push(`<div class="row"><span class="name">${def.label} <em>${args}</em></span>${plots}</div>`);
   }
   el.innerHTML = rows.join("");
 }
@@ -288,9 +324,17 @@ async function load() {
 function wire() {
   document.getElementById("symbol").addEventListener("change", (e) => { state.symbol = e.target.value; load(); });
   document.getElementById("interval").addEventListener("change", (e) => { state.interval = e.target.value; load(); });
-  document.getElementById("add-btn").addEventListener("click", () => {
-    addIndicator(document.getElementById("add-indicator").value);
+  document.getElementById("add-btn").addEventListener("click", () => addIndicator(document.getElementById("add-indicator").value));
+
+  // drawing toolbar: radio-like buttons
+  document.querySelectorAll("[data-tool]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = state.drawings?.tool === btn.dataset.tool ? "none" : btn.dataset.tool;
+      document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === next));
+      state.drawings?.setTool(next);
+    });
   });
+  document.getElementById("clear-drawings")?.addEventListener("click", () => state.drawings?.clear());
 }
 
 (async function boot() {

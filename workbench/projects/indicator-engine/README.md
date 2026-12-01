@@ -53,6 +53,11 @@ green (it checks the backticked paths in this project's markdown).
 
 ## The recipe
 
+20 studies are implemented today: SMA, EMA, WMA, HMA, VWMA, Bollinger, Keltner,
+Donchian, RSI, Stochastic, MACD, CCI, Williams %R, Momentum, ROC, ADX/DMI,
+Supertrend, Ichimoku, ATR, VWAP — each with per-instance settings and a generated
+dialog, plus horizontal-line and trendline drawing tools.
+
 How the "TradingView feel" is assembled from open parts — which layer is their
 Apache-2.0 renderer, which is their documented UDF protocol, and which is ours —
 is written down in [docs/ui-recipe-2026-11-30.md](docs/ui-recipe-2026-11-30.md).

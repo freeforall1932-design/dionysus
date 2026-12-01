@@ -12,7 +12,9 @@ node ui/server.mjs     # http://0.0.0.0:4173
 | `index.html` | the layout: toolbar · chart · legend · status bar |
 | `static/style.css` | our palette and spacing (five CSS variables decide the look) |
 | `src/chart.js` | chart construction, series, crosshair→legend, indicator add/remove |
-| `src/indicators.js` | SMA, EMA, Bollinger, RSI, MACD + the primitives they share |
+| `src/indicators.js` | 20 studies + the primitives they share (sma/ema/rma/stdev/tr/sum) |
+| `src/settings.js` | modal editor generated from each study's input schema |
+| `src/drawings.js` | horizontal line + trendline on an SVG layer, re-projected on pan/zoom |
 | `src/data.js` | klines → chart bars, and the interval mapping |
 | `server.mjs` | static files, `/api/klines`, and a **UDF data feed** (`/udf/*`) |
 | `vendor/` | `lightweight-charts` 4.2.3, Apache-2.0, with its licence text |

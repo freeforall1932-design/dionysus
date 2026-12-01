@@ -108,3 +108,50 @@ button:hover { border-color: var(--accent); }
   .hint { display: none; }
   .toolbar { gap: 8px; }
 }
+
+/* ---- drawing layer ---- */
+.drawing-layer {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.drawing-layer line { vector-effect: non-scaling-stroke; }
+
+.tools { display: flex; gap: 4px; }
+.tools button { min-width: 30px; padding: 4px 6px; }
+.tools button.active { border-color: var(--accent); color: var(--accent); }
+
+/* ---- settings modal ---- */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: #05070ccc;
+  display: grid; place-items: center;
+  backdrop-filter: blur(2px);
+}
+.modal {
+  width: min(460px, 92vw);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 24px 60px #000a;
+  display: flex; flex-direction: column;
+}
+.modal header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-bottom: 1px solid var(--line);
+}
+.modal h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.modal .x { border: 0; background: transparent; font-size: 20px; line-height: 1; color: var(--muted); }
+.modal .body { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.modal .field { display: grid; grid-template-columns: 1fr 130px 44px; align-items: center; gap: 8px; }
+.modal .field span { color: var(--text); }
+.modal .field em { font-style: normal; color: var(--muted); font-size: 11px; }
+.modal .field input, .modal .field select { width: 100%; }
+.modal footer {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; border-top: 1px solid var(--line);
+}
+.modal footer .spacer { flex: 1; }
+.modal footer .primary { border-color: var(--accent); color: var(--accent); }
+.modal footer .danger { border-color: #5a2a2a; color: var(--down); }
+.chip { cursor: pointer; }

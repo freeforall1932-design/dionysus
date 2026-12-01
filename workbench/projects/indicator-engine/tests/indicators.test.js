@@ -87,3 +87,129 @@ test("empty and short series never throw, only return nulls", () => {
     for (const arr of Object.values(short)) assert.ok(arr.every((v) => v === null));
   }
 });
+
+/* ---- the expanded set (Path B): every study must honour the contract ---- */
+
+import { INDICATOR_IDS, atr, trueRange, sum } from "../ui/src/indicators.js";
+
+const wave = (n = 200) =>
+  Array.from({ length: n }, (_, i) => {
+    const base = 100 + Math.sin(i / 9) * 6 + i * 0.15;
+    return { time: i * 3600, open: base, high: base + 1.2, low: base - 1.1, close: base + Math.sin(i / 2) * 0.5, volume: 100 + ((i * 37) % 60) };
+  });
+
+test("registry covers the requested indicator families", () => {
+  const ids = INDICATOR_IDS;
+  for (const id of ["sma", "ema", "wma", "hma", "vwma", "bb", "kc", "dc", "vwap"]) {
+    assert.ok(ids.includes(id), `missing trend/volatility study ${id}`);
+  }
+  for (const id of ["rsi", "stoch", "macd", "cci", "williamsR", "momentum", "roc"]) {
+    assert.ok(ids.includes(id), `missing momentum study ${id}`);
+  }
+  for (const id of ["adx", "supertrend", "ichimoku", "atr"]) {
+    assert.ok(ids.includes(id), `missing strength study ${id}`);
+  }
+  assert.ok(ids.length >= 20, `expected 20+ studies, got ${ids.length}`);
+});
+
+test("every study returns full-length arrays and a null prefix", () => {
+  const bars = wave();
+  for (const id of INDICATOR_IDS) {
+    const out = computeIndicator(id, bars, {});
+    for (const [name, arr] of Object.entries(out)) {
+      assert.equal(arr.length, bars.length, `${id}.${name} length`);
+      let seen = false;
+      for (const v of arr) {
+        if (v !== null) seen = true;
+        else assert.ok(!seen, `${id}.${name} has a null after a value`);
+      }
+    }
+  }
+});
+
+test("true range uses high-low on the first bar and |h-pc|,|l-pc| after", () => {
+  const bars = [
+    { time: 0, open: 10, high: 12, low: 9, close: 11 },
+    { time: 1, open: 11, high: 15, low: 10, close: 14 },
+  ];
+  const tr = trueRange(bars);
+  assert.equal(tr[0], 3);                       // 12 - 9
+  assert.equal(tr[1], 5);                       // max(5, |15-11|=4, |10-11|=1) = 5
+});
+
+test("atr warm-up is length-1 and is positive on a real series", () => {
+  const a = atr(wave(120), 14);
+  assert.equal(a.findIndex((v) => v !== null), 13);
+  assert.ok(a[60] > 0);
+});
+
+test("sum is a trailing window sum with a null prefix", () => {
+  assert.deepEqual(sum([1, 2, 3, 4], 2), [null, 3, 5, 7]);
+});
+
+test("supertrend alternates direction and never sits on the wrong side", () => {
+  const bars = wave(200);
+  const out = computeIndicator("supertrend", bars, { length: 10, mult: 3 });
+  const first = out.supertrend.findIndex((v) => v !== null);
+  assert.ok(first >= 9, "supertrend must wait for ATR");
+  let flips = 0;
+  for (let i = first + 1; i < bars.length; i += 1) {
+    if (out.direction[i] !== out.direction[i - 1]) flips += 1;
+    if (out.direction[i] === 1) assert.ok(bars[i].close >= out.supertrend[i], `up-trend close below band at ${i}`);
+    if (out.direction[i] === -1) assert.ok(bars[i].close <= out.supertrend[i], `down-trend close above band at ${i}`);
+  }
+  assert.ok(flips >= 1, "a 200-bar wave should flip at least once");
+});
+
+test("adx stays inside 0..100 and +DI/-DI are non-negative", () => {
+  const out = computeIndicator("adx", wave(200), { length: 14 });
+  for (let i = 30; i < 200; i += 1) {
+    if (out.adx[i] !== null) assert.ok(out.adx[i] >= 0 && out.adx[i] <= 100, `adx out of range at ${i}`);
+    if (out.plusDI[i] !== null) assert.ok(out.plusDI[i] >= 0);
+    if (out.minusDI[i] !== null) assert.ok(out.minusDI[i] >= 0);
+  }
+});
+
+test("rsi, stoch, williamsR stay inside their bands", () => {
+  const bars = wave(200);
+  const rsiOut = computeIndicator("rsi", bars, {}).rsi;
+  const st = computeIndicator("stoch", bars, {});
+  const wr = computeIndicator("williamsR", bars, {}).williamsR;
+  for (let i = 30; i < 200; i += 1) {
+    if (rsiOut[i] !== null) assert.ok(rsiOut[i] >= 0 && rsiOut[i] <= 100, `rsi ${rsiOut[i]} at ${i}`);
+    if (st.k[i] !== null) assert.ok(st.k[i] >= 0 && st.k[i] <= 100, `%K ${st.k[i]} at ${i}`);
+    if (wr[i] !== null) assert.ok(wr[i] >= -100 && wr[i] <= 0, `%R ${wr[i]} at ${i}`);
+  }
+});
+
+test("stoch warm-up is a prefix: %K then %D", () => {
+  const out = computeIndicator("stoch", wave(120), { length: 14, smoothK: 1, smoothD: 3 });
+  assert.equal(out.k.findIndex((v) => v !== null), 13);
+  assert.equal(out.d.findIndex((v) => v !== null), 15);
+});
+
+test("ichimoku plots obey their own warm-ups", () => {
+  const out = computeIndicator("ichimoku", wave(200), { conversion: 9, base: 26, spanB: 52, displacement: 26 });
+  assert.equal(out.tenkan.findIndex((v) => v !== null), 8);
+  assert.equal(out.kijun.findIndex((v) => v !== null), 25);
+  assert.equal(out.spanB.findIndex((v) => v !== null), 51);
+  // spanA is the midpoint of tenkan and kijun
+  const i = 100;
+  assert.ok(Math.abs(out.spanA[i] - (out.tenkan[i] + out.kijun[i]) / 2) < 1e-9);
+});
+
+test("vwap is cumulative and starts at the first bar", () => {
+  const out = computeIndicator("vwap", wave(50), {}).vwap;
+  assert.equal(out.findIndex((v) => v !== null), 0);
+  assert.ok(out[49] > 0);
+});
+
+test("donchian brackets the close and keltner brackets its basis", () => {
+  const bars = wave(120);
+  const dc = computeIndicator("dc", bars, { length: 20 });
+  const kc = computeIndicator("kc", bars, { length: 20, mult: 2 });
+  for (let i = 40; i < 120; i += 1) {
+    assert.ok(dc.lower[i] <= bars[i].close && bars[i].close <= dc.upper[i], `donchian at ${i}`);
+    assert.ok(kc.lower[i] < kc.basis[i] && kc.basis[i] < kc.upper[i], `keltner at ${i}`);
+  }
+});
