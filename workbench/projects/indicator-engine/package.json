@@ -13,14 +13,18 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "python3 tools/validate_schemas.py --selftest && python3 tools/check_docs.py && python3 tools/check_backlog.py && node --test tests/*.test.js && node tools/smoke-ui.mjs && node tools/parity-selftest.mjs",
+    "check": "python3 tools/validate_schemas.py --selftest && python3 tools/check_docs.py && python3 tools/check_backlog.py && node --test tests/*.test.js && node tools/smoke-ui.mjs && node tools/parity-selftest.mjs && node tools/render-screenshot.mjs --check --out artifacts/render-check.png --draw fib,measure",
     "parity": "node parity/run.mjs --fixtures fixtures --out parity/parity-report.json",
     "ui": "node ui/server.mjs",
     "smoke": "node tools/smoke-ui.mjs",
-    "parity:selftest": "node tools/parity-selftest.mjs"
+    "parity:selftest": "node tools/parity-selftest.mjs",
+    "render": "node tools/render-screenshot.mjs",
+    "render:check": "node tools/render-screenshot.mjs --check --out artifacts/render-check.png --draw fib,measure"
   },
   "license": "UNLICENSED",
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@resvg/resvg-js": "^2.6.2",
     "jsdom": "^31.0.1"
   }
 }

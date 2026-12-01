@@ -21,6 +21,36 @@ export function fibLevels(p1, p2, levels = FIB_LEVELS) {
   return levels.map((level) => ({ level, price: p1.price + d * level }));
 }
 
+/** Pure: place labels without letting them collide.
+ *  Levels can be a few pixels apart when a range is tight; at minimum spacing a
+ *  naive label per level overprints into mush. Each label is nudged down until
+ *  it clears the previous one. Returns the y to draw at, in input order. */
+/** Pure: spread values so no two are closer than `minGap`, keeping the mean.
+ *  Used for Fibonacci rungs: a tight range would otherwise draw seven stripes a
+ *  few pixels apart, which reads as a smear rather than a ladder. */
+export function spreadLevels(values, minGap = 10) {
+  const order = values.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+  const out = values.slice();
+  for (let k = 1; k < order.length; k += 1) {
+    const prev = out[order[k - 1].i];
+    const want = prev + minGap;
+    if (out[order[k].i] < want) out[order[k].i] = want;
+  }
+  return out;
+}
+
+export function staggerLabels(ys, minGap = 12) {
+  const out = new Array(ys.length);
+  const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+  let last = -Infinity;
+  for (const item of order) {
+    const y = Math.max(item.y, last + minGap);
+    out[item.i] = y;
+    last = y;
+  }
+  return out;
+}
+
 /** Pure: what the measure tool reports. `barSeconds` comes from the timeframe. */
 export function measureStats(p1, p2, barSeconds) {
   const dPrice = p2.price - p1.price;
@@ -126,13 +156,19 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
       const p2 = shape.points[1] ?? shape.points[0];
       const x1 = Math.min(a.x, b.x);
       const x2 = Math.max(a.x, b.x);
-      for (const { level, price } of fibLevels(p1, p2)) {
-        const y = series.priceToCoordinate(price);
-        if (y === null) continue;
-        line(x1, y, Math.max(x2, x1 + 120), y, color, level === 0 || level === 1 ? "0" : "3 3");
-        label(x1 + 2, y - 4, `${level.toFixed(3)}  ${price.toFixed(2)}`,
-          level === 0.5 ? "#f0b90b" : color);
-      }
+      const rungs = fibLevels(p1, p2)
+        .map(({ level, price }) => ({ level, price, y: series.priceToCoordinate(price) }))
+        .filter((r) => r.y !== null);
+      // Keep the rungs legible when the range maps to only a few pixels: the
+      // lines are spread apart, the labels follow, and the price text still
+      // reports the true level.
+      const drawYs = spreadLevels(rungs.map((r) => r.y), 18);
+      const labelYs = staggerLabels(drawYs);
+      rungs.forEach((r, i) => {
+        line(x1, drawYs[i], Math.max(x2, x1 + 120), drawYs[i], color, r.level === 0 || r.level === 1 ? "0" : "3 3");
+        label(x1 + 2, labelYs[i] - 4, `${r.level.toFixed(3)}  ${r.price.toFixed(2)}`,
+          r.level === 0.5 ? "#f0b90b" : color);
+      });
       handle(a.x, a.y, color); handle(b.x, b.y, color);
     } else if (shape.kind === "text") {
       const anchor = toScreen(shape.points[0]);

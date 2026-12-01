@@ -55,7 +55,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **P-8** | Parity harness self-test (pass and fail both reachable) | **done** | E-8 | `workbench/projects/indicator-engine/tools/parity-selftest.mjs` — 9 assertions; the flip from self-consistency to parity is now demonstrated, not asserted |
 | **U-18** | Headless UI smoke test in CI | **done** | — | `workbench/projects/indicator-engine/tools/smoke-ui.mjs`; found 2 real defects on first run. Appearance is still unchecked — see `U-15` |
 | **U-14** | Mobile layout pass | **partial** | — | Toolbar scrolls; legend overlaps at narrow widths |
-| **U-15** | Real screenshot / visual regression | **blocked** | environment | Playwright CDN blocked here; needs a browser or CI runner with one |
+| **U-15** | Real screenshot / visual regression | **partial** | environment | Playwright/cdn and the Debian mirror are unreachable, and Chromium needs `libnspr4`/`libnss3`, which no allowed package ships. **The chart pane is now rendered and asserted** (see `docs/render-screenshot-2026-11-30.md`); the HTML/CSS chrome is not, because jsdom has no layout engine |
 
 ## C. Data plane
 
@@ -77,7 +77,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **P-4** | `specs/README.md` promise vs reality | **done** | E-5 | Specs now exist; the README marks Tier 2 as planned and Tier 1 as draft |
 | **P-5** | `THIRD-PARTY-NOTICE` for the vendored renderer | **done** | — | Notice names the component, version, licence and the four things deliberately not included |
 | **P-6** | CI job that runs the project's own gates | **done** | — | `.github/workflows/indicator-engine.yml`: tests, schemas, docs, backlog, parity report validation, and a check that no proprietary artifact is tracked |
-| **P-7** | Screenshot/visual check in CI | **blocked** | U-15 | Needs a runner with a browser; the workflow is scaffolded for it | |
+| **P-7** | Screenshot/visual check in CI | **done** | — | Four chart types rendered and pixel-asserted on every push; PNGs uploaded as artifacts. Chrome is still unobtainable, but the *chrome* of the UI is the only thing left unrendered | |
 
 ---
 

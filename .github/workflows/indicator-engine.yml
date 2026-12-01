@@ -34,8 +34,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install dev dependency (jsdom, for the UI smoke test)
-        run: npm install --no-audit --no-fund
+      - name: Install dev dependencies (jsdom, Skia canvas, SVG rasteriser)
+        run: npm ci --no-audit --no-fund
 
       - name: Unit + contract + drawing + persistence tests
         run: node --test tests/*.test.js
@@ -45,6 +45,24 @@ jobs:
 
       - name: Parity self-test (the harness must be able to say pass and fail)
         run: node tools/parity-selftest.mjs
+
+      # Real pixels without a browser binary: the vendored renderer draws onto
+      # Skia, the drawing layer's SVG is rasterised, both are composited and
+      # then asserted (not blank, candles both ways, ink where drawings should be).
+      - name: Render the chart and assert the pixels
+        run: |
+          for t in candles hollow bars line; do
+            node tools/render-screenshot.mjs --type "$t" --draw fib,measure --check \
+              --out "artifacts/$t.png"
+          done
+
+      - name: Upload rendered charts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-charts
+          path: workbench/projects/indicator-engine/artifacts/*.png
+          if-no-files-found: warn
 
       - name: Schemas, fixtures and specs validate (with validator self-test)
         run: python3 tools/validate_schemas.py --selftest

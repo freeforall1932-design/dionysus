@@ -9,3 +9,4 @@ parity/parity-report.json
 # offline cache / generated reports
 ui/.cache/
 ui/parity-report.json
+artifacts/render-check.png
