@@ -32,7 +32,7 @@ doing so until an external probe exists (`E-3`).
 | Added the honesty guard | The report carries `scope` and `external_probes`; a run with no external source can only reach `self-consistent`, never `pass`, and the console prints a note saying so |
 | Wired persistence and presets (`U-6`, `U-7`) | `ui/src/persist.js` — versioned `localStorage` key, named presets, JSON export/import, corrupt-store defence. Restored on load, saved on change, save/delete/pick in the header |
 | Added ray, rectangle and measure tools (`U-9`) | `ui/src/drawings.js`; measure shows Δprice, % and bar count from the timeframe |
-| Added `THIRD-PARTY-NOTICE.md` and our own CI (`P-5`, `P-6`) | Notice names the single Apache-2.0 component and the four things excluded; `workbench/projects/indicator-engine/.github/workflows/engine-gate.yml` runs tests, schemas, docs, backlog, parity-report validation and a "no proprietary artifact tracked" check |
+| Added `THIRD-PARTY-NOTICE.md` and our own CI (`P-5`, `P-6`) | Notice names the single Apache-2.0 component and the four things excluded; `.github/workflows/indicator-engine.yml` runs tests, schemas, docs, backlog, parity-report validation and a "no proprietary artifact tracked" check |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
 
 ## Documents for the next session

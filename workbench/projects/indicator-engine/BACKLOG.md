@@ -74,7 +74,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **P-3** | PR #8 review + merge | **review** | owner | CI green, mergeable |
 | **P-4** | `specs/README.md` promise vs reality | **done** | E-5 | Specs now exist; the README marks Tier 2 as planned and Tier 1 as draft |
 | **P-5** | `THIRD-PARTY-NOTICE` for the vendored renderer | **done** | — | Notice names the component, version, licence and the four things deliberately not included |
-| **P-6** | CI job that runs the project's own gates | **done** | — | `workbench/projects/indicator-engine/.github/workflows/engine-gate.yml`: tests, schemas, docs, backlog, parity report validation, and a check that no proprietary artifact is tracked |
+| **P-6** | CI job that runs the project's own gates | **done** | — | `.github/workflows/indicator-engine.yml`: tests, schemas, docs, backlog, parity report validation, and a check that no proprietary artifact is tracked |
 | **P-7** | Screenshot/visual check in CI | **blocked** | U-15 | Needs a runner with a browser; the workflow is scaffolded for it | |
 
 ---

@@ -1,17 +1,19 @@
-# The repository gate covers skills/ and workbench markdown. It does NOT run this
-# project's own tests, so a red engine would still look green in PR checks. This
-# workflow closes that hole (backlog P-6).
+# The repository gate (skills-gate.yml) covers skills/ and workbench markdown. It
+# does NOT run this project's own tests, so a red engine would still look green in
+# PR checks. This workflow closes that hole (backlog P-6).
+#
+# It must live at the repository root: GitHub only reads .github/workflows there.
 name: indicator-engine
 
 on:
   push:
     paths:
       - "workbench/projects/indicator-engine/**"
-      - ".github/workflows/engine-gate.yml"
+      - ".github/workflows/indicator-engine.yml"
   pull_request:
     paths:
       - "workbench/projects/indicator-engine/**"
-      - ".github/workflows/engine-gate.yml"
+      - ".github/workflows/indicator-engine.yml"
   workflow_dispatch:
 
 permissions:
