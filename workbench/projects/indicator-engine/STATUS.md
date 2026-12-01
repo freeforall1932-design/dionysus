@@ -17,6 +17,8 @@ CP-1 through CP-6.
 | Attempted to fetch the two TradingView packages | Not possible: egress filter blocks `tvd-packages.tradingview.com` (TLS reset). See [docs/dispatch-2026-11-30.md](docs/dispatch-2026-11-30.md) |
 | Declined asset extraction and commit | Same page, "Declined" table |
 | Built CP-0 skeleton | `schemas/`, `tools/`, `fixtures/`, `docs/`, `specs/`, `src/indicators/`, `tests/`, `parity/` |
+| Inspected the owner's Drive archive (`source.7z.001…011`, 263 MB → 843 MB) | Extracted to `/tmp` only. MSIX + deb + expanded Android base APK. **Neither desktop artifact contains the indicator code** — the shell loads `tradingview.com`. Findings: [docs/artifact-inspection-2026-11-30.md](docs/artifact-inspection-2026-11-30.md) |
+| Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
 
 ## Gates you can run right now
 
@@ -45,7 +47,8 @@ node --test tests/*.test.js
 
 ## Not verifiable here
 
-- Package contents (unreachable, and out of scope to commit).
+- Which studies the Android build computes locally (would need dex decompilation, which is out of scope).
+- The Electron version inside the MSIX (no version string in its asar).
 - Whether the Windows and Linux builds share an Electron version on this date.
 - Android APK internal architecture.
 - Any indicator's real behaviour beyond public documentation — that starts at CP-1.

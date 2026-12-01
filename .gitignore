@@ -5,3 +5,6 @@ __pycache__/
 # foreign-dub-foundation prototype
 workbench/projects/foreign-dub-foundation/prototype/.venv/
 workbench/projects/foreign-dub-foundation/prototype/**/__pycache__/
+
+# large Drive downloads / extracted artifacts stay out of git
+google_drive/

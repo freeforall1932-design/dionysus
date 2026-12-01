@@ -21,7 +21,7 @@ the shape of this table.
 | CP-8 | Parity pass (Tier 1) | Agent + Human | CP-7 | todo | Every Tier-1 probe matches at the displayed precision; the difference table is empty or every residue is accepted with a written reason; owner signs off |
 | CP-9 | UI + data layer | Agent | CP-6 | todo | Local chart renders the indicators from public candles in **our own** layout; settings dialog generated from specs; no copied branding or assets |
 | CP-10 | Release | Agent + Human | CP-8, CP-9 | todo | Licence reviewed, `THIRD-PARTY-NOTICE` complete, no proprietary artifact in the tree, no compliance step skipped |
-| CP-R | Optional: RE study of an artifact the owner supplies locally | Human + Agent | CP-3 | todo | Owner-provided artifact is inspected **privately**; only findings (a convention, a default) reach `docs/`, never code or assets; written up in `docs/conventions.md` |
+| CP-R | Optional: RE study of an artifact the owner supplies locally | Human + Agent | CP-3 | done | Owner-provided artifact is inspected **privately**; only findings (a convention, a default) reach `docs/`, never code or assets; written up in `docs/conventions.md` |
 
 **Next:** CP-1
 
