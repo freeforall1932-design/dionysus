@@ -12,6 +12,7 @@ import { barsFromKlines, fetchKlines } from "./data.js";
 import { INDICATORS, computeIndicator } from "./indicators.js";
 import { openSettings } from "./settings.js";
 import { createDrawingLayer } from "./drawings.js";
+import { loadState, saveState, listPresets, savePreset, loadPreset, deletePreset } from "./persist.js";
 
 const { createChart, ColorType, CrosshairMode, LineStyle } = LightweightCharts;
 
@@ -225,9 +226,19 @@ function renderAll() {
   renderSeries();
   renderToolbar();
   renderLegend();
+  document.dispatchEvent(new Event("indicator-change"));
 }
 
 /* ------------------------------------------------------------------- chrome */
+
+function refreshPresets(selected) {
+  const sel = document.getElementById("presets");
+  if (!sel) return;
+  const names = listPresets();
+  sel.innerHTML = names.length
+    ? names.map((n) => `<option ${n === selected ? "selected" : ""}>${n}</option>`).join("")
+    : `<option value="">(no presets)</option>`;
+}
 
 function renderToolbar() {
   const sym = document.getElementById("symbol");
@@ -335,11 +346,55 @@ function wire() {
     });
   });
   document.getElementById("clear-drawings")?.addEventListener("click", () => state.drawings?.clear());
+
+  // Presets (U-6) and persistence (U-7)
+  document.getElementById("preset-save")?.addEventListener("click", () => {
+    const name = prompt("Preset name", `layout ${new Date().toISOString().slice(0, 10)}`);
+    if (!name) return;
+    if (savePreset(name, state.indicators)) refreshPresets(name);
+  });
+  document.getElementById("preset-delete")?.addEventListener("click", () => {
+    const sel = document.getElementById("presets");
+    if (!sel?.value) return;
+    deletePreset(sel.value);
+    refreshPresets();
+  });
+  document.getElementById("presets")?.addEventListener("change", (e) => {
+    const studies = loadPreset(e.target.value);
+    if (!studies) return;
+    state.indicators = [];
+    for (const st of studies) if (INDICATORS[st.id]) addIndicator(st.id, st.settings);
+  });
+
+  // Persist on every meaningful change, debounced.
+  let t = null;
+  const persist = () => {
+    clearTimeout(t);
+    t = setTimeout(() => saveState({ symbol: state.symbol, interval: state.interval, studies: state.indicators }), 400);
+  };
+  document.addEventListener("indicator-change", persist);
+  setInterval(persist, 5000);   // cheap safety net for drawings/settings edits
 }
 
 (async function boot() {
   wire();
+
+  // Restore what was on the chart last time, if anything.
+  const saved = loadState();
+  if (saved.last) {
+    state.symbol = saved.last.symbol ?? state.symbol;
+    state.interval = saved.last.interval ?? state.interval;
+  }
+
   await load();
-  addIndicator("ema");
-  addIndicator("rsi");
+
+  if (saved.studies.length) {
+    for (const st of saved.studies) {
+      if (INDICATORS[st.id]) addIndicator(st.id, st.settings);
+    }
+  } else {
+    addIndicator("ema");
+    addIndicator("rsi");
+  }
+  refreshPresets();
 })();

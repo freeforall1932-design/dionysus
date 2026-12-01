@@ -1,0 +1,84 @@
+{
+ "schema_version": 1,
+ "indicator": "rsi",
+ "display_name": "Relative Strength Index",
+ "tier": 1,
+ "status": "draft",
+ "category": "momentum",
+ "inputs": [
+  {
+   "id": "length",
+   "title": "Length",
+   "type": "integer",
+   "default": 14,
+   "min": 1,
+   "max": 200,
+   "step": 1
+  },
+  {
+   "id": "source",
+   "title": "Source",
+   "type": "enum",
+   "default": "close",
+   "options": [
+    "open",
+    "high",
+    "low",
+    "close"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "id": "rsi",
+   "title": "RSI",
+   "style": "line",
+   "pane": "separate",
+   "unit": "0..100"
+  }
+ ],
+ "warmup": {
+  "bars": 14,
+  "description": "Needs `length` bar-to-bar changes, so the first value is at index `length`."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "change[i] = source[i] - source[i-1]; gain[i] = max(change,0); loss[i] = max(-change,0).",
+   "evidence": "public-formula",
+   "reference": "Wilder 1978"
+  },
+  {
+   "step": 2,
+   "statement": "Average gains and losses with Wilder's smoothing (alpha = 1/length), seeded by the SMA of the first `length` gains/losses.",
+   "evidence": "public-formula",
+   "reference": "Wilder's RMA"
+  },
+  {
+   "step": 3,
+   "statement": "RS = avgGain / avgLoss; RSI = 100 - 100/(1+RS).",
+   "evidence": "public-formula"
+  },
+  {
+   "step": 4,
+   "statement": "If avgLoss == 0 the RSI is 100 (no division by zero).",
+   "evidence": "public-formula",
+   "reference": "limit case"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "book",
+   "note": "Wilder, J. W., New Concepts in Technical Trading Systems (1978)"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: monotonic rise pins RSI at 100, flat series does not divide by zero"
+  }
+ ],
+ "open_questions": [
+  "Whether the reference product starts RSI at index `length` or `length-1` is a CP-2 probe."
+ ]
+}

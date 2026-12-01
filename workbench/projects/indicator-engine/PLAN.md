@@ -1,6 +1,6 @@
 # PLAN — indicator-engine
 
-**Status:** CP-0 complete · **Next:** CP-1 · **Handoff:** [SESSION_HANDOFF.md](SESSION_HANDOFF.md) · **Worklist:** [BACKLOG.md](BACKLOG.md)
+**Status:** CP-0, CP-4, CP-7 harness complete · **Next:** CP-1 · **Handoff:** [SESSION_HANDOFF.md](SESSION_HANDOFF.md) · **Worklist:** [BACKLOG.md](BACKLOG.md)
 
 > CP-6 and CP-9 are `doing` on purpose: five indicators are implemented and a
 > chart runs (`ui/`), but neither is signed off — that needs CP-7/CP-8 and the

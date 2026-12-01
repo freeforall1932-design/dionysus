@@ -5,7 +5,8 @@
 // own API, and draw the result ourselves into an SVG layer that sits over the
 // canvas. The chart keeps owning pan/zoom; we re-project on every viewport change.
 //
-// Supported: horizontal ray, trendline (2 points), plus select/delete.
+// Supported: horizontal line, trendline, ray, rectangle, and a measure tool that
+// labels the change in price and bars between two points.
 // Honest limits are listed in docs/ui-recipe-2026-11-30.md §8.
 
 const NS = "http://www.w3.org/2000/svg";
@@ -17,7 +18,7 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
 
   /** @type {{id:string,kind:'hline'|'trend',points:{time:number,price:number}[],color:string}[]} */
   let shapes = [];
-  let tool = "none";       // none | hline | trend
+  let tool = "none";       // none | hline | trend | ray | rect | measure
   let pending = null;      // in-progress shape
   let seq = 1;
   const listeners = new Set();
@@ -60,18 +61,75 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
   function draw(shape, preview = false) {
     const color = shape.color ?? "#f0b90b";
     const dash = preview ? "4 4" : "0";
+    const r = rect();
     if (shape.kind === "hline") {
       const a = toScreen(shape.points[0]);
       if (!a) return;
-      line(0, a.y, rect().width, a.y, color, dash);
-    } else if (shape.kind === "trend") {
-      const [p1, p2] = shape.points;
-      const a = toScreen(p1);
-      const b = toScreen(p2 ?? p1);
-      if (!a || !b) return;
+      line(0, a.y, r.width, a.y, color, dash);
+      return;
+    }
+    const a = toScreen(shape.points[0]);
+    const b = toScreen(shape.points[1] ?? shape.points[0]);
+    if (!a || !b) return;
+
+    if (shape.kind === "trend") {
       line(a.x, a.y, b.x, b.y, color, dash);
       handle(a.x, a.y, color); handle(b.x, b.y, color);
+    } else if (shape.kind === "ray") {
+      // extend from a through b to the right edge
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = dx === 0 ? 0 : (r.width - a.x) / dx;
+      const ex = dx === 0 ? a.x : a.x + dx * t;
+      const ey = dx === 0 ? a.y : a.y + dy * t;
+      line(a.x, a.y, ex, ey, color, dash);
+      handle(a.x, a.y, color);
+    } else if (shape.kind === "rect") {
+      const el = document.createElementNS(NS, "rect");
+      el.setAttribute("x", Math.min(a.x, b.x));
+      el.setAttribute("y", Math.min(a.y, b.y));
+      el.setAttribute("width", Math.abs(b.x - a.x));
+      el.setAttribute("height", Math.abs(b.y - a.y));
+      el.setAttribute("fill", `${color}1f`);
+      el.setAttribute("stroke", color);
+      el.setAttribute("stroke-dasharray", dash);
+      svg.appendChild(el);
+      handle(a.x, a.y, color); handle(b.x, b.y, color);
+    } else if (shape.kind === "measure") {
+      line(a.x, a.y, b.x, b.y, color, "5 3");
+      handle(a.x, a.y, color); handle(b.x, b.y, color);
+      const p1 = shape.points[0];
+      const p2 = shape.points[1] ?? shape.points[0];
+      const dPrice = p2.price - p1.price;
+      const pct = p1.price === 0 ? 0 : (dPrice / p1.price) * 100;
+      const bars = Math.round((p2.time - p1.time) / barSpacingSeconds());
+      label((a.x + b.x) / 2, (a.y + b.y) / 2,
+        `${dPrice >= 0 ? "+" : ""}${dPrice.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%) · ${bars} bars`,
+        dPrice >= 0 ? "#26a69a" : "#ef5350");
     }
+  }
+
+  /** Seconds per bar, from the visible range — so "bars" is honest at any zoom. */
+  function barSpacingSeconds() {
+    const r = chart.timeScale().getVisibleRange();
+    const lr = chart.timeScale().getVisibleLogicalRange();
+    if (!r || !lr) return 3600;
+    const seconds = (r.to - r.from) / Math.max(1, lr.to - lr.from);
+    return seconds > 0 ? seconds : 3600;
+  }
+
+  function label(x, y, text, color) {
+    const el = document.createElementNS(NS, "text");
+    el.setAttribute("x", x + 8);
+    el.setAttribute("y", y - 8);
+    el.setAttribute("fill", color);
+    el.setAttribute("font-size", "11");
+    el.setAttribute("font-family", "ui-monospace, monospace");
+    el.setAttribute("paint-order", "stroke");
+    el.setAttribute("stroke", "#131722");
+    el.setAttribute("stroke-width", "3");
+    el.textContent = text;
+    svg.appendChild(el);
   }
 
   function line(x1, y1, x2, y2, color, dash) {
@@ -104,7 +162,7 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
       shapes.push(pending);
       pending = null;
       notify();
-      if (tool === "hline") tool = "none";   // one-shot for now
+      if (tool === "hline" || tool === "measure") tool = "none";   // one-shot tools
     }
     render();
   }
@@ -113,7 +171,7 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
     if (!pending) return;
     const p = fromEvent(ev);
     if (!p) return;
-    if (pending.kind === "trend") pending.points[1] = p;
+    if (pending.points.length === 1) pending.points[1] = p;
     render();
   }
 

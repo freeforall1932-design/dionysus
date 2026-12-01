@@ -1,0 +1,75 @@
+{
+ "schema_version": 1,
+ "indicator": "vwap",
+ "display_name": "Volume Weighted Average Price",
+ "tier": 1,
+ "status": "draft",
+ "category": "volume",
+ "inputs": [
+  {
+   "id": "source",
+   "title": "Typical price",
+   "type": "enum",
+   "default": "hlc3",
+   "options": [
+    "hlc3",
+    "hlcc4"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "id": "vwap",
+   "title": "VWAP",
+   "style": "line",
+   "pane": "main"
+  }
+ ],
+ "warmup": {
+  "bars": 0,
+  "description": "Exists from the first bar; the running sums start there."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "session (see conventions \u00a74)",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "typical = (high+low+close)/3 for hlc3, or (high+low+2*close)/4 for hlcc4.",
+   "evidence": "open-question",
+   "reference": "both are published variants"
+  },
+  {
+   "step": 2,
+   "statement": "pv += typical*volume; vol += volume.",
+   "evidence": "public-formula",
+   "reference": "cumulative weighted mean"
+  },
+  {
+   "step": 3,
+   "statement": "vwap[i] = pv/vol; if vol == 0 emit null rather than dividing.",
+   "evidence": "public-formula",
+   "reference": "zero-volume guard"
+  },
+  {
+   "step": 4,
+   "statement": "Reset pv/vol at the session boundary. For continuous crypto spot there is no reset in practice.",
+   "evidence": "open-question",
+   "reference": "session definition is a bar-layer concern"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "public-doc",
+   "note": "VWAP definition",
+   "url": "https://en.wikipedia.org/wiki/Volume-weighted_average_price"
+  },
+  {
+   "kind": "observation",
+   "note": "Reference product resets VWAP per session on equity symbols"
+  }
+ ],
+ "open_questions": [
+  "Typical price variant (hlc3 vs hlcc4) must be settled by probe.",
+  "Session boundary for equity symbols depends on the target market."
+ ]
+}

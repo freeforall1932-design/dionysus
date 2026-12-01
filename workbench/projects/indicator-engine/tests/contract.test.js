@@ -43,14 +43,24 @@ for (const { file, doc } of fixtures) {
     }
   });
 
-  test(`${file}: expectations respect the declared tolerance and warm-up`, () => {
+  test(`${file}: expectations respect the declared tolerance and per-output warm-up`, () => {
     assert.ok(doc.tolerance && typeof doc.tolerance.absolute === "number",
       `${file}: tolerance.absolute is required`);
-    // Warm-up nulls, when present, must be a prefix — not sprinkled mid-series.
-    let seenValue = false;
+    // The warm-up rule is per *series*, not across the flat list: a multi-output
+    // study (macd/signal/hist, k/d) legitimately has nulls for one output while
+    // another already has values, so group by output and check the prefix there.
+    const byOutput = new Map();
     for (const e of doc.expected) {
-      if (e.value !== null) seenValue = true;
-      else if (seenValue) assert.fail(`${file}: null after a value at t=${e.t} (warm-up must be a prefix)`);
+      if (!byOutput.has(e.output)) byOutput.set(e.output, []);
+      byOutput.get(e.output).push(e);
+    }
+    for (const [output, points] of byOutput) {
+      points.sort((a, b) => a.t - b.t);
+      let seenValue = false;
+      for (const e of points) {
+        if (e.value !== null) seenValue = true;
+        else if (seenValue) assert.fail(`${file}: ${output} has a null after a value at t=${e.t}`);
+      }
     }
   });
 

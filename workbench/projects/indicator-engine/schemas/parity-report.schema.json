@@ -4,45 +4,120 @@
   "title": "Parity report",
   "description": "Output of parity/run.py: per-indicator results against the committed probes, with an explicit difference table. A report with unresolved differences is a failing report.",
   "type": "object",
-  "required": ["schema_version", "generated_at", "engine_version", "suite", "indicators", "summary"],
+  "required": [
+    "schema_version",
+    "generated_at",
+    "engine_version",
+    "suite",
+    "indicators",
+    "summary"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "const": 1 },
-    "generated_at": { "type": "string", "format": "date-time" },
-    "engine_version": { "type": "string" },
-    "git_commit": { "type": "string" },
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "git_commit": {
+      "type": "string"
+    },
     "suite": {
       "type": "array",
       "description": "Probe files the run consumed.",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "indicators": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["indicator", "status", "checked", "matched", "differences"],
+        "required": [
+          "indicator",
+          "status",
+          "checked",
+          "matched",
+          "differences"
+        ],
         "additionalProperties": false,
         "properties": {
-          "indicator": { "type": "string" },
-          "status": { "type": "string", "enum": ["pass", "fail", "no-probes", "blocked"] },
-          "checked": { "type": "integer", "minimum": 0 },
-          "matched": { "type": "integer", "minimum": 0 },
-          "max_abs_error": { "type": "number", "minimum": 0 },
+          "indicator": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "no-probes",
+              "blocked"
+            ]
+          },
+          "checked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_abs_error": {
+            "type": "number",
+            "minimum": 0
+          },
           "differences": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["probe", "output", "t", "expected", "actual", "accepted"],
+              "required": [
+                "probe",
+                "output",
+                "t",
+                "expected",
+                "actual",
+                "accepted"
+              ],
               "additionalProperties": false,
               "properties": {
-                "probe": { "type": "string" },
-                "output": { "type": "string" },
-                "t": { "type": "integer" },
-                "expected": { "type": ["number", "null"] },
-                "actual": { "type": ["number", "null"] },
-                "delta": { "type": ["number", "null"] },
-                "accepted": { "type": "boolean" },
-                "reason": { "type": "string" }
+                "probe": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "t": {
+                  "type": "integer"
+                },
+                "expected": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "actual": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "delta": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "accepted": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -51,15 +126,59 @@
     },
     "summary": {
       "type": "object",
-      "required": ["indicators_total", "indicators_pass", "values_checked", "values_matched", "unaccepted_differences"],
+      "required": [
+        "indicators_total",
+        "indicators_pass",
+        "values_checked",
+        "values_matched",
+        "unaccepted_differences",
+        "external_probes",
+        "scope",
+        "verdict"
+      ],
       "additionalProperties": false,
       "properties": {
-        "indicators_total": { "type": "integer", "minimum": 0 },
-        "indicators_pass": { "type": "integer", "minimum": 0 },
-        "values_checked": { "type": "integer", "minimum": 0 },
-        "values_matched": { "type": "integer", "minimum": 0 },
-        "unaccepted_differences": { "type": "integer", "minimum": 0 },
-        "verdict": { "type": "string", "enum": ["pass", "fail"] }
+        "indicators_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "indicators_pass": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "values_checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "values_matched": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unaccepted_differences": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "self-consistent"
+          ]
+        },
+        "external_probes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Fixtures whose values came from outside this project (public exchange data or a consented own-session reading). Zero means the run is self-consistency only."
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "parity",
+            "self-consistency"
+          ],
+          "description": "parity requires external probes; otherwise the report proves only that two implementations agree."
+        }
       }
     }
   }

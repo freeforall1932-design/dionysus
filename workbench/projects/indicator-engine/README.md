@@ -20,6 +20,13 @@ does not claim to be TradingView. See [constraints](docs/constraints.md) — thi
 is a deliberate, written boundary, not an accident, and the boundary is exactly
 why the tier gates in [PLAN.md](PLAN.md) are *numeric parity*, not *copying*.
 
+## Licence position
+
+The only third-party component is TradingView's Apache-2.0 `lightweight-charts`
+renderer, vendored with its licence. See
+[THIRD-PARTY-NOTICE.md](THIRD-PARTY-NOTICE.md) for what is included and, more
+usefully, what is not.
+
 ## Layout
 
 | Path | What lives there |

@@ -4,10 +4,15 @@
 
 ## Where the project stands
 
-CP-0 is done. There is a skeleton, three JSON Schemas, a stdlib validator that
-can fail, a documentation consistency check, and one synthetic example fixture.
-No indicator has been catalogued, probed, specified or implemented yet — that is
-CP-1 through CP-6.
+CP-0 and CP-4 are done, CP-7's harness exists, and the chart runs. **20 studies**
+are implemented on our own renderer, **7 Tier-1 studies now have written specs**
+(`specs/*.md` + JSON mirrors) and **cross-implementation fixtures**. Units,
+contract, schema, docs and backlog gates are all green.
+
+The one thing that has **not** moved is external truth: every expectation in
+`fixtures/` is either synthetic or computed by our own second implementation. So
+the parity harness reports `scope: self-consistency`, deliberately, and will keep
+doing so until an external probe exists (`E-3`).
 
 ## Last actions taken
 
@@ -22,6 +27,12 @@ CP-1 through CP-6.
 | Made the chart runnable offline | Exchange hosts are blocked from this sandbox, so `/api/klines` falls back to a committed synthetic fixture and flags it end-to-end (`SYNTH` badge + status line). Oscillator pane added with two-way time-scale sync. |
 | Built the first running chart (`ui/`) | TradingView's Apache-2.0 `lightweight-charts` 4.2.3 (vendored with licence) + our own toolbar/legend/CSS + a UDF data feed over public Binance candles. SMA/EMA/BB/RSI/MACD computed from published math; 9 new indicator tests green. Recipe: [docs/ui-recipe-2026-11-30.md](docs/ui-recipe-2026-11-30.md) |
 | Researched how TV actually works from the artifacts | [docs/how-tradingview-works-2026-11-30.md](docs/how-tradingview-works-2026-11-30.md): desktop = thin sandboxed shell (3 IPC-backed globals, 13 channels, zero study code); Android = native Compose + protocol clients, and its only study-named package (`studylib.sdk`, 62 classes) is the **bar/session layer**, not indicators; entitlements ship as `benefits.json` data (free = 2 indicators, 5,000 bars) |
+| Wrote the 7 Tier-1 specs (`E-5`) | `specs/{sma,ema,rsi,macd,bb,atr,vwap}.{md,json}` — inputs, outputs, warm-up, algorithm steps, each tagged with its evidence class, plus the open convention questions (EMA seed, MACD signal smoothing, BB stdev denominator, VWAP typical price and session reset) |
+| Built the parity harness (`E-8`) | `parity/run.mjs` refuses `source.kind: engine-self`, blocks unimplemented studies, takes tolerance from the fixture only, writes a schema-valid report and exits non-zero on failure. Green: **7/7 studies, 62/62 values**, max \|err\| 4.9e-7 |
+| Added the honesty guard | The report carries `scope` and `external_probes`; a run with no external source can only reach `self-consistent`, never `pass`, and the console prints a note saying so |
+| Wired persistence and presets (`U-6`, `U-7`) | `ui/src/persist.js` — versioned `localStorage` key, named presets, JSON export/import, corrupt-store defence. Restored on load, saved on change, save/delete/pick in the header |
+| Added ray, rectangle and measure tools (`U-9`) | `ui/src/drawings.js`; measure shows Δprice, % and bar count from the timeframe |
+| Added `THIRD-PARTY-NOTICE.md` and our own CI (`P-5`, `P-6`) | Notice names the single Apache-2.0 component and the four things excluded; `workbench/projects/indicator-engine/.github/workflows/engine-gate.yml` runs tests, schemas, docs, backlog, parity-report validation and a "no proprietary artifact tracked" check |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
 
 ## Documents for the next session
@@ -29,12 +40,13 @@ CP-1 through CP-6.
 | Doc | Purpose |
 |---|---|
 | [SESSION_HANDOFF.md](SESSION_HANDOFF.md) | what happened, the seven decisions **written but not reviewed** (`R-1`…`R-7`), what is not done, where the evidence lives |
-| [BACKLOG.md](BACKLOG.md) | 38 items with IDs and a status legend; `E-` engine, `U-` UI, `D-` data, `P-` process. Checked by `workbench/projects/indicator-engine/tools/check_backlog.py` |
+| [BACKLOG.md](BACKLOG.md) | 40 items with IDs and a status legend; `E-` engine, `U-` UI, `D-` data, `P-` process. Checked by `workbench/projects/indicator-engine/tools/check_backlog.py` |
 | [PLAN.md](PLAN.md) | the checkpoint gates |
 
-> Owner-facing state: **PR #8 is open and green; nothing is merged.** Nothing in
-> `specs/` has been written, no indicator is verified against real probes, and
-> the parity harness does not exist — those are `E-5`, `E-8`, `E-9`.
+> Owner-facing state: **PR #8 is open; nothing is merged.** Specs and the parity
+> harness now exist (`E-5`, `E-8` done), but **no indicator is verified against
+> anything outside this repository** (`E-9` blocked on `E-3`), and nothing
+> rendered has been looked at by a human since the dialog/drawings landed.
 
 ## Gates you can run right now
 
@@ -43,8 +55,9 @@ cd workbench/projects/indicator-engine
 python3 tools/validate_schemas.py --selftest
 python3 tools/check_docs.py
 python3 tools/check_backlog.py
-node --test tests/*.test.js
-node ui/server.mjs          # then open the preview
+node --test tests/*.test.js          # 77 tests
+node parity/run.mjs                  # 7/7 studies, self-consistent
+node ui/server.mjs                   # then open the preview
 ```
 
 ## Open questions for the owner

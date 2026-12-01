@@ -1,0 +1,60 @@
+{
+ "schema_version": 1,
+ "indicator": "atr",
+ "display_name": "Average True Range",
+ "tier": 1,
+ "status": "draft",
+ "category": "volatility",
+ "inputs": [
+  {
+   "id": "length",
+   "title": "Length",
+   "type": "integer",
+   "default": 14,
+   "min": 1,
+   "max": 200,
+   "step": 1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "atr",
+   "title": "ATR",
+   "style": "line",
+   "pane": "separate"
+  }
+ ],
+ "warmup": {
+  "bars": 13,
+  "description": "Seed at index length-1 over the first `length` true ranges."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "TR[0] = high[0] - low[0]; TR[i] = max(high-low, |high-prevClose|, |low-prevClose|).",
+   "evidence": "public-formula",
+   "reference": "Wilder"
+  },
+  {
+   "step": 2,
+   "statement": "ATR = Wilder smoothing (alpha = 1/length) of TR, seeded with the SMA of the first `length` TRs.",
+   "evidence": "public-formula",
+   "reference": "Wilder's RMA"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "book",
+   "note": "Wilder, J. W. (1978), Average True Range"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: TR first bar = high-low; ATR warm-up = length-1"
+  }
+ ],
+ "open_questions": [
+  "SMA-seeded vs first-value-seeded RMA is shared with EMA/RSI \u2014 one probe settles three."
+ ]
+}

@@ -1,0 +1,71 @@
+# The repository gate covers skills/ and workbench markdown. It does NOT run this
+# project's own tests, so a red engine would still look green in PR checks. This
+# workflow closes that hole (backlog P-6).
+name: indicator-engine
+
+on:
+  push:
+    paths:
+      - "workbench/projects/indicator-engine/**"
+      - ".github/workflows/engine-gate.yml"
+  pull_request:
+    paths:
+      - "workbench/projects/indicator-engine/**"
+      - ".github/workflows/engine-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: workbench/projects/indicator-engine
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Unit + contract + indicator tests
+        run: node --test tests/*.test.js
+
+      - name: Schemas, fixtures and specs validate (with validator self-test)
+        run: python3 tools/validate_schemas.py --selftest
+
+      - name: Plan / status / backlog consistency
+        run: |
+          python3 tools/check_docs.py
+          python3 tools/check_backlog.py
+
+      - name: Parity harness runs and its report validates
+        run: |
+          node parity/run.mjs --out parity/parity-report.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open("parity/parity-report.json"))
+          schema = json.load(open("schemas/parity-report.schema.json"))
+          required = set(schema["properties"]["summary"]["required"])
+          missing = required - set(report["summary"])
+          assert not missing, f"report summary missing {missing}"
+          assert report["summary"]["verdict"] != "fail", "parity run failed"
+          print("parity scope:", report["summary"]["scope"],
+                "| values:", report["summary"]["values_matched"], "/", report["summary"]["values_checked"])
+          PY
+
+      - name: Python tooling byte-compiles
+        run: python3 -m compileall -q tools
+
+      - name: No proprietary artifacts crept in
+        run: |
+          set -e
+          if git ls-files | grep -Ei '\.(asar|msix|deb|dmg|apk|dex)$'; then
+            echo "::error::a proprietary artifact is tracked in the project"
+            exit 1
+          fi
+          echo "no proprietary artifacts tracked"

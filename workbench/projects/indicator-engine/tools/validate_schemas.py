@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 SCHEMAS = PROJECT / "schemas"
 FIXTURES = PROJECT / "fixtures"
+SPECS = PROJECT / "specs"
 
 DATE_TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -162,6 +163,27 @@ def check_fixtures(schema: dict) -> list[str]:
     return errors
 
 
+def check_specs(spec_schema: dict) -> list[str]:
+    """Every specs/<n>.json must validate, and name the study the engine knows."""
+    errors: list[str] = []
+    files = sorted(SPECS.glob("*.json"))
+    for path in files:
+        doc, err = load(path)
+        if err:
+            errors.append(err)
+            continue
+        found: list[str] = []
+        validate(doc, spec_schema, path.name, found)
+        errors.extend(found)
+        engine = PROJECT / "ui" / "src" / "indicators.js"
+        if engine.exists() and f"{doc.get('indicator')}:" not in engine.read_text(encoding="utf-8"):
+            errors.append(f"{path.name}: indicator {doc.get('indicator')!r} has no implementation in ui/src/indicators.js")
+        md = path.with_suffix(".md")
+        if not md.exists():
+            errors.append(f"{path.name}: missing prose page {md.name}")
+    return errors
+
+
 def selftest(probe_schema: dict) -> list[str]:
     """The validator must reject bad documents, not just accept good ones."""
     good = {
@@ -225,6 +247,14 @@ def main(argv: list[str]) -> int:
         if args.selftest:
             errors.extend(selftest(probe))
 
+    spec_path = SCHEMAS / "spec.schema.json"
+    if spec_path.exists():
+        spec_doc, spec_err = load(spec_path)
+        if spec_err:
+            errors.append(spec_err)
+        else:
+            errors.extend(check_specs(spec_doc))
+
     if args.verbose:
         for path in sorted(FIXTURES.glob("*.json")):
             print(f"  fixture: {path.name}")
@@ -236,7 +266,8 @@ def main(argv: list[str]) -> int:
         return 1
     n_schemas = len(list(SCHEMAS.glob("*.json")))
     n_fixtures = len(list(FIXTURES.glob("*.json")))
-    print(f"ok: {n_schemas} schemas, {n_fixtures} fixtures validate" + (" (validator selftest passed)" if args.selftest else ""))
+    n_specs = len(list(SPECS.glob("*.json")))
+    print(f"ok: {n_schemas} schemas, {n_fixtures} fixtures, {n_specs} specs validate" + (" (validator selftest passed)" if args.selftest else ""))
     return 0
 
 

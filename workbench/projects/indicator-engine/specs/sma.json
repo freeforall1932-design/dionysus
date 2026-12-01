@@ -1,0 +1,80 @@
+{
+ "schema_version": 1,
+ "indicator": "sma",
+ "display_name": "Simple Moving Average",
+ "tier": 1,
+ "status": "draft",
+ "category": "trend",
+ "inputs": [
+  {
+   "id": "length",
+   "title": "Length",
+   "type": "integer",
+   "default": 20,
+   "min": 1,
+   "max": 500,
+   "step": 1
+  },
+  {
+   "id": "source",
+   "title": "Source",
+   "type": "enum",
+   "default": "close",
+   "options": [
+    "open",
+    "high",
+    "low",
+    "close",
+    "hl2",
+    "hlc3"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "id": "sma",
+   "title": "SMA",
+   "style": "line",
+   "pane": "main"
+  }
+ ],
+ "warmup": {
+  "bars": 19,
+  "description": "First value at index length-1; the window must be full."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "Sum the last `n` values of the source series and divide by `n`.",
+   "evidence": "public-formula",
+   "reference": "arithmetic mean"
+  },
+  {
+   "step": 2,
+   "statement": "Emit null for indices 0..n-2; no partial windows.",
+   "evidence": "public-formula",
+   "reference": "definition of a moving window"
+  },
+  {
+   "step": 3,
+   "statement": "The window slides one bar at a time; values outside the window never contribute.",
+   "evidence": "public-formula"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "public-doc",
+   "note": "Moving average, arithmetic mean of a window",
+   "url": "https://en.wikipedia.org/wiki/Moving_average"
+  },
+  {
+   "kind": "fixture",
+   "note": "fixtures/synthetic-btc-like-1h.json (SMA(20) recomputed from its own bars)"
+  }
+ ],
+ "open_questions": [
+  "Whether the reference product counts the seed bar as index n-1 (it does in the probes we have) \u2014 needs CP-2."
+ ]
+}

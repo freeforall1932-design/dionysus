@@ -23,13 +23,13 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 |---|---|---|---|---|
 | **E-1** | 20 studies implemented from published maths | **done** | — | 41 tests; warm-up a null prefix per study |
 | **E-2** | CP-1 behaviour catalogue (`docs/catalog/<indicator>.md`) | **none** | owner session | Needs reading defaults/plots/precision in our own account |
-| **E-3** | CP-2 value probes, ≥5 per Tier-1 study | **partial** | E-2 | One synthetic fixture only; **no real-session probe yet** |
+| **E-3** | CP-2 value probes, ≥5 per Tier-1 study | **partial** | E-2 | 8 fixtures, 62 expectation points, but all `synthetic`; **no external probe yet** (needs an exchange feed or a consented reading) |
 | **E-4** | CP-3 edge-case probes → closes `conventions.md` | **blocked** | E-3 | Four conventions still `open-question` (seeding, VWAP typical price, session reset, ADX zero-DI) |
-| **E-5** | CP-4 specs (`specs/<indicator>.md` + JSON mirror) | **none** | E-4 | `fixtures/synthetic-btc-like-1h.json` already points at `specs/sma.md`, which does not exist |
+| **E-5** | CP-4 specs (`specs/<indicator>.md` + JSON mirror) | **done** | E-4 | 7 Tier-1 specs written + JSON mirrors; all validate against `spec.schema.json` and are checked against the engine registry. Values still `draft` until probes land |
 | **E-6** | CP-5 `bars`/session module (sessions, intervals, gaps) | **none** | E-4 | Mirror TV's own split (`studylib.sdk`) — see the architecture page §4 |
-| **E-7** | CP-6 unit tests for ATR/ADX/Supertrend/Ichimoku | **partial** | — | Only invariants today (range, DI ≥ 0, band sides); no reference values |
-| **E-8** | CP-7 parity harness (`parity/run.py` → report) | **none** | E-3, E-1 | Contract is written in `parity/README.md`; no code |
-| **E-9** | CP-8 parity pass, Tier 1 | **none** | E-8 | **No indicator is verified against anything yet** |
+| **E-7** | CP-6 unit tests for ATR/ADX/Supertrend/Ichimoku | **partial** | — | ATR and Stochastic now have cross-implementation reference values; ADX/Supertrend/Ichimoku only invariants |
+| **E-8** | CP-7 parity harness (`parity/run.mjs` → report) | **done** | E-3, E-1 | Loads fixtures, compares within each fixture's tolerance, writes a schema-valid report, exits non-zero on failure. **Reports `scope: self-consistency` while no external probe exists** |
+| **E-9** | CP-8 parity pass, Tier 1 | **blocked** | E-8, E-3 | Harness green but self-consistency only: 62/62 values across 7 studies agree between the JS engine and an independent Python port. **Still no external ground truth** |
 | **E-10** | Display-precision policy (2 dp vs full double) | **blocked** | owner | Decides the tolerance every fixture will carry |
 | **E-11** | Study-limit policy layer (free = 2 studies is *their* number) | **none** | — | Ours is a product decision, not a cloned one; keep it outside `compute()` |
 
@@ -42,12 +42,14 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **U-3** | Settings dialog generated from input schema | **on-ui** | — | `ui/src/settings.js`; add an input → a control appears |
 | **U-4** | Horizontal line + trendline drawings | **on-ui** | — | Own SVG layer, re-projected on pan/zoom/resize |
 | **U-5** | Oscillator pane with synced time scale + pinned range | **on-ui** | — | v4 has no pane API; second chart, two-way sync |
-| **U-6** | Templates / named presets | **none** | — | Persist settings to `localStorage`, export/import JSON |
-| **U-7** | Settings persistence across reload | **none** | U-6 | Arguably more valuable than templates |
-| **U-8** | Fibonacci retracement tool | **none** | U-4 | Same projection path as the trendline |
-| **U-9** | Ray, rectangle, text, measure tools | **none** | U-4 | |
+| **U-6** | Templates / named presets | **on-ui** | — | Save/load/delete named presets, export/import JSON (`ui/src/persist.js`) |
+| **U-7** | Settings persistence across reload | **on-ui** | — | Studies + settings + symbol/interval restored on load; corrupt store discarded |
+| **U-8** | Fibonacci retracement tool | **none** | U-4 | Next drawing slice; same projection path as the trendline |
+| **U-9** | Ray, rectangle, text, measure tools | **partial** | — | Ray, rectangle and measure are **on-ui**; text remains |
 | **U-10** | Chart-type switcher (line/area/bars) | **none** | — | Renderer supports it |
 | **U-11** | Compare/symbol overlay | **none** | — | Needs a second series scaled to % |
+| **U-16** | Fib levels from trendline endpoints | **none** | U-8 | Retracement 0/.236/.382/.5/.618/.786/1 drawn from a 2-point tool |
+| **U-17** | Text/annotation tool | **none** | U-9 | Remaining drawing primitive |
 | **U-12** | Live ticks (`subscribeBars`-style, proxied WS) | **none** | — | Public Binance stream via our server, one origin |
 | **U-13** | Multi-symbol picker beyond BTC/ETH/SOL | **partial** | owner | Which four, and which default interval |
 | **U-14** | Mobile layout pass | **partial** | — | Toolbar scrolls; legend overlaps at narrow widths |
@@ -70,10 +72,10 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **P-1** | Schemas + self-testing validator | **done** | — | `probe`, `spec`, `parity-report` |
 | **P-2** | Plan/status consistency checker | **done** | — | `workbench/projects/indicator-engine/tools/check_docs.py` |
 | **P-3** | PR #8 review + merge | **review** | owner | CI green, mergeable |
-| **P-4** | `specs/README.md` promise vs reality | **partial** | E-5 | The README lists files that do not exist yet; either write them or mark them `planned` |
-| **P-5** | `THIRD-PARTY-NOTICE` for the vendored renderer | **partial** | — | Licence text sits beside the file; a notice file is the CP-10 requirement |
-| **P-6** | CI job that runs the project's own gates | **none** | — | The repo gate does not run `node --test` today; PR #8's green is the repo gate, not ours |
-| **P-7** | Screenshot/visual check in CI | **none** | U-15 | |
+| **P-4** | `specs/README.md` promise vs reality | **done** | E-5 | Specs now exist; the README marks Tier 2 as planned and Tier 1 as draft |
+| **P-5** | `THIRD-PARTY-NOTICE` for the vendored renderer | **done** | — | Notice names the component, version, licence and the four things deliberately not included |
+| **P-6** | CI job that runs the project's own gates | **done** | — | `workbench/projects/indicator-engine/.github/workflows/engine-gate.yml`: tests, schemas, docs, backlog, parity report validation, and a check that no proprietary artifact is tracked |
+| **P-7** | Screenshot/visual check in CI | **blocked** | U-15 | Needs a runner with a browser; the workflow is scaffolded for it | |
 
 ---
 
