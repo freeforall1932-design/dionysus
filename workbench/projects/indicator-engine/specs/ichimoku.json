@@ -1,0 +1,131 @@
+{
+ "schema_version": 1,
+ "indicator": "ichimoku",
+ "display_name": "Ichimoku Cloud",
+ "tier": 2,
+ "status": "draft",
+ "category": "trend",
+ "inputs": [
+  {
+   "id": "conversion",
+   "title": "Conversion (Tenkan)",
+   "type": "integer",
+   "default": 9,
+   "min": 1,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "id": "base",
+   "title": "Base (Kijun)",
+   "type": "integer",
+   "default": 26,
+   "min": 1,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "id": "spanB",
+   "title": "Span B",
+   "type": "integer",
+   "default": 52,
+   "min": 1,
+   "max": 200,
+   "step": 1
+  },
+  {
+   "id": "displacement",
+   "title": "Displacement",
+   "type": "integer",
+   "default": 26,
+   "min": 0,
+   "max": 100,
+   "step": 1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "tenkan",
+   "title": "Tenkan-sen",
+   "style": "line",
+   "pane": "main"
+  },
+  {
+   "id": "kijun",
+   "title": "Kijun-sen",
+   "style": "line",
+   "pane": "main"
+  },
+  {
+   "id": "spanA",
+   "title": "Senkou A",
+   "style": "line",
+   "pane": "main"
+  },
+  {
+   "id": "spanB",
+   "title": "Senkou B",
+   "style": "line",
+   "pane": "main"
+  },
+  {
+   "id": "chikou",
+   "title": "Chikou",
+   "style": "line",
+   "pane": "main"
+  }
+ ],
+ "warmup": {
+  "bars": 51,
+  "description": "spanB − 1 before any line; the cloud needs displacement bars of future space."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "mid(n)[i] = (highest high + lowest low over the last n bars) / 2.",
+   "evidence": "public-formula",
+   "reference": "Ichimoku Sanjin"
+  },
+  {
+   "step": 2,
+   "statement": "tenkan = mid(conversion); kijun = mid(base).",
+   "evidence": "public-formula",
+   "reference": "Ichimoku Sanjin"
+  },
+  {
+   "step": 3,
+   "statement": "spanA = (tenkan + kijun) / 2, plotted `displacement` bars ahead.",
+   "evidence": "public-formula",
+   "reference": "Ichimoku Sanjin"
+  },
+  {
+   "step": 4,
+   "statement": "spanB = mid(spanB), plotted `displacement` bars ahead.",
+   "evidence": "public-formula",
+   "reference": "Ichimoku Sanjin"
+  },
+  {
+   "step": 5,
+   "statement": "chikou = close, plotted `displacement` bars behind.",
+   "evidence": "public-formula",
+   "reference": "Ichimoku Sanjin"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "book",
+   "note": "Goichi Hosoda, Ichimoku Kinko Hyo"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: lines exist after warm-up; tenkan responds faster than kijun"
+  }
+ ],
+ "open_questions": [
+  "Displacement convention: shifted (ours) vs un-shifted — a positional comparison disagrees even when both are correct.",
+  "Does the product clamp spanA/spanB at the right edge or leave the future area empty?",
+  "Is Chikou drawn by default or hidden?"
+ ]
+}

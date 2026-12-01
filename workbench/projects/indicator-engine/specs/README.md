@@ -31,15 +31,27 @@ disagree, the JSON is what the code follows and the page gets fixed.
 cases) → `shipped`. A spec that cannot be reproduced from allowed inputs is
 `blocked`, stays out of the release, and keeps its open questions visible.
 
-## Tier 1 files — **planned, none written yet** (CP-4)
+## What exists
 
-Status: `planned`. The list below is the target, not the current tree; `specs/`
-contains this README and nothing else until CP-4.
+**Tier 1** (`E-5`, CP-4): `sma` · `ema` · `rsi` · `macd` · `bb` · `atr` · `vwap`
+**Tier 2**: `stoch` · `adx` · `supertrend` · `ichimoku`
 
-`sma.md` · `ema.md` · `rsi.md` · `macd.md` · `bb.md` · `atr.md` · `vwap.md`
+Eleven indicators, each as a page plus a JSON mirror, all `status: draft`. Every
+one lists its open convention questions — that list is the most useful part of
+each spec, because it is the difference between "we implemented the published
+formula" and "we match a product".
 
-Tier 2 (after CP-8): `stoch.md` · `adx.md` · `supertrend.md` · `ichimoku.md`
+## What `draft` means here
 
-`fixtures/example-sma-synthetic.json` and `fixtures/synthetic-btc-like-1h.json`
-already point at `specs/sma.md`; that file lands in CP-4, and `workbench/projects/indicator-engine/tools/validate_schemas.py`
-prints a note about it on every run until then (deliberately visible, not silenced).
+The algorithm steps are written from public formulas and the implementation
+follows them. **No spec is `observed` or `verified`**, because neither requires
+anything less than reproducing an external probe, and no external probe exists
+yet (`E-3`). The parity harness reports `scope: self-consistency` for the same
+reason, and says so in its own output.
+
+## Still planned
+
+`adx`, `supertrend` and `ichimoku` have no fixtures — the published variants
+differ enough (flip rules, displacement axis, RMA seeding) that a fixture built
+from our own choices would encode those choices as if they were facts. Their
+specs therefore carry the disagreement explicitly instead.

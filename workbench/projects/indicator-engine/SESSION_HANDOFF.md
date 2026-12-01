@@ -94,3 +94,32 @@ session needs them, re-download from Drive; do not commit them.
 - CI beyond the run recorded in PR #8 (`46686491313`, pass).
 - Anything about numeric parity with TradingView — that is CP-7's job and it has
   not started.
+
+
+## Addendum — 2026-11-30, later in the same day
+
+Landed since the handoff above was written:
+
+| Item | State |
+|---|---|
+| `E-5` specs | **done** for 11 indicators (Tier 1 + `stoch`/`adx`/`supertrend`/`ichimoku`) |
+| `E-8` parity harness | **done**; reports `scope: self-consistency`, `external_probes: 0` |
+| `U-6`/`U-7` presets + persistence | **on-ui**, wired through `chart.js`, covered by tests |
+| `U-8`/`U-16`/`U-17` Fibonacci + text | **done** |
+| `U-9` ray/rect/measure | **done** |
+| `U-10` chart types | **on-ui** (candles, hollow, bars, line; area remains) |
+| `U-18` headless UI test | **done** — `workbench/projects/indicator-engine/tools/smoke-ui.mjs`, in CI, found 2 real defects |
+| `P-5`/`P-6` notice + our own CI | **done** — `.github/workflows/indicator-engine.yml` at the repo root |
+
+**The next session should start with `E-3`, not with more features.** Everything
+above is unverified against any external reference, and adding a twelfth study
+before the first probe exists increases the amount of unverified code. One
+consented reading of SMA/RSI values from a real chart would flip the parity
+report from `self-consistency` to `parity` and change what every other document
+can claim.
+
+Second priority: `E-6` (session/gap handling) — VWAP cannot be finished without
+a session definition, and the daily-reset question blocks `D-1`.
+
+Third: `U-15` — nobody has looked at the rendered UI. A screenshot of the dialog
+and the drawing layer would be the cheapest quality signal available.

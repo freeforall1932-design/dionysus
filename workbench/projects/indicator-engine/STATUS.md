@@ -5,7 +5,7 @@
 ## Where the project stands
 
 CP-0 and CP-4 are done, CP-7's harness exists, and the chart runs. **20 studies**
-are implemented on our own renderer, **7 Tier-1 studies now have written specs**
+are implemented on our own renderer, **11 studies now have written specs**
 (`specs/*.md` + JSON mirrors) and **cross-implementation fixtures**. Units,
 contract, schema, docs and backlog gates are all green.
 
@@ -32,6 +32,7 @@ doing so until an external probe exists (`E-3`).
 | Added the honesty guard | The report carries `scope` and `external_probes`; a run with no external source can only reach `self-consistent`, never `pass`, and the console prints a note saying so |
 | Wired persistence and presets (`U-6`, `U-7`) | `ui/src/persist.js` — versioned `localStorage` key, named presets, JSON export/import, corrupt-store defence. Restored on load, saved on change, save/delete/pick in the header |
 | Added ray, rectangle and measure tools (`U-9`) | `ui/src/drawings.js`; measure shows Δprice, % and bar count from the timeframe |
+| Wrote the Tier-2 specs | `stoch`, `adx`, `supertrend`, `ichimoku` — 11 specs in total. Deliberately **no fixtures** for ADX/Supertrend/Ichimoku: the published variants (flip rule, displacement axis, RMA seed) differ enough that a self-built fixture would record our choices as facts. The disagreement is written into each spec's open questions instead |
 | Added Fibonacci, text, chart types, and a headless UI test | `U-8`, `U-17`, `U-10`: Fibonacci retracement (7 rungs, labelled with prices), text labels, and a candles/hollow/bars/line switcher that rebuilds the price series without reloading. `workbench/projects/indicator-engine/tools/smoke-ui.mjs` boots the real page in jsdom and drives it — **it found two real defects on first run** (a global `Event` used as a change signal, and a bare `prompt` call). See [docs/smoke-test-2026-11-30.md](docs/smoke-test-2026-11-30.md) |
 | Added `THIRD-PARTY-NOTICE.md` and our own CI (`P-5`, `P-6`) | Notice names the single Apache-2.0 component and the four things excluded; `.github/workflows/indicator-engine.yml` runs tests, schemas, docs, backlog, parity-report validation and a "no proprietary artifact tracked" check |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |

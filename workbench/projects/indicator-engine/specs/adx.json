@@ -1,0 +1,101 @@
+{
+ "schema_version": 1,
+ "indicator": "adx",
+ "display_name": "Average Directional Index",
+ "tier": 2,
+ "status": "draft",
+ "category": "trend",
+ "inputs": [
+  {
+   "id": "length",
+   "title": "DI Length",
+   "type": "integer",
+   "default": 14,
+   "min": 2,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "id": "smoothing",
+   "title": "ADX Smoothing",
+   "type": "integer",
+   "default": 14,
+   "min": 2,
+   "max": 100,
+   "step": 1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "adx",
+   "title": "ADX",
+   "style": "line",
+   "pane": "separate"
+  },
+  {
+   "id": "plusDI",
+   "title": "+DI",
+   "style": "line",
+   "pane": "separate"
+  },
+  {
+   "id": "minusDI",
+   "title": "−DI",
+   "style": "line",
+   "pane": "separate"
+  }
+ ],
+ "warmup": {
+  "bars": 40,
+  "description": "2 × smoothing + length − 2 by the strict definition; null until each series is seeded."
+ },
+ "nan_policy": "null-until-warm",
+ "session_reset": "none",
+ "algorithm": [
+  {
+   "step": 1,
+   "statement": "+DM[i] = high[i] − high[i−1] when positive and greater than the drop; −DM mirrors it on lows.",
+   "evidence": "public-formula",
+   "reference": "Wilder"
+  },
+  {
+   "step": 2,
+   "statement": "Smooth +DM, −DM and TR with Wilder's RMA over `length`.",
+   "evidence": "public-formula",
+   "reference": "Wilder's RMA"
+  },
+  {
+   "step": 3,
+   "statement": "+DI = 100 × smoothed(+DM) / smoothed(TR); null where smoothed TR is 0.",
+   "evidence": "dated-observation",
+   "reference": "0/0 is undefined"
+  },
+  {
+   "step": 4,
+   "statement": "DX = 100 × |+DI − −DI| / (+DI + −DI), 0 when the sum is 0.",
+   "evidence": "public-formula",
+   "reference": "Wilder"
+  },
+  {
+   "step": 5,
+   "statement": "ADX = RMA(DX, `smoothing`) seeded from the first `smoothing` DX values.",
+   "evidence": "public-formula",
+   "reference": "Wilder"
+  }
+ ],
+ "evidence": [
+  {
+   "kind": "book",
+   "note": "Wilder, J. W. (1978), New Concepts in Technical Trading Systems"
+  },
+  {
+   "kind": "fixture",
+   "note": "tests/indicators.test.js: DI ≥ 0, ADX within 0–100"
+  }
+ ],
+ "open_questions": [
+  "Is DX smoothed with `length` or with `smoothing` when the two differ? A probe with length ≠ smoothing settles it.",
+  "Where the first RMA seed starts shifts the first few bars.",
+  "Whether bar 0 contributes a DM at all is a one-index off-by-one for the whole curve."
+ ]
+}
