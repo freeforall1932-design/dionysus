@@ -32,6 +32,7 @@ doing so until an external probe exists (`E-3`).
 | Added the honesty guard | The report carries `scope` and `external_probes`; a run with no external source can only reach `self-consistent`, never `pass`, and the console prints a note saying so |
 | Wired persistence and presets (`U-6`, `U-7`) | `ui/src/persist.js` — versioned `localStorage` key, named presets, JSON export/import, corrupt-store defence. Restored on load, saved on change, save/delete/pick in the header |
 | Added ray, rectangle and measure tools (`U-9`) | `ui/src/drawings.js`; measure shows Δprice, % and bar count from the timeframe |
+| Added Fibonacci, text, chart types, and a headless UI test | `U-8`, `U-17`, `U-10`: Fibonacci retracement (7 rungs, labelled with prices), text labels, and a candles/hollow/bars/line switcher that rebuilds the price series without reloading. `workbench/projects/indicator-engine/tools/smoke-ui.mjs` boots the real page in jsdom and drives it — **it found two real defects on first run** (a global `Event` used as a change signal, and a bare `prompt` call). See [docs/smoke-test-2026-11-30.md](docs/smoke-test-2026-11-30.md) |
 | Added `THIRD-PARTY-NOTICE.md` and our own CI (`P-5`, `P-6`) | Notice names the single Apache-2.0 component and the four things excluded; `.github/workflows/indicator-engine.yml` runs tests, schemas, docs, backlog, parity-report validation and a "no proprietary artifact tracked" check |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
 
@@ -55,9 +56,11 @@ cd workbench/projects/indicator-engine
 python3 tools/validate_schemas.py --selftest
 python3 tools/check_docs.py
 python3 tools/check_backlog.py
-node --test tests/*.test.js          # 77 tests
+node --test tests/*.test.js          # 85 tests
+node tools/smoke-ui.mjs              # boots the page in jsdom, 39 assertions
 node parity/run.mjs                  # 7/7 studies, self-consistent
 node ui/server.mjs                   # then open the preview
+npm run check                        # all of the above in one command
 ```
 
 ## Open questions for the owner

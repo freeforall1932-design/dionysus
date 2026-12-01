@@ -44,14 +44,15 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **U-5** | Oscillator pane with synced time scale + pinned range | **on-ui** | — | v4 has no pane API; second chart, two-way sync |
 | **U-6** | Templates / named presets | **on-ui** | — | Save/load/delete named presets, export/import JSON (`ui/src/persist.js`) |
 | **U-7** | Settings persistence across reload | **on-ui** | — | Studies + settings + symbol/interval restored on load; corrupt store discarded |
-| **U-8** | Fibonacci retracement tool | **none** | U-4 | Next drawing slice; same projection path as the trendline |
-| **U-9** | Ray, rectangle, text, measure tools | **partial** | — | Ray, rectangle and measure are **on-ui**; text remains |
+| **U-8** | Fibonacci retracement tool | **on-ui** | U-4 | 7 rungs, each labelled with its own price; geometry unit-tested and click-path smoke-tested |
+| **U-9** | Ray, rectangle, text, measure tools | **done** | — | All four on-ui; measure reports Δprice, % and bars from the timeframe |
 | **U-10** | Chart-type switcher (line/area/bars) | **none** | — | Renderer supports it |
 | **U-11** | Compare/symbol overlay | **none** | — | Needs a second series scaled to % |
-| **U-16** | Fib levels from trendline endpoints | **none** | U-8 | Retracement 0/.236/.382/.5/.618/.786/1 drawn from a 2-point tool |
-| **U-17** | Text/annotation tool | **none** | U-9 | Remaining drawing primitive |
+| **U-16** | Fib levels from trendline endpoints | **done** | U-8 | Delivered together with U-8 |
+| **U-17** | Text/annotation tool | **done** | U-9 | Single-click free text on the drawing layer |
 | **U-12** | Live ticks (`subscribeBars`-style, proxied WS) | **none** | — | Public Binance stream via our server, one origin |
 | **U-13** | Multi-symbol picker beyond BTC/ETH/SOL | **partial** | owner | Which four, and which default interval |
+| **U-18** | Headless UI smoke test in CI | **done** | — | `workbench/projects/indicator-engine/tools/smoke-ui.mjs`; found 2 real defects on first run. Appearance is still unchecked — see `U-15` |
 | **U-14** | Mobile layout pass | **partial** | — | Toolbar scrolls; legend overlaps at narrow widths |
 | **U-15** | Real screenshot / visual regression | **blocked** | environment | Playwright CDN blocked here; needs a browser or CI runner with one |
 

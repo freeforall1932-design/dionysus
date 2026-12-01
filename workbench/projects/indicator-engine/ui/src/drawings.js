@@ -5,20 +5,43 @@
 // own API, and draw the result ourselves into an SVG layer that sits over the
 // canvas. The chart keeps owning pan/zoom; we re-project on every viewport change.
 //
-// Supported: horizontal line, trendline, ray, rectangle, and a measure tool that
-// labels the change in price and bars between two points.
+// Supported: horizontal line, trendline, ray, rectangle, Fibonacci retracement,
+// free text, and a measure tool that labels the change in price and bars between
+// two points.
 // Honest limits are listed in docs/ui-recipe-2026-11-30.md §8.
 
 const NS = "http://www.w3.org/2000/svg";
+
+/** The conventional retracement ladder, 0 = the first anchor, 1 = the second. */
+export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/** Pure: the price of every retracement level between two anchors. */
+export function fibLevels(p1, p2, levels = FIB_LEVELS) {
+  const d = p2.price - p1.price;
+  return levels.map((level) => ({ level, price: p1.price + d * level }));
+}
+
+/** Pure: what the measure tool reports. `barSeconds` comes from the timeframe. */
+export function measureStats(p1, p2, barSeconds) {
+  const dPrice = p2.price - p1.price;
+  const pct = p1.price === 0 ? 0 : (dPrice / p1.price) * 100;
+  const bars = barSeconds > 0 ? Math.round((p2.time - p1.time) / barSeconds) : 0;
+  const sign = (n) => (n >= 0 ? "+" : "");
+  return {
+    dPrice, pct, bars,
+    text: `${sign(dPrice)}${dPrice.toFixed(2)} (${sign(pct)}${pct.toFixed(2)}%) · ${bars} bars`,
+    up: dPrice >= 0,
+  };
+}
 
 export function createDrawingLayer({ container, chart, series, onChange }) {
   const svg = document.createElementNS(NS, "svg");
   svg.classList.add("drawing-layer");
   container.appendChild(svg);
 
-  /** @type {{id:string,kind:'hline'|'trend',points:{time:number,price:number}[],color:string}[]} */
+  /** @type {{id:string,kind:'hline'|'trend'|'ray'|'rect'|'measure'|'fib'|'text',points:{time:number,price:number}[],color:string,text?:string}[]} */
   let shapes = [];
-  let tool = "none";       // none | hline | trend | ray | rect | measure
+  let tool = "none";       // none | hline | trend | ray | rect | measure | fib | text
   let pending = null;      // in-progress shape
   let seq = 1;
   const listeners = new Set();
@@ -95,17 +118,39 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
       el.setAttribute("stroke-dasharray", dash);
       svg.appendChild(el);
       handle(a.x, a.y, color); handle(b.x, b.y, color);
+    } else if (shape.kind === "fib") {
+      // Retracement between the two anchors. Levels are the conventional
+      // set; every label carries its own price so the drawing is readable
+      // without hovering.
+      const p1 = shape.points[0];
+      const p2 = shape.points[1] ?? shape.points[0];
+      const x1 = Math.min(a.x, b.x);
+      const x2 = Math.max(a.x, b.x);
+      for (const { level, price } of fibLevels(p1, p2)) {
+        const y = series.priceToCoordinate(price);
+        if (y === null) continue;
+        line(x1, y, Math.max(x2, x1 + 120), y, color, level === 0 || level === 1 ? "0" : "3 3");
+        label(x1 + 2, y - 4, `${level.toFixed(3)}  ${price.toFixed(2)}`,
+          level === 0.5 ? "#f0b90b" : color);
+      }
+      handle(a.x, a.y, color); handle(b.x, b.y, color);
+    } else if (shape.kind === "text") {
+      const anchor = toScreen(shape.points[0]);
+      if (!anchor) return;
+      const el = document.createElementNS(NS, "text");
+      el.setAttribute("x", anchor.x);
+      el.setAttribute("y", anchor.y);
+      el.setAttribute("fill", color);
+      el.setAttribute("font-size", "12");
+      el.setAttribute("font-family", "ui-sans-serif, system-ui, sans-serif");
+      el.textContent = shape.text ?? "";
+      svg.appendChild(el);
+      handle(anchor.x, anchor.y, color);
     } else if (shape.kind === "measure") {
       line(a.x, a.y, b.x, b.y, color, "5 3");
       handle(a.x, a.y, color); handle(b.x, b.y, color);
-      const p1 = shape.points[0];
-      const p2 = shape.points[1] ?? shape.points[0];
-      const dPrice = p2.price - p1.price;
-      const pct = p1.price === 0 ? 0 : (dPrice / p1.price) * 100;
-      const bars = Math.round((p2.time - p1.time) / barSpacingSeconds());
-      label((a.x + b.x) / 2, (a.y + b.y) / 2,
-        `${dPrice >= 0 ? "+" : ""}${dPrice.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%) · ${bars} bars`,
-        dPrice >= 0 ? "#26a69a" : "#ef5350");
+      const m = measureStats(shape.points[0], shape.points[1] ?? shape.points[0], barSpacingSeconds());
+      label((a.x + b.x) / 2, (a.y + b.y) / 2, m.text, m.up ? "#26a69a" : "#ef5350");
     }
   }
 
@@ -155,6 +200,16 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
     if (tool === "none") return;
     const p = fromEvent(ev);
     if (!p) return;
+    if (tool === "text") {
+      const text = globalThis.prompt?.("Label text") ?? "";
+      if (text.trim()) {
+        shapes.push({ id: `d${seq++}`, kind: "text", points: [p], color: "#f0b90b", text: text.trim() });
+        notify();
+        render();
+      }
+      tool = "none";
+      return;
+    }
     if (!pending) pending = { id: `d${seq}`, kind: tool, points: [p], color: "#f0b90b" };
     else pending.points.push(p);
 
@@ -162,7 +217,7 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
       shapes.push(pending);
       pending = null;
       notify();
-      if (tool === "hline" || tool === "measure") tool = "none";   // one-shot tools
+      if (tool === "hline" || tool === "measure" || tool === "text") tool = "none";   // one-shot
     }
     render();
   }
@@ -194,6 +249,8 @@ export function createDrawingLayer({ container, chart, series, onChange }) {
   window.addEventListener("keydown", onKey);
 
   return {
+    /** The chart type switches the underlying series object; follow it. */
+    setSeries(next) { if (next) series = next; },
     setTool(next) {
       tool = next;
       pending = null;

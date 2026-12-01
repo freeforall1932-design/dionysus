@@ -14,6 +14,13 @@
     <label>Symbol <select id="symbol"></select></label>
     <label>Interval <select id="interval"></select></label>
     <span class="sep"></span>
+    <div class="chart-types" title="Chart type">
+      <button data-chart-type="candles" class="active" title="Candles">▮</button>
+      <button data-chart-type="hollow" title="Hollow candles">▯</button>
+      <button data-chart-type="bars" title="OHLC bars">┼</button>
+      <button data-chart-type="line" title="Line (close)">╱</button>
+    </div>
+    <span class="sep"></span>
     <label>Add <select id="add-indicator"></select></label>
     <button id="add-btn">Add indicator</button>
     <span class="sep"></span>
@@ -22,6 +29,8 @@
       <button data-tool="trend" title="Trendline (click two points)">╱</button>
       <button data-tool="ray" title="Ray (click two points)">→</button>
       <button data-tool="rect" title="Rectangle (drag two corners)">▭</button>
+      <button data-tool="fib" title="Fibonacci retracement (click two points)">𝔽</button>
+      <button data-tool="text" title="Text label (click a point)">T</button>
       <button data-tool="measure" title="Measure (click two points)">↔</button>
       <button id="clear-drawings" title="Clear drawings">⌫</button>
     </div>

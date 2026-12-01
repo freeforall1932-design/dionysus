@@ -44,6 +44,7 @@ const state = {
   volume: null,
   osc: null,
   drawings: null,
+  chartType: "candles",  // candles | hollow | bars | line (U-10)
   indicators: [],   // [{ uid, id, settings, api }]
   hoverT: null,
   seq: 1,
@@ -56,6 +57,9 @@ const fmt = (v, d = 2) =>
 
 const digitsFor = (series) => (series.price >= 1000 ? 2 : series.price >= 1 ? 4 : 6);
 
+/** Chart types we can render with the vendored renderer (U-10). */
+const CHART_TYPES = ["candles", "hollow", "bars", "line"];
+
 /* ------------------------------------------------------------------ layout */
 
 function buildCharts() {
@@ -65,10 +69,10 @@ function buildCharts() {
   oscEl.innerHTML = "";
 
   state.main = createChart(mainEl, { ...OPTIONS, localization: { priceFormatter: (p) => fmt(p, 2) } });
-  state.mainSeries = state.main.addCandlestickSeries({
-    upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false,
-  });
-  state.mainSeries.setData(state.bars);
+  state.mainSeries = null;
+  state.drawings?.destroy();
+  state.drawings = null;
+  mountMainSeries();
 
   state.volume = state.main.addHistogramSeries({
     priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false,
@@ -86,13 +90,48 @@ function buildCharts() {
   linkTimeScales(state.main, state.osc);
 
   // Drawings live above the main canvas and re-project on every viewport change.
-  state.drawings?.destroy();
   state.drawings = createDrawingLayer({
     container: mainEl,
     chart: state.main,
     series: state.mainSeries,
   });
   state.drawings.setTool(document.querySelector("[data-tool].active")?.dataset.tool ?? "none");
+}
+
+/** Create the price series for the current chart type. Swapping type means
+ *  creating a new series object; studies re-attach in renderSeries(). */
+function mountMainSeries() {
+  if (!state.main) return;
+  if (state.mainSeries) {
+    try { state.main.removeSeries(state.mainSeries); } catch { /* already gone */ }
+    state.mainSeries = null;
+  }
+  const bars = state.bars;
+  if (state.chartType === "line") {
+    state.mainSeries = state.main.addLineSeries({ color: C.up, lineWidth: 2, lastValueVisible: true });
+    state.mainSeries.setData(bars.map((b) => ({ time: b.time, value: b.close })));
+  } else if (state.chartType === "bars") {
+    state.mainSeries = state.main.addBarSeries({ upColor: C.up, downColor: C.down, thinBars: false });
+    state.mainSeries.setData(bars);
+  } else {
+    state.mainSeries = state.main.addCandlestickSeries({
+      upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false,
+      // "hollow" is the usual TV look: same colours, hollow up bodies.
+      ...(state.chartType === "hollow" ? { borderUpColor: C.up, borderDownColor: C.down } : {}),
+    });
+    state.mainSeries.setData(bars);
+  }
+  // Drawings re-project against the series that actually exists now.
+  if (state.drawings) state.drawings.setSeries?.(state.mainSeries);
+}
+
+function setChartType(type) {
+  if (!CHART_TYPES.includes(type) || type === state.chartType) return;
+  state.chartType = type;
+  mountMainSeries();
+  renderSeries();
+  document.querySelectorAll("[data-chart-type]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.chartType === type));
 }
 
 function linkTimeScales(a, b) {
@@ -222,11 +261,14 @@ function renderSeries() {
   }
 }
 
+/** Set by wire(); kept as a plain hook so renderAll() never touches globals. */
+let persistHook = () => {};
+
 function renderAll() {
   renderSeries();
   renderToolbar();
   renderLegend();
-  document.dispatchEvent(new Event("indicator-change"));
+  persistHook();
 }
 
 /* ------------------------------------------------------------------- chrome */
@@ -347,9 +389,12 @@ function wire() {
   });
   document.getElementById("clear-drawings")?.addEventListener("click", () => state.drawings?.clear());
 
+  document.querySelectorAll("[data-chart-type]").forEach((b) =>
+    b.addEventListener("click", () => setChartType(b.dataset.chartType)));
+
   // Presets (U-6) and persistence (U-7)
   document.getElementById("preset-save")?.addEventListener("click", () => {
-    const name = prompt("Preset name", `layout ${new Date().toISOString().slice(0, 10)}`);
+    const name = globalThis.prompt?.("Preset name", `layout ${new Date().toISOString().slice(0, 10)}`);
     if (!name) return;
     if (savePreset(name, state.indicators)) refreshPresets(name);
   });
@@ -372,7 +417,7 @@ function wire() {
     clearTimeout(t);
     t = setTimeout(() => saveState({ symbol: state.symbol, interval: state.interval, studies: state.indicators }), 400);
   };
-  document.addEventListener("indicator-change", persist);
+  persistHook = persist;
   setInterval(persist, 5000);   // cheap safety net for drawings/settings edits
 }
 

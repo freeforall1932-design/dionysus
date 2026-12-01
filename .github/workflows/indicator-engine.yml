@@ -34,8 +34,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Unit + contract + indicator tests
+      - name: Install dev dependency (jsdom, for the UI smoke test)
+        run: npm install --no-audit --no-fund
+
+      - name: Unit + contract + drawing + persistence tests
         run: node --test tests/*.test.js
+
+      - name: UI smoke test (page boots, tools switch, drawings draw, presets round-trip)
+        run: node tools/smoke-ui.mjs
 
       - name: Schemas, fixtures and specs validate (with validator self-test)
         run: python3 tools/validate_schemas.py --selftest

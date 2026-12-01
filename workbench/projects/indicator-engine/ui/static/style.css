@@ -117,6 +117,9 @@ button:hover { border-color: var(--accent); }
 }
 .drawing-layer line { vector-effect: non-scaling-stroke; }
 
+.chart-types { display: flex; gap: 4px; }
+.chart-types button.active, .tools button.active { background: #2a2e39; color: #f0b90b; border-color: #f0b90b; }
+
 .presets { display: flex; gap: 4px; align-items: center; }
 .presets select { max-width: 140px; }
 
