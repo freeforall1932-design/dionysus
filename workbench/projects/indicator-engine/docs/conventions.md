@@ -35,6 +35,12 @@ readings are listed and the deciding observation is named.
 
 ## 4. Session-sensitive series
 
+> The artifacts show TV treats session/interval construction as its own layer
+> (`studylib.sdk`: `SessionsSpec`, `IntradayBarBuilder`, `MultidayBarBuilder`,
+> `BusinessDay`). We mirror that: session handling lives in a `bars` module (CP-5),
+> and indicators receive bars plus an explicit session spec — they never guess.
+
+
 | Question | Current answer | Evidence |
 |---|---|---|
 | VWAP reset boundary | Session open in the chart's exchange timezone, not UTC midnight, for equities; continuous for crypto spot. Depends on the symbol the owner targets. | open-question |
