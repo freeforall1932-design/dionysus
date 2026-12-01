@@ -14,6 +14,8 @@
 | **Untested** | Not yet run (needs credentials, hardware, or time) |
 
 > Until the spike completes, treat everything in [PLAN.md](../PLAN.md) §3 as **Documented (secondary sources) / Untested**.
+>
+> **Short path:** [m0-runbook.md](m0-runbook.md) (~15 min). **Privacy row:** [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) → Free Tier → “Used to improve our products: Yes”.
 
 ---
 
@@ -23,7 +25,7 @@
 |---|---|---|
 | Model id for natural dialogue (Gemini text class) | Untested | PLAN candidates only |
 | Free-tier availability on this project | Untested | |
-| Free-tier data-use terms (improve products?) | Documented (secondary) / Untested on account | PLAN §3 privacy rule |
+| Free-tier data-use terms (improve products?) | **ACCEPTED by owner 2026-11-30** | Public/YouTube only on free; private → mock. Pricing: improve=Yes free / No paid |
 | Quality: medium vs high vs xhigh on sample cues | Untested | Use `prototype/samples/demo_fr.srt` |
 | Cloud Translation free character allowance | Documented (~500k/mo secondary) / Untested | Confirm on Cloud pricing page |
 | Neighboring-cue context improves names/idioms | Hypothesis | A/B on same file |
@@ -104,4 +106,4 @@ See `google-cost-privacy.md`. Spike must replace “secondary” with links + ac
 - [ ] **Go P1 only** — skip live until later  
 - [ ] **No-go** — document blockers; stop before GUI investment  
 
-**Owner sign-off:** _______________  **Date:** ________
+**Owner sign-off:** **ACCEPT** (free-tier public/YouTube media)  **Date:** 2026-11-30
