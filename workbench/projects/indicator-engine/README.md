@@ -35,6 +35,7 @@ why the tier gates in [PLAN.md](PLAN.md) are *numeric parity*, not *copying*.
 | `tests/` | Synthetic-math unit tests plus spec-conformance tests |
 | `fixtures/` | Committed probe values (our own data only — see constraints §4) |
 | `parity/` | CP-7 harness and reports |
+| `ui/` | The chart: zero-dep Node server, TradingView's Apache-2.0 `lightweight-charts` renderer, our layout, and a UDF data feed over public candles |
 | `tools/` | Schema validator and fixture tooling (stdlib only) |
 
 ## Run the gates
@@ -49,6 +50,12 @@ python3 tools/check_docs.py                  # PLAN/STATUS consistency
 
 From the repository root, `python3 skills/validate_skills.py` must also stay
 green (it checks the backticked paths in this project's markdown).
+
+## The recipe
+
+How the "TradingView feel" is assembled from open parts — which layer is their
+Apache-2.0 renderer, which is their documented UDF protocol, and which is ours —
+is written down in [docs/ui-recipe-2026-11-30.md](docs/ui-recipe-2026-11-30.md).
 
 ## Conventions
 

@@ -1,6 +1,10 @@
 # PLAN — indicator-engine
 
-**Status:** CP-0 complete · **Next:** CP-1 · **Date checked:** 2026-11-30
+**Status:** CP-0 complete · **Next:** CP-1
+
+> CP-6 and CP-9 are `doing` on purpose: five indicators are implemented and a
+> chart runs (`ui/`), but neither is signed off — that needs CP-7/CP-8 and the
+> owner's CP-1 catalogue. · **Date checked:** 2026-11-30
 **Rulebook:** [docs/constraints.md](docs/constraints.md) — if a step below conflicts
 with it, the rulebook wins. **Architecture reference:**
 [docs/how-tradingview-works-2026-11-30.md](docs/how-tradingview-works-2026-11-30.md).
@@ -17,14 +21,18 @@ the shape of this table.
 | CP-3 | Edge-case probes | Human + Agent | CP-2 | todo | `docs/conventions.md` answers seeding, warm-up, NaN policy, gap handling and session reset for every primitive, each answer marked `public-formula` or `dated-observation` |
 | CP-4 | Spec files | Agent | CP-3 | todo | One `specs/<indicator>.md` + machine mirror per Tier-1 indicator; steps cite public math, open questions listed, `spec.schema.json` validates |
 | CP-5 | Core engine + settings schema | Agent | CP-4 | todo | Primitives (`sma`, `ema`, `rma`, `stdev`, `tr`, `cum`) **and a `bars`/session module** (TV keeps session+interval building separate from studies — see the architecture page) as pure functions; synthetic tests pass; settings-dialog generator builds controls from a spec |
-| CP-6 | Indicator implementations | Agent | CP-5 | todo | Tier-1 then Tier-2 indicators implemented against their specs; unit tests green per indicator |
+| CP-6 | Indicator implementations | Agent | CP-5 | doing | Tier-1 then Tier-2 indicators implemented against their specs; unit tests green per indicator |
 | CP-7 | Parity harness | Agent | CP-2, CP-6 | todo | `parity/run.py` loads every fixture, runs the engine, writes `parity-report.json` that validates against `parity-report.schema.json` |
 | CP-8 | Parity pass (Tier 1) | Agent + Human | CP-7 | todo | Every Tier-1 probe matches at the displayed precision; the difference table is empty or every residue is accepted with a written reason; owner signs off |
-| CP-9 | UI + data layer | Agent | CP-6 | todo | Local chart renders the indicators from public candles in **our own** layout; settings dialog generated from specs; no copied branding or assets |
+| CP-9 | UI + data layer | Agent | CP-6 | doing | Local chart renders the indicators from public candles in **our own** layout; settings dialog generated from specs; no copied branding or assets |
 | CP-10 | Release | Agent + Human | CP-8, CP-9 | todo | Licence reviewed, `THIRD-PARTY-NOTICE` complete, no proprietary artifact in the tree, no compliance step skipped |
 | CP-R | Optional: RE study of an artifact the owner supplies locally | Human + Agent | CP-3 | done | Owner-provided artifact is inspected **privately**; only findings (a convention, a default) reach `docs/`, never code or assets; written up in `docs/conventions.md` |
 
 **Next:** CP-1
+
+> CP-6 and CP-9 are `doing` on purpose: five indicators are implemented and a
+> chart runs (`ui/`), but neither is signed off — that needs CP-7/CP-8 and the
+> owner's CP-1 catalogue.
 
 ---
 

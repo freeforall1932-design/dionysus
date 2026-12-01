@@ -18,6 +18,8 @@ CP-1 through CP-6.
 | Declined asset extraction and commit | Same page, "Declined" table |
 | Built CP-0 skeleton | `schemas/`, `tools/`, `fixtures/`, `docs/`, `specs/`, `src/indicators/`, `tests/`, `parity/` |
 | Inspected the owner's Drive archive (`source.7z.001…011`, 263 MB → 843 MB) | Extracted to `/tmp` only. MSIX + deb + expanded Android base APK. **Neither desktop artifact contains the indicator code** — the shell loads `tradingview.com`. Findings: [docs/artifact-inspection-2026-11-30.md](docs/artifact-inspection-2026-11-30.md) |
+| Made the chart runnable offline | Exchange hosts are blocked from this sandbox, so `/api/klines` falls back to a committed synthetic fixture and flags it end-to-end (`SYNTH` badge + status line). Oscillator pane added with two-way time-scale sync. |
+| Built the first running chart (`ui/`) | TradingView's Apache-2.0 `lightweight-charts` 4.2.3 (vendored with licence) + our own toolbar/legend/CSS + a UDF data feed over public Binance candles. SMA/EMA/BB/RSI/MACD computed from published math; 9 new indicator tests green. Recipe: [docs/ui-recipe-2026-11-30.md](docs/ui-recipe-2026-11-30.md) |
 | Researched how TV actually works from the artifacts | [docs/how-tradingview-works-2026-11-30.md](docs/how-tradingview-works-2026-11-30.md): desktop = thin sandboxed shell (3 IPC-backed globals, 13 channels, zero study code); Android = native Compose + protocol clients, and its only study-named package (`studylib.sdk`, 62 classes) is the **bar/session layer**, not indicators; entitlements ship as `benefits.json` data (free = 2 indicators, 5,000 bars) |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
 
@@ -28,6 +30,7 @@ cd workbench/projects/indicator-engine
 python3 tools/validate_schemas.py --selftest
 python3 tools/check_docs.py
 node --test tests/*.test.js
+node ui/server.mjs          # then open the preview
 ```
 
 ## Open questions for the owner

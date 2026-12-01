@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>indicator-engine — chart</title>
+<link rel="stylesheet" href="/ui/static/style.css">
+</head>
+<body>
+  <!-- Our own layout grammar: toolbar / chart / right legend / status.
+       The *chart* is TradingView's Apache-2.0 lightweight-charts; the chrome is ours. -->
+  <header class="toolbar">
+    <span class="brand">indicator-engine</span>
+    <label>Symbol <select id="symbol"></select></label>
+    <label>Interval <select id="interval"></select></label>
+    <span class="sep"></span>
+    <label>Add <select id="add-indicator"></select></label>
+    <button id="add-btn">Add indicator</button>
+    <span class="sep"></span>
+    <div id="active" class="chips"></div>
+  </header>
+
+  <main class="workspace">
+    <div id="chart" class="chart"></div>
+    <div id="osc" class="osc" hidden></div>
+    <aside id="legend" class="legend"></aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status" class="status">starting…</span>
+    <span class="hint">drag to pan · scroll to zoom · hover for values · RSI/MACD render in a separate pane</span>
+  </footer>
+
+  <script src="/ui/vendor/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="/ui/src/chart.js"></script>
+</body>
+</html>

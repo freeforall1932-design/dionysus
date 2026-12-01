@@ -4,5 +4,8 @@
 *.dmg
 *.asar
 *.AppImage
-vendor/
+/vendor/
 parity/parity-report.json
+# offline cache / generated reports
+ui/.cache/
+ui/parity-report.json
