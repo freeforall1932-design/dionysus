@@ -49,14 +49,28 @@ Transcript: [visual-proof-2026-11-30.txt](visual-proof-2026-11-30.txt).
 | CI (`ubuntu-24.04`) | **advisory** — drift is a workflow warning plus a `pixel-drift` artifact; `render-screenshot.mjs --check` still gates hard |
 
 That difference is deliberate and it is a limitation, not a design choice I like.
-Goldens rendered in this sandbox did not reproduce on the GitHub runner —
-15/15
-pixel comparisons passed locally from a clean `npm ci`, so the cause is
-environmental (rasteriser build, font stack, or both), not a code difference.
-Rather than either (a) pretending the gate is portable, or (b) deleting it, the
-CI step reports drift and keeps the images. To make it blocking in CI, run
-`npm run visual:update` **on that runner** and commit the result — a separate
-decision, because it would then drift on developer machines instead.
+Goldens rendered in this sandbox do not reproduce on the GitHub runner. Five
+things were ruled out here before settling on "environmental":
+
+| Checked | Result |
+|---|---|
+| Nondeterminism in the renderer | none found — no `Math.random`, no wall-clock in output; rAF is a fixed 8 ms timer |
+| Local repeatability | 3 runs, identical SHA-256; also identical under a different `TZ` and `LANG` |
+| Font fallback | the three known families (`sans-serif`, `DejaVu Sans`, `system-ui`) rasterise identically here |
+| Dependency resolution | pinned with `npm ci` from the committed lockfile |
+| Code difference | none — same commit is compared against itself |
+
+What was **not** ruled out, because this sandbox cannot download runner artifacts
+or logs (both redirect to a host it cannot reach): a different `@napi-rs/canvas`
+or resvg binary in CI's install, a different font set on the runner image, or Skia
+behaviour tied to the runner's CPU.
+
+Rather than (a) pretending the gate is portable, (b) deleting it, or (c) rewriting
+the goldens here until they coincidentally match, the CI step reports drift and
+uploads the images. To make it blocking, run the workflow manually with
+`update_goldens=true`, download the `goldens-regenerated` artifact, and commit it
+— the reference then belongs to the machine that checks it. That is the honest
+next step, and it needs someone who can download CI artifacts.
 
 ## What this still does not cover
 
