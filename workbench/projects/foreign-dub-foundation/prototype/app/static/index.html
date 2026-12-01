@@ -748,10 +748,9 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
       }
     });
     document.getElementById("btn-burn-dl").addEventListener("click", () => {
-      if (!burnLast) return;
-      // fetch binary via a small download endpoint would be better; use path note for now
-      document.getElementById("burn-status").textContent =
-        "Server file: " + burnLast.out_path + " (download API next; open path on host)";
+      if (!burnLast || !burnLast.out_path) return;
+      window.location.href =
+        "/api/download?path=" + encodeURIComponent(burnLast.out_path);
     });
 
 // ---- Local S2S (B16) ----
@@ -808,10 +807,8 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
     });
     document.getElementById("btn-s2st-audio").addEventListener("click", () => {
       if (!s2stLast || !s2stLast.out_audio) return;
-      // server path not downloadable via browser without endpoint — open API if we add one
-      st = document.getElementById("s2st-status");
-      st.textContent =
-        "WAV on server: " + s2stLast.out_audio + " (download endpoint later; SRT is client-side)";
+      window.location.href =
+        "/api/download?path=" + encodeURIComponent(s2stLast.out_audio);
     });
 
 // ---- Assistant ----

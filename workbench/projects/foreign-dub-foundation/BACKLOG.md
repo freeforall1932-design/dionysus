@@ -122,3 +122,5 @@ Safety: assistant may only mutate cues/settings via known verbs — it cannot ru
 | **B11/B2 voice** | Owner has prior voice-changer / virtual-mic experience — fine for Listen experiments later |
 | **M0 length** | **15 min** path only (not 1–2 h) |
 | **Privacy** | Sign-off = accept pricing-page free-tier improve-products rule for **public/YouTube** media only |
+
+**Review fixes (PR #7 follow-up):** `GET /api/download` (MEDIA_ROOT only); path sandbox on burn/s2st; assistant `retry video` uses last media job.

@@ -57,6 +57,31 @@ MEDIA_ROOT = Path.home() / ".foreign-dub-foundation" / "media"
 MAX_MEDIA = MAX_AUDIO
 
 
+def _safe_under_media(path_str: str) -> Path:
+    """Resolve and require the path to live under MEDIA_ROOT (no traversal)."""
+    if not path_str:
+        raise ValueError("path required")
+    raw = Path(path_str).expanduser()
+    try:
+        resolved = raw.resolve()
+    except OSError as exc:
+        raise ValueError(f"bad path: {exc}") from exc
+    root = MEDIA_ROOT.resolve()
+    # Also allow files that only *exist* under root after resolve
+    if root != resolved and root not in resolved.parents:
+        raise ValueError(
+            "Path must be inside the media folder "
+            f"({root}). Upload or process the file first."
+        )
+    return resolved
+
+
+def _attachment_headers(handler: BaseHTTPRequestHandler, filename: str) -> None:
+    safe = Path(filename).name or "download.bin"
+    handler.send_header("Content-Type", "application/octet-stream")
+    handler.send_header("Content-Disposition", f'attachment; filename="{safe}"')
+
+
 class AppState:
     """Single-process session state (fine for personal local use)."""
 
@@ -64,6 +89,9 @@ class AppState:
         self.settings = AppSettings.load()
         self.doc: SubtitleDocument | None = None
         self.message = "Load a sample or paste/upload SRT/VTT."
+        # Last video job inputs (assistant retry_video)
+        self.last_media_path: str = ""
+        self.last_video_srt: str = ""  # last EN srt content from process
 
     def ensure_doc(self) -> SubtitleDocument:
         if self.doc is None:
@@ -478,6 +506,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 payload["video"]["content"] = Path(result.out_path).read_text(
                     encoding="utf-8-sig"
                 )
+                STATE.last_video_srt = payload["video"]["content"]
             STATE.message = result.message
             if not result.ok:
                 _json_response(handler, 400, payload)
@@ -531,6 +560,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 _ = (result, tmp)  # intentionally no unlink
             if result is None:
                 raise ProviderError("processing failed before result")
+            STATE.last_media_path = str(tmp)
             payload = {
                 **STATE.to_json(),
                 "video": result.__dict__,
@@ -553,6 +583,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 payload["video"]["content"] = Path(result.out_path).read_text(
                     encoding="utf-8-sig"
                 )
+                STATE.last_video_srt = payload["video"]["content"]
             # preview proxy: expose as base64 only if small; else path note
             if result.preview_path:
                 pp = Path(result.preview_path)
@@ -637,17 +668,39 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             )
             return
 
+        if method == "GET" and path == "/api/download":
+            # Stream a file from MEDIA_ROOT only (burned mp4, s2st wav, …)
+            from urllib.parse import parse_qs as _pq
+
+            qs = _pq(urlparse(handler.path).query)
+            target = str((qs.get("path") or [""])[0])
+            file_path = _safe_under_media(target)
+            if not file_path.is_file():
+                raise ValueError("file not found under media folder")
+            size = file_path.stat().st_size
+            handler.send_response(200)
+            _attachment_headers(handler, file_path.name)
+            handler.send_header("Content-Length", str(size))
+            handler.end_headers()
+            with file_path.open("rb") as f:
+                while True:
+                    chunk = f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    handler.wfile.write(chunk)
+            return
+
         if method == "POST" and path == "/api/burn":
             # B17: burn EN SRT onto a server-side video path (ffmpeg libass)
             from pathlib import Path as P
 
             data = _read_json(handler)
-            video = P(str(data.get("video_path") or ""))
+            video = _safe_under_media(str(data.get("video_path") or ""))
             if not video.is_file():
-                raise ValueError("video_path required and must exist on server")
+                raise ValueError("video_path required and must exist under media folder")
             srt_content = str(data.get("srt_content") or "")
             if data.get("srt_path"):
-                srt = P(str(data["srt_path"]))
+                srt = _safe_under_media(str(data["srt_path"]))
                 if not srt.is_file():
                     raise ValueError("srt_path not found")
             elif srt_content.strip():
@@ -696,10 +749,10 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 data = _read_json(handler)
                 if not data.get("path"):
                     raise ValueError("path required in JSON body")
-                media = P(str(data["path"]))
+                media = _safe_under_media(str(data["path"]))
                 size = media.stat().st_size if media.is_file() else 0
                 if data.get("sidecar_srt"):
-                    sidecar = P(str(data["sidecar_srt"]))
+                    sidecar = _safe_under_media(str(data["sidecar_srt"]))
                     if not sidecar.is_file():
                         sidecar = None
                 if data.get("provider"):
@@ -749,12 +802,35 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             message = str(data.get("message") or "")
             # optional cue context from UI
             gemini_ok = bool(STATE.settings.gemini_api_key)  # M0 ACCEPT 2026-11-30 — text translate live; free chat still mock
+            def _retry_video() -> str:
+                if not STATE.last_media_path:
+                    return (
+                        "No video job to retry yet. Process a file on the Video tab first."
+                    )
+                from .media import video_to_english_srt as _v2s
+
+                out = MEDIA_ROOT / f"{Path(STATE.last_media_path).stem}_retry_en.srt"
+                res = _v2s(
+                    Path(STATE.last_media_path),
+                    out,
+                    translator_provider=STATE.settings.provider or "mock",
+                    quality=STATE.settings.quality,
+                )
+                if not res.ok:
+                    raise ProviderError(res.message)
+                if res.out_path:
+                    STATE.last_video_srt = Path(res.out_path).read_text(
+                        encoding="utf-8-sig"
+                    )
+                STATE.message = res.message
+                return res.message
+
             reply = handle_command(
                 message,
                 STATE.doc,
                 STATE.settings,
                 provider_name=str(data.get("provider") or STATE.settings.provider),
-                retry_video=None,
+                retry_video=_retry_video,
                 gemini_available=gemini_ok,
             )
             STATE.message = reply.message.split("\n")[0][:200]

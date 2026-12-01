@@ -100,18 +100,22 @@ class TestWebApi(unittest.TestCase):
 
 
     def test_s2st_json_path(self) -> None:
-        import tempfile
         from pathlib import Path as P
 
         from app.s2st import MockTtsStage
+        from app.web import MEDIA_ROOT
 
-        with tempfile.TemporaryDirectory() as td:
-            media = P(td) / "a.wav"
-            MockTtsStage().synthesize("x", 3.0, media)
+        # sandbox: path must live under MEDIA_ROOT
+        MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+        media = MEDIA_ROOT / "test_s2st_input.wav"
+        MockTtsStage().synthesize("x", 3.0, media)
+        try:
             s = self._post("/api/s2st", {"path": str(media), "provider": "mock"})
             self.assertTrue(s.get("s2st", {}).get("ok"), s.get("s2st"))
             self.assertGreaterEqual(s["s2st"]["cue_count"], 1)
             self.assertTrue(s["s2st"]["out_srt"])
+        finally:
+            media.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
