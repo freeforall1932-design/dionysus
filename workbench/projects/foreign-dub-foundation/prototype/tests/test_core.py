@@ -144,11 +144,26 @@ class TestProviders(unittest.TestCase):
         with self.assertRaises(ProviderError):
             p.translate(TranslationRequest(cues=parse_srt(SRT_SAMPLE)))
 
-    def test_gemini_with_key_still_gated(self) -> None:
-        p = GeminiTranslationProvider(api_key="fake-key-for-spike")
+    def test_gemini_with_key_reaches_network_or_clear_error(self) -> None:
+        """M0 accepted: with a key we attempt HTTP; offline sandbox → ProviderError."""
+        from app.cues import Cue
+        from app.providers import ProviderError, TranslationRequest
+        from app.providers.gemini_stub import GeminiTranslationProvider
+
+        p = GeminiTranslationProvider(api_key="test-key-not-real", model="gemini-2.5-flash")
+        req = TranslationRequest(
+            cues=[Cue(id="1", start=0.0, end=1.0, source_text="Bonjour")]
+        )
         with self.assertRaises(ProviderError) as ctx:
-            p.translate(TranslationRequest(cues=parse_srt(SRT_SAMPLE)))
-        self.assertIn("M0", str(ctx.exception))
+            p.translate(req)
+        msg = str(ctx.exception)
+        # Must NOT claim still M0-gated; may be network/HTTP/auth
+        self.assertNotIn("not wired yet", msg)
+        self.assertNotIn("M0 research spike", msg)
+        self.assertTrue(
+            "network" in msg or "HTTP" in msg or "Gemini" in msg,
+            msg,
+        )
 
 
 if __name__ == "__main__":

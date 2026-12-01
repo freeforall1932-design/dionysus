@@ -137,3 +137,14 @@ python3 package_webui.py --out DIST
 - **Tested here:** 22 unit tests (SRT/VTT integrity, mock, overrun, batching, web API); web index + sample/translate/export paths hit headless; PySide6 installs in `.venv`.
 - **Not verifiable here:** interactive Qt window (`libGL` missing); live Google quotas; Live Translate free/paid on your project; Windows loopback. Web UI **is** verified headless (HTTP smoke + tests).
 - **License:** original prototype code for this project. Prior art cited only (SubTranslator MIT patterns, VideoLingo Apache-2.0 chunking idea) — no AGPL/unknown-license code copied.
+
+- **Local dub stack (researched):** [docs/s2st-cpu-stack.md](docs/s2st-cpu-stack.md) — faster-whisper + NLLB-600M + Kokoro for UK/RU→EN on weak CPUs.
+
+- **Local S2S scaffold (B16):** Video tab → Run local S2S (`app/s2st.py`) — mock ASR/MT/TTS until models installed.
+
+## Android (B15)
+
+WebView shell lives in [`android/`](android/README.md). Open in Android Studio; points at `http://10.0.2.2:8765` (emulator) or your PC LAN IP.
+
+- **Burn-in (B17):** Video tab → Burn EN subs (ffmpeg libass).
+- **Android (B15):** WebView shell in [`android/`](android/README.md).

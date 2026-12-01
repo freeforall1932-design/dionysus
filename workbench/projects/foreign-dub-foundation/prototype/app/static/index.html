@@ -99,7 +99,7 @@
         <label>Provider
           <select id="provider">
             <option value="mock">Mock (offline)</option>
-            <option value="gemini">Gemini (M0 gate)</option>
+            <option value="gemini">Gemini (needs key; public media)</option>
           </select>
         </label>
         <label>Quality
@@ -150,7 +150,7 @@
 <div class="assistant" id="assistant">
         <h2>Assistant (commands + chat)</h2>
         <div class="chat-log" id="chat-log">Type a command or free text. <code>help</code> lists actions.
-Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API key.</div>
+Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (public media only). Free chat stays offline.</div>
         <div class="quick">
           <button type="button" data-cmd="revise all">Revise all</button>
           <button type="button" data-cmd="revise cue 1">Revise cue 1</button>
@@ -202,20 +202,54 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
 
       <div class="banner" style="margin-top:0.75rem">
         <strong>Process</strong>: stream to disk → index (no full decode) → strip audio →
-        mock ASR → mock translate → SRT. Real Gemini ASR waits on M0.
+        mock ASR → mock translate → SRT. Real Gemini ASR still gated (M0 probe).
       </div>
       <div id="vid-status" class="placeholder" style="padding:0.75rem">Choose a file to play or process.</div>
       <div class="row-actions hidden" id="vid-actions">
         <button type="button" class="action good" id="btn-vid-dl">Download SRT</button>
       </div>
 
-    </section>
+    
+      <div class="banner" style="margin-top:1rem">
+        <strong>Local S2S (B16 · Yandex-Dub-like):</strong> file → ASR → translate → English TTS →
+        <code>dub_en.srt</code> + <code>dub_en.wav</code>. Stages are <em>mock</em> until
+        faster-whisper / NLLB / Kokoro are installed — pipeline &amp; UI are ready.
+      </div>
+      <div class="toolbar">
+        <label>Audio/Video for dub
+          <input type="file" id="s2st-file" accept="video/*,audio/*,.mp4,.mkv,.mov,.wav,.mp3" />
+        </label>
+        <button type="button" class="action" id="btn-s2st-run" disabled>Run local S2S</button>
+      </div>
+      <div id="s2st-status" class="placeholder" style="padding:0.75rem">Pick a file (optional sidecar .srt next to it on the server is used as ASR).</div>
+      <div class="row-actions hidden" id="s2st-actions">
+        <button type="button" class="action good" id="btn-s2st-srt">Download EN SRT</button>
+        <button type="button" class="action secondary" id="btn-s2st-audio">Download EN WAV</button>
+      </div>
+
+      <div class="banner" style="margin-top:1rem">
+        <strong>Burn-in (B17, optional):</strong> hardcode English SRT onto the video with
+        ffmpeg (libass). Needs ffmpeg on the server. Output: <code>*_burned.mp4</code>.
+      </div>
+      <div class="toolbar">
+        <label>Video path (server) — set after Process
+          <input type="text" id="burn-video" placeholder="/path/to/video.mp4" style="min-width:22rem" />
+        </label>
+        <button type="button" class="action secondary" id="btn-burn" disabled>Burn EN subs → MP4</button>
+      </div>
+      <div id="burn-status" class="placeholder" style="padding:0.75rem">
+        Process a video first (fills path), or paste a server path. Uses last English SRT (process or S2S).
+      </div>
+      <div class="row-actions hidden" id="burn-actions">
+        <button type="button" class="action good" id="btn-burn-dl">Download burned MP4</button>
+      </div>
+</section>
 
     
     <section id="tab-batch" class="hidden">
       <div class="banner">
         <strong>Batch:</strong> many .srt/.vtt at once → English, with cache/resume.
-        Re-enabled (B1). Mock works offline; Gemini after M0.
+        Re-enabled (B1). Mock offline; Gemini with Settings key (public media).
       </div>
       <div class="toolbar">
         <label>Subtitle files (.srt/.vtt)
@@ -246,7 +280,7 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
           <input type="text" id="set-target" value="en" />
         </label>
         <label>Gemini API key (local only)
-          <input type="password" id="set-key" placeholder="optional until M0" autocomplete="off" />
+          <input type="password" id="set-key" placeholder="Gemini key — free tier = public/YouTube only" autocomplete="off" />
         </label>
         <label>Glossary (Name=Correct form · one per line)
           <textarea id="set-glossary" rows="4" placeholder="Aria=Ana&#10;Saruman=Saruman" style="min-height:4.5rem;font-family:var(--mono);font-size:0.8rem"></textarea>
@@ -374,13 +408,14 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
     });
     $("#btn-close-settings").addEventListener("click", () => showTab("subtitles"));
     $("#btn-save-settings").addEventListener("click", async () => {
-      const s = await const gtext = $("#set-glossary").value || "";
+      const gtext = $("#set-glossary").value || "";
       const glossary = {};
       for (const line of gtext.split(/\n+/)) {
         const i = line.indexOf("=");
         if (i > 0) glossary[line.slice(0, i).trim()] = line.slice(i + 1).trim();
       }
-      await api("/api/settings", { glossary,
+      const s = await api("/api/settings", {
+        glossary,
         target_language: $("#set-target").value.trim() || "en",
         gemini_api_key: $("#set-key").value,
         provider: $("#provider").value,
@@ -478,6 +513,8 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
         body: buf,
       });
       const data = await res.json();
+        if (data.video && data.video.content) lastSrtContent = data.video.content;
+        if (data.media_path) { lastMediaPath = data.media_path; document.getElementById('burn-video').value = data.media_path; _burnSync(); }
       if (data.error || (data.video && !data.video.ok)) {
         $("#vid-status").textContent = (data.error || (data.video && data.video.message) || "Failed");
         return;
@@ -664,6 +701,114 @@ Offline mock works without a key; Gemini chat/revise waits on M0 + Settings API 
         inp.value = "revise cue " + id;
         inp.focus();
       }
+    });
+
+
+    
+    // ---- Burn-in (B17) ----
+    let burnLast = null;
+    let lastSrtContent = "";
+    let lastMediaPath = "";
+    const _burnSync = () => {
+      const vp = document.getElementById("burn-video").value.trim();
+      document.getElementById("btn-burn").disabled = !(vp && lastSrtContent);
+    };
+    document.getElementById("burn-video").addEventListener("input", _burnSync);
+    // capture SRT + path from process / s2st
+    const _origRender = window.render;
+    // hook via status updates — set in process handlers below
+    document.getElementById("btn-burn").addEventListener("click", async () => {
+      const video_path = document.getElementById("burn-video").value.trim();
+      const st = document.getElementById("burn-status");
+      if (!video_path || !lastSrtContent) {
+        st.textContent = "Need video path + English SRT (run Process or S2S first).";
+        return;
+      }
+      st.textContent = "Burning with ffmpeg… (can take a minute)";
+      document.getElementById("btn-burn").disabled = true;
+      document.getElementById("burn-actions").classList.add("hidden");
+      try {
+        const res = await fetch("/api/burn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ video_path, srt_content: lastSrtContent }),
+        });
+        const data = await res.json();
+        if (!data.burn || !data.burn.ok) {
+          st.textContent = (data.burn && data.burn.message) || data.error || "Burn failed";
+          return;
+        }
+        burnLast = data.burn;
+        st.textContent = data.burn.message + " (" + data.burn.size_bytes + " bytes)";
+        document.getElementById("burn-actions").classList.remove("hidden");
+      } catch (e) {
+        st.textContent = String(e);
+      } finally {
+        _burnSync();
+      }
+    });
+    document.getElementById("btn-burn-dl").addEventListener("click", () => {
+      if (!burnLast || !burnLast.out_path) return;
+      window.location.href =
+        "/api/download?path=" + encodeURIComponent(burnLast.out_path);
+    });
+
+// ---- Local S2S (B16) ----
+    let s2stFile = null;
+    let s2stLast = null;
+    document.getElementById("s2st-file").addEventListener("change", (e) => {
+      s2stFile = (e.target.files && e.target.files[0]) || null;
+      document.getElementById("btn-s2st-run").disabled = !s2stFile;
+      document.getElementById("s2st-status").textContent = s2stFile
+        ? s2stFile.name + " ready (" + (s2stFile.size / (1024 * 1024)).toFixed(1) + " MB)"
+        : "Pick a file.";
+    });
+    document.getElementById("btn-s2st-run").addEventListener("click", async () => {
+      if (!s2stFile) return;
+      const st = document.getElementById("s2st-status");
+      st.textContent = "Upstreaming + ASR→MT→TTS… " + s2stFile.name;
+      document.getElementById("btn-s2st-run").disabled = true;
+      document.getElementById("s2st-actions").classList.add("hidden");
+      try {
+        const res = await fetch("/api/s2st?name=" + encodeURIComponent(s2stFile.name), {
+          method: "POST",
+          headers: { "Content-Type": s2stFile.type || "application/octet-stream" },
+          body: s2stFile,
+        });
+        const data = await res.json();
+        if (data.error || !data.s2st || !data.s2st.ok) {
+          st.textContent = (data.s2st && data.s2st.message) || data.error || "S2S failed";
+          return;
+        }
+        s2stLast = data.s2st;
+        st.textContent =
+          data.s2st.message +
+          (data.s2st.warnings && data.s2st.warnings.length
+            ? "\n" + data.s2st.warnings.join("\n")
+            : "");
+        document.getElementById("s2st-actions").classList.remove("hidden");
+        if (data.message) setStatus(data.message, "");
+      } catch (err) {
+        st.textContent = String(err);
+      } finally {
+        document.getElementById("btn-s2st-run").disabled = !s2stFile;
+      }
+    });
+    document.getElementById("btn-s2st-srt").addEventListener("click", () => {
+      if (!s2stLast) return;
+      const blob = new Blob(["\ufeff" + (s2stLast.srt_content || "")], {
+        type: "text/plain;charset=utf-8",
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "dub_en.srt";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    document.getElementById("btn-s2st-audio").addEventListener("click", () => {
+      if (!s2stLast || !s2stLast.out_audio) return;
+      window.location.href =
+        "/api/download?path=" + encodeURIComponent(s2stLast.out_audio);
     });
 
 // ---- Assistant ----

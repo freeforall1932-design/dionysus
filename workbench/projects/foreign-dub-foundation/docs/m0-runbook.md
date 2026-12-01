@@ -1,57 +1,41 @@
-# M0 research runbook — what to verify before live Google APIs
+# M0 — short runbook (~15 minutes)
 
-**Goal:** unlock B8–B11 with evidence, not guesses.  
-**Rule:** no production traffic until §Go criteria pass.  
-**Confidence note:** this checklist is **≥85%** on *what* to check and *how to record it*; exact free-tier numbers must be confirmed on the day you run it (Google changes them).
+**Goal:** one working free-tier translate call + privacy checkbox. Everything else is optional.
 
-## How to record results
+## Privacy sign-off (where it lives)
 
-Copy each table row → set Status to `Tested` / `Failed` / `Still untested` and paste evidence (screenshot path, error string, model id, quota message).
+| What | Where |
+|---|---|
+| Free tier uses content to improve products | [ai.google.dev/gemini-api/docs/pricing](https://ai.google.dev/gemini-api/docs/pricing) — row **“Used to improve our products: Yes”** under Free Tier |
+| Create key | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| Your live rate limits | AI Studio → API key page (RPM / TPM / RPD per project) |
 
-Primary log: update [feasibility.md](feasibility.md) Status column.  
-Secondary: `docs/m0-evidence/` folder (redacted).
+**Your rule (recommended):** free tier = public/YouTube subtitles only; private files stay **mock**. Paid tier = not used to improve products.
 
-## Order (about 1–2 hours first pass)
+**Sign-off:** “I accept free-tier content may improve Google products for non-private media.” → type `ACCEPT` in chat or tick when we add the checkbox.
 
-| Step | Action | Pass criterion | Unlocks |
-|---|---|---|---|
-| 1 | Create/use a **billing-free** Google AI Studio key for this project only | Key works on a 1-line text call | B8 |
-| 2 | Text translate `prototype/samples/demo_fr.srt` with a **current Gemini Flash** model id | English quality ≥ mock usefulness; IDs/timestamps unchanged (app enforces) | B8 |
-| 3 | Note **quota errors** at ~20 sequential calls | Know RPM/TPM free limits; app shows clear retry message | B8 UX |
-| 4 | Confirm **data-use / free-tier terms** on the model card you chose | Acceptable for private media; else switch or stay mock | Privacy gate |
-| 5 | ASR probe: short mp3 → word timestamps (if exposed on that API) | Word-level times present → timing table in BACKLOG stays “exact to ASR” | B10 |
-| 6 | Live/speech model id check on ai.google.dev (docs only if no free test) | Model id + sample rate documented | B2/B11 later |
-| 7 | Cloud Translation API: confirm ~500k char/mo free (docs) | N/A if billing required — mark Failed for free path | B9 |
+## 15-minute path
 
-## Go / no-go for shipping live calls
+| # | Action (minutes) | Pass |
+|---|---|---|
+| 1 | Open AI Studio → **Create API key** (no card) | Key copied into app **Settings** (never git) |
+| 2 | Settings → provider **Gemini** → Subtitles → Load sample → Translate | English text; cues **IDs/times unchanged** |
+| 3 | If 429/error: note the message; stay on mock | Clear error, no crash |
+| 4 | Read pricing row above → say **ACCEPT** or **REJECT** | Written decision |
+| — | **Optional later:** ASR/Live/TTS probes | Only if translate worked |
 
-**Go (mock stays default):**
-- Step 1–2 pass
-- Step 4 acceptable or user signed off
-- Key stored only in `~/.foreign-dub-foundation/settings.json` (0600) or env
+## After ACCEPT — **DONE 2026-11-30**
 
-**No-go (stay offline):**
-- Any step fails or terms unacceptable → keep provider=mock; assistant/commands still work
+- **B8 text translate wired** (`app/providers/gemini_stub.py` → `generateContent` HTTP). Default provider stays **mock**.
+- ASR (B10) and Live (B2/B11) still need their own probes.
 
-## What we will NOT do in M0
+## Not required for 15-min path
 
-- Enable system-audio capture demos
-- Android
-- Pay-by-default features
-- Commit keys or private subtitle content to git
+System audio, Android, voice changer, ffmpeg on PC, Cloud Translation billing.
 
-## After M0
-
-1. Replace `GeminiTranslationProvider` stub (`app/providers/gemini_stub.py`) with real HTTP call  
-2. Default provider stays `mock` until you flip Settings  
-3. Update BACKLOG B8–B11 from `gated` → `ready`/`done`  
-4. Re-run `python3 -m unittest discover -s tests` (40+ tests) + gate  
-
-## Quick local smoke (no key)
+## Local smoke (no key)
 
 ```bash
-cd prototype
-python3 -m unittest discover -s tests -q
+cd prototype && python3 -m unittest discover -s tests -q
 python3 run_web.py --host 0.0.0.0 --port 8765
-# Subtitles → Load sample → Translate (mock) → Assistant → revise all
 ```

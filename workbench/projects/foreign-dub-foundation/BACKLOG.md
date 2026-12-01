@@ -17,16 +17,16 @@
 | **B5** | Full CapCut-style multi-track timeline | **none** | after align proves useful | Offset + play-to-verify is the stand-in |
 | **B6** | Glossary / names consistency | **on UI** (Settings) | providers use `glossary` | `Name=Form` lines |
 | **B7** | Bilingual review polish (diff view) | partial | — | Cell edit exists |
-| **B8** | Real Gemini quality (low/medium/high/xhigh) | **gated** | **M0** | Stub until quotas verified |
+| **B8** | Real Gemini quality (low/medium/high/xhigh) | **wired** (M0 text path) | Settings key | HTTP `generateContent`; **default still mock**; free=public media only |
 | **B9** | Cloud Translation NMT fallback | **none** | **M0** | ~500k chars/mo secondary — verify |
 | **B10** | Video → real ASR | **gated** (mock ASR) | **M0** | Swap `MockAsrProvider` |
-| **B11** | True speech-to-speech Live Translate | **gated** | **M0** | Verify preview model id |
+| **B11** | True speech-to-speech Live Translate | **gated** | **M0** | Google claims **voice-preserving** (intonation/pitch/pacing) — **not** exact clone; model card: voice can shift. Virtual mic (Voicemod/etc) is **separate** from Live Translate |
 | **B12** | Native Qt shell (`run.py` + windeployqt) | optional | M0 go | Web/exe already ships |
-| **B13** | Windowed exe / pywebview (no browser chrome) | **none** | product choice | |
+| **B13** | Windowed exe — browser **and** native Qt windeployqt path | **in progress** | gifscythe packaging note | Option A Widgets / Option B QWebEngine embed |
 | **B14** | Tray / single-instance / autostart | **none** | polish | |
-| **B15** | Android client | **none** | M5 after Windows stable | |
-| **B16** | Local Whisper + Kokoro (no Google) | **none** | cost/privacy need | |
-| **B17** | Burn English subs into video (ffmpeg) | **none** | ffmpeg on target | |
+| **B15** | Android client | **WebView scaffold** (`android/`) | Android Studio on PC | Opens `http://10.0.2.2:8765`; ALAD patterns later |
+| **B16** | Local S2ST cascade (Yandex-Dub-like files) | **scaffold on UI** (`app/s2st.py`, `/api/s2st`) | whisper/NLLB/Kokoro later | Mock ASR/MT/TTS + EN SRT/WAV; stages pluggable — `docs/s2st-cpu-stack.md` |
+| **B17** | Burn English subs into video (ffmpeg) | **on UI** (`burn_subtitles`, `/api/burn`) | ffmpeg+libass on PATH | Video tab → Burn EN subs → `*_burned.mp4` |
 | **B18** | Job history UI | partial (disk cache) | — | |
 
 ## B. Packaging / delivery
@@ -46,8 +46,8 @@
 
 | ID | Item | Status |
 |---|---|---|
-| **M0** | Model IDs, quotas, data terms, Live/ASR/TTS demos | **open** — `docs/feasibility.md` + **`docs/m0-runbook.md`** |
-| **M0b** | ffmpeg on your PC for non-wav process | **your environment** |
+| **M0** | Model IDs, quotas, data terms | **open — 15 min path** in `docs/m0-runbook.md` |
+| **M0b** | ffmpeg on PC **+ sandbox** | **sandbox: static via npm/pypi installed to `.local/bin`**; PC: winget install ffmpeg |
 
 ## Un-queue order — easiest → hardest
 
@@ -109,3 +109,18 @@ Python modules for Batch/Listen already exist; re-enable is mostly UI.
 | Real LLM answers in chat | **After M0 + API key** | offline = deterministic mock |
 
 Safety: assistant may only mutate cues/settings via known verbs — it cannot run arbitrary code.
+
+
+## Owner decisions (2026-11-30)
+
+| Item | Decision |
+|---|---|
+| **B15 Android** | **Now** — start scaffold |
+| **B16 local STT/TTS** | Prefer **small** models — Whisper small/base.en + Kokoro-82M (see research) |
+| **B5 timeline** | Later |
+| **B13 real Qt exe** | Do it — browser path **and** native windeployqt (gifscythe note) |
+| **B11/B2 voice** | Owner has prior voice-changer / virtual-mic experience — fine for Listen experiments later |
+| **M0 length** | **15 min** path only (not 1–2 h) |
+| **Privacy** | Sign-off = accept pricing-page free-tier improve-products rule for **public/YouTube** media only |
+
+**Review fixes (PR #7 follow-up):** `GET /api/download` (MEDIA_ROOT only); path sandbox on burn/s2st; assistant `retry video` uses last media job.
