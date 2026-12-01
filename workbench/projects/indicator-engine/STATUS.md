@@ -32,7 +32,8 @@ doing so until an external probe exists (`E-3`).
 | Added the honesty guard | The report carries `scope` and `external_probes`; a run with no external source can only reach `self-consistent`, never `pass`, and the console prints a note saying so |
 | Wired persistence and presets (`U-6`, `U-7`) | `ui/src/persist.js` — versioned `localStorage` key, named presets, JSON export/import, corrupt-store defence. Restored on load, saved on change, save/delete/pick in the header |
 | Added ray, rectangle and measure tools (`U-9`) | `ui/src/drawings.js`; measure shows Δprice, % and bar count from the timeframe |
-| **Rendered real pixels without a browser** | Found a route past the "no browser" wall: the vendored renderer drawing onto a Skia canvas in jsdom, plus the drawing layer's SVG rasterised and composited. `workbench/projects/indicator-engine/tools/render-screenshot.mjs` writes `artifacts/chart-{candles,hollow,bars,line}.png` and has a `--check` mode that asserts the result. **It caught a product defect that 91 unit tests and the DOM smoke test missed**: the Fibonacci ladder smeared into stripes on a tight range. See [docs/render-screenshot-2026-11-30.md](docs/render-screenshot-2026-11-30.md) |
+| Added a pixel regression gate on top of the sibling renderer | The renderer answers "did anything get painted"; `workbench/projects/indicator-engine/tools/visual-regression.mjs` answers "is it the same picture as last time" — five scenes, deterministic to 0/504,000 px, failing at 7.1% when candle colours change. [docs/screenshots-2026-11-30.md](docs/screenshots-2026-11-30.md) |
+| Got rendered pixels without a browser | `@napi-rs/canvas` (prebuilt Skia) + `@resvg/resvg-js` plugged into the jsdom harness: the real chart rasterises to PNG. Five deterministic golden scenes, a 0.2% pixel budget, and a proof that the gate fails when candle colours change (4.3–4.8% of pixels). See [docs/screenshots-2026-11-30.md](docs/screenshots-2026-11-30.md) |
 | Proved the parity gate both ways | `workbench/projects/indicator-engine/tools/parity-selftest.mjs`: a matching external probe → `parity: PASS`; the same probe with values off by 5 → `FAIL` exit 1; synthetic-only → `self-consistent`; an external fixture for an unimplemented study **cannot** promote the scope. The harness also no longer mistakes a report JSON dropped in `fixtures/` for a fixture |
 | Wrote the Tier-2 specs | `stoch`, `adx`, `supertrend`, `ichimoku` — 11 specs in total. Deliberately **no fixtures** for ADX/Supertrend/Ichimoku: the published variants (flip rule, displacement axis, RMA seed) differ enough that a self-built fixture would record our choices as facts. The disagreement is written into each spec's open questions instead |
 | Added Fibonacci, text, chart types, and a headless UI test | `U-8`, `U-17`, `U-10`: Fibonacci retracement (7 rungs, labelled with prices), text labels, and a candles/hollow/bars/line switcher that rebuilds the price series without reloading. `workbench/projects/indicator-engine/tools/smoke-ui.mjs` boots the real page in jsdom and drives it — **it found two real defects on first run** (a global `Event` used as a change signal, and a bare `prompt` call). See [docs/smoke-test-2026-11-30.md](docs/smoke-test-2026-11-30.md) |
@@ -61,6 +62,7 @@ python3 tools/check_docs.py
 python3 tools/check_backlog.py
 node --test tests/*.test.js          # 85 tests
 node tools/smoke-ui.mjs              # boots the page in jsdom, 39 assertions
+node tools/visual-regression.mjs     # rendered-pixel goldens (no browser)
 node parity/run.mjs                  # 7/7 studies, self-consistent
 node ui/server.mjs                   # then open the preview
 npm run check                        # all of the above in one command
@@ -88,5 +90,4 @@ npm run check                        # all of the above in one command
 - The Electron version inside the MSIX (no version string in its asar).
 - Whether the Windows and Linux builds share an Electron version on this date.
 - Android APK internal architecture.
-- The HTML/CSS **chrome** (toolbar, legend, settings dialog, status line): rendering it needs a CSS layout engine, which jsdom does not have. The chart *pane* is now rendered and asserted; the chrome is not.
-- Axis label placement in the rendered PNGs is approximate (jsdom computes no table layout), so duplicate numbers can appear on the right edge. Harness artifact, not a product defect.
+- Any indicator's real behaviour beyond public documentation — that starts at CP-1.

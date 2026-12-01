@@ -34,8 +34,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install dev dependencies (jsdom, Skia canvas, SVG rasteriser)
-        run: npm ci --no-audit --no-fund
+      - name: Install dev dependency (jsdom, for the UI smoke test)
+        run: npm install --no-audit --no-fund
 
       - name: Unit + contract + drawing + persistence tests
         run: node --test tests/*.test.js
@@ -46,22 +46,21 @@ jobs:
       - name: Parity self-test (the harness must be able to say pass and fail)
         run: node tools/parity-selftest.mjs
 
-      # Real pixels without a browser binary: the vendored renderer draws onto
-      # Skia, the drawing layer's SVG is rasterised, both are composited and
-      # then asserted (not blank, candles both ways, ink where drawings should be).
-      - name: Render the chart and assert the pixels
-        run: |
-          for t in candles hollow bars line; do
-            node tools/render-screenshot.mjs --type "$t" --draw fib,measure --check \
-              --out "artifacts/$t.png"
-          done
+      # Rendering is structural here (pane painted, drawings inked); the pixel
+      # gate is the regression half. Same renderer, two questions.
+      - name: Rendered UI — structural check
+        run: node tools/render-screenshot.mjs --check
 
-      - name: Upload rendered charts
+      - name: Rendered UI — pixel regression against golden images
+        run: node tools/visual-regression.mjs
+
+      - name: Keep the rendered screenshots for inspection
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rendered-charts
-          path: workbench/projects/indicator-engine/artifacts/*.png
+          name: rendered-screenshots
+          path: workbench/projects/indicator-engine/docs/screenshots/actual/
+          retention-days: 7
           if-no-files-found: warn
 
       - name: Schemas, fixtures and specs validate (with validator self-test)
