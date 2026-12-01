@@ -52,6 +52,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **U-17** | Text/annotation tool | **done** | U-9 | Single-click free text on the drawing layer |
 | **U-12** | Live ticks (`subscribeBars`-style, proxied WS) | **none** | — | Public Binance stream via our server, one origin |
 | **U-13** | Multi-symbol picker beyond BTC/ETH/SOL | **partial** | owner | Which four, and which default interval |
+| **P-8** | Parity harness self-test (pass and fail both reachable) | **done** | E-8 | `workbench/projects/indicator-engine/tools/parity-selftest.mjs` — 9 assertions; the flip from self-consistency to parity is now demonstrated, not asserted |
 | **U-18** | Headless UI smoke test in CI | **done** | — | `workbench/projects/indicator-engine/tools/smoke-ui.mjs`; found 2 real defects on first run. Appearance is still unchecked — see `U-15` |
 | **U-14** | Mobile layout pass | **partial** | — | Toolbar scrolls; legend overlaps at narrow widths |
 | **U-15** | Real screenshot / visual regression | **blocked** | environment | Playwright CDN blocked here; needs a browser or CI runner with one |

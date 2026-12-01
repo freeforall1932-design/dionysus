@@ -57,6 +57,14 @@ const EXTERNAL = new Set(["binance-public", "own-session-reading"]);
 
 for (const file of files) {
   const fixture = JSON.parse(readFileSync(join(fixturesDir, file), "utf8"));
+  // Everything in fixtures/ should be a fixture, but a report written into the
+  // same directory must not be mistaken for one (it has no bars and would take
+  // the whole run down).
+  if (typeof fixture.indicator !== "string" || !Array.isArray(fixture.bars)) {
+    console.error(`  skip ${file}: not a probe fixture (no indicator/bars)`);
+    report.skipped_files = [...(report.skipped_files ?? []), join("fixtures", file)];
+    continue;
+  }
   report.suite.push(join("fixtures", file));
 
   const id = fixture.indicator;
@@ -65,7 +73,10 @@ for (const file of files) {
   }
   const entry = byIndicator.get(id);
 
-  if (EXTERNAL.has(fixture.source?.kind)) report.summary.external_probes += 1;
+  // Only count a probe as external once it has actually been compared. A
+  // fixture whose indicator is unimplemented, or one that is skipped, must not
+  // be able to promote the run from self-consistency to parity.
+  const isExternal = EXTERNAL.has(fixture.source?.kind);
 
   if (fixture.source?.kind === "engine-self") {
     entry.note = "engine-self fixture excluded from the verdict";
@@ -88,6 +99,7 @@ for (const file of files) {
     continue;
   }
 
+  let compared = 0;
   const indexByTime = new Map(fixture.bars.map((b, i) => [b.t, i]));
   for (const exp of fixture.expected) {
     const i = indexByTime.get(exp.t);
@@ -98,6 +110,7 @@ for (const file of files) {
     }
     const actual = out[exp.output]?.[i] ?? null;
     entry.checked += 1;
+    compared += 1;
     const bothNull = exp.value === null && actual === null;
     const close = exp.value !== null && actual !== null && Math.abs(exp.value - actual) <= tolerance;
     if (bothNull || close) {
@@ -112,9 +125,10 @@ for (const file of files) {
       });
     }
   }
+  if (isExternal && compared > 0) report.summary.external_probes += 1;
 }
 
-report.indicators = [...byIndicator.values()].sort((a, b) => a.indicator.localeCompare(b.indicator));
+report.indicators = [...byIndicator.values()].sort((a, b) => String(a.indicator).localeCompare(String(b.indicator)));
 for (const ind of report.indicators) {
   ind.max_abs_error = Number((ind.max_abs_error ?? 0).toFixed(12));
   if (ind.status !== "blocked") {

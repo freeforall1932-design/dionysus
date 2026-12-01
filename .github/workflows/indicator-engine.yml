@@ -43,6 +43,9 @@ jobs:
       - name: UI smoke test (page boots, tools switch, drawings draw, presets round-trip)
         run: node tools/smoke-ui.mjs
 
+      - name: Parity self-test (the harness must be able to say pass and fail)
+        run: node tools/parity-selftest.mjs
+
       - name: Schemas, fixtures and specs validate (with validator self-test)
         run: python3 tools/validate_schemas.py --selftest
 
