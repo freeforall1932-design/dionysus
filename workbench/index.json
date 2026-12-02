@@ -92,6 +92,17 @@
       "last_verified": "2026-10-14"
     },
     {
+      "id": "tools/opera-sync-export",
+      "kind": "tool",
+      "layer": "standalone",
+      "stack": "research + browser-console captures (no runnable code yet)",
+      "entry": "tools/opera-sync-export/README.md",
+      "read_when": "the task involves exporting data from Opera Sync (sync.opera.com), decoding its captures (IndexedDB dump, sync-internals CSV, HAR), or building the planned converter scripts",
+      "skip_when": "anything not about Opera Sync data; captures in its inbox/ are private and must never be committed",
+      "session_added": "2026-11-10",
+      "last_verified": "2026-11-10"
+    },
+    {
       "id": "research/harness-skill-support-2026-10-14.md",
       "kind": "research",
       "layer": "reference",
@@ -101,6 +112,17 @@
       "skip_when": "inside-project work; the question is not about harness installation",
       "session_added": "2026-10-14",
       "last_verified": "2026-10-14"
+    },
+    {
+      "id": "projects/binance-intel",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Python stdlib (3.10+), Binance public REST + Web3 bapi endpoints, SEC EDGAR XBRL API",
+      "entry": "projects/binance-intel/README.md",
+      "read_when": "gathering or processing Binance crypto/stock market data for free (spot, futures, TradFi stock perps, Ondo tokenized stocks, on-chain token intel, SEC EDGAR company financials), or questions about what Binance AI Pro / Bibi can do",
+      "skip_when": "anything not about Binance market data; it never trades or holds keys",
+      "session_added": "2026-11-27",
+      "last_verified": "2026-11-27"
     },
     {
       "id": "projects/indicator-engine",

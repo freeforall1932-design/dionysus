@@ -1,0 +1,21 @@
+{
+  "_comment": "Copy to config.json (git-ignored) and edit. kinds: crypto | stock_perp | tokenized_stock | token | fundamentals. \"fundamentals\": true on a stock item attaches SEC EDGAR financials (set BINTEL_SEC_USER_AGENT).",
+  "watchlist": [
+    {"kind": "crypto", "symbol": "BTCUSDT"},
+    {"kind": "crypto", "symbol": "ETHUSDT"},
+    {"kind": "crypto", "symbol": "BNBUSDT"},
+    {"kind": "stock_perp", "symbol": "TSLA", "fundamentals": true},
+    {"kind": "stock_perp", "symbol": "NVDA", "fundamentals": true},
+    {"kind": "tokenized_stock", "symbol": "AAPL", "chainId": "56", "fundamentals": true}
+  ],
+  "alerts": [
+    {"name": "BTC funding hot", "symbol": "BTCUSDT", "metric": "derivatives.funding_rate_pct", "op": ">", "value": 0.05},
+    {"name": "BTC RSI oversold", "symbol": "BTCUSDT", "metric": "technicals.rsi14", "op": "<", "value": 30},
+    {"name": "ETH dumps 5% in 24h", "symbol": "ETHUSDT", "metric": "change_24h_pct", "op": "<", "value": -5},
+    {"name": "TSLA perp above 500", "symbol": "TSLA", "metric": "price", "op": ">", "value": 500},
+    {"name": "AAPL token premium > 1%", "symbol": "AAPL", "metric": "stock.premium_vs_stock_pct", "op": ">", "value": 1},
+    {"name": "NVDA cheaper than 30x TTM earnings", "symbol": "NVDA", "metric": "fundamentals.valuation.pe", "op": "<", "value": 30}
+  ],
+  "report": {"overview": true, "top": 10, "fundamentals": false},
+  "watch_every_seconds": 300
+}
