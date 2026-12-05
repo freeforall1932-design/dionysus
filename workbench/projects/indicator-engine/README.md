@@ -38,7 +38,8 @@ usefully, what is not.
 | `docs/conventions.md` | CP-3 edge-case conventions (seeding, warm-up, NaN) resolved from **observation**, not from decompiled source |
 | `specs/` | CP-4 one authoritative spec per indicator |
 | `schemas/` | Machine-checked JSON Schemas for probes, specs and parity reports |
-| `src/indicators/` | CP-6 implementations (pure functions, no DOM, no network) |
+| `src/bars.js` | The session/interval layer (`E-6`): buckets, tick→OHLCV, gap reporting, session specs and reset points. Pure functions, no DOM, no network |
+| `src/indicators/` | Where CP-6's implementations are *moving to*; today the 20 studies live in `ui/src/indicators.js` (see `E-12`) |
 | `tests/` | Synthetic-math unit tests plus spec-conformance tests |
 | `fixtures/` | Committed probe values (our own data only — see constraints §4) |
 | `parity/` | CP-7 harness and reports |
@@ -52,6 +53,8 @@ usefully, what is not.
 - [SESSION_HANDOFF.md](SESSION_HANDOFF.md) — for the next session: decisions awaiting review, what is not done
 - [BACKLOG.md](BACKLOG.md) — every unordered item with an ID and a status
 - [docs/constraints.md](docs/constraints.md) — the rulebook
+- [docs/conventions.md](docs/conventions.md) — the edge cases, each tagged by its evidence class
+- [docs/sessions-2026-12-02.md](docs/sessions-2026-12-02.md) — the session layer: what it proves, and what it refuses to guess
 
 ## Run the gates
 

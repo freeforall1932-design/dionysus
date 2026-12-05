@@ -37,13 +37,16 @@ readings are listed and the deciding observation is named.
 
 > The artifacts show TV treats session/interval construction as its own layer
 > (`studylib.sdk`: `SessionsSpec`, `IntradayBarBuilder`, `MultidayBarBuilder`,
-> `BusinessDay`). We mirror that: session handling lives in a `bars` module (CP-5),
-> and indicators receive bars plus an explicit session spec — they never guess.
+> `BusinessDay`). We mirror that: session handling lives in
+> [`src/bars.js`](../src/bars.js) (`E-6`, written up in
+> [sessions-2026-12-02.md](sessions-2026-12-02.md)), and indicators receive bars
+> plus an explicit session spec — they never guess.
 
 
 | Question | Current answer | Evidence |
 |---|---|---|
-| VWAP reset boundary | Session open in the chart's exchange timezone, not UTC midnight, for equities; continuous for crypto spot. Depends on the symbol the owner targets. | open-question |
+| Where does VWAP reset? | At `sessionResetIndex(bars, session)`: the first bar of each session, keyed by the day the session *opened* (an 18:00→17:00 window keys as the opening day). Exchange timezone, not UTC midnight, for equities; one reset, at the start, for a continuous market. DST-correct — asserted either side of both 2026 changes. | public-formula + `tests/bars.test.js` |
+| Which session does a symbol use? | Supplied by the caller as a session spec; the module never infers one. `{ continuous: true }` for crypto spot, an exchange window for equities/futures. Choosing the set is `U-13`. | project rule (`E-6`) |
 | Typical price for VWAP | Public variants: `(h+l+c)/3` and `(h+l+2c)/4`. Pick by observation on a known bar. | open-question |
 | Zero-volume bars in VWAP | Skip the bar (held value) or extend the window with weight 0 — same number, different NaN behaviour. | open-question |
 
@@ -60,7 +63,7 @@ readings are listed and the deciding observation is named.
 
 | Question | Current answer | Evidence |
 |---|---|---|
-| Missing bar inside a window | The engine consumes the bars it is given. A gap is a caller concern: reindex before calling, or accept that windows count bars, not time. | project rule |
+| Missing bar inside a window | The engine consumes the bars it is given. A gap is a caller concern: reindex before calling, or accept that windows count bars, not time. `detectGaps` reports holes (count and whether they cross a session) and never fills them. | project rule + `tests/bars.test.js` |
 | Duplicate timestamps | Rejected at load (`tests/contract.test.js`), not silently deduplicated. | project rule |
 | Out-of-order bars | Rejected at load. | project rule |
 
