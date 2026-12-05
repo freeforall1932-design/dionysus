@@ -1,18 +1,25 @@
 # STATUS — indicator-engine
 
-**Date:** 2026-11-30 · **Next:** CP-1 · **Branch:** `arena/fdb116c6-dionysus`
+**Date:** 2026-12-02 · **Next:** CP-1 · **Branch:** `arena/9297a0a2-dionysus`
+**Last merged:** `e0a9a76` (PR #9) — the engine itself landed in `d87c77e` (PR #8).
 
 ## Where the project stands
 
-CP-0 and CP-4 are done, CP-7's harness exists, and the chart runs. **20 studies**
-are implemented on our own renderer, **11 studies now have written specs**
-(`specs/*.md` + JSON mirrors) and **cross-implementation fixtures**. Units,
-contract, schema, docs and backlog gates are all green.
+CP-0, CP-4 and the CP-7 harness are done, the chart runs, and the layer under
+every cumulative study now exists. **20 studies** are implemented on our own
+renderer, **11 studies have written specs** (`specs/*.md` + JSON mirrors) with
+**cross-implementation fixtures**, and **`src/bars.js`** (`E-6`) builds bars,
+reports gaps and answers "where does the session start" — including overnight
+windows and both 2026 DST changes. **123 tests** green; units, contract, session,
+schema, docs and backlog gates all pass, and `npm run check` is clean locally
+(smoke 39 assertions, parity self-test 9, 5 golden scenes at 0/504,000 px).
 
 The one thing that has **not** moved is external truth: every expectation in
 `fixtures/` is either synthetic or computed by our own second implementation. So
 the parity harness reports `scope: self-consistency`, deliberately, and will keep
-doing so until an external probe exists (`E-3`).
+doing so until an external probe exists (`E-3`). Nothing in this session changed
+that, and the session layer is arithmetic, not evidence: it says *where* a reset
+happens, not that a real chart resets there.
 
 ## Last actions taken
 
@@ -39,19 +46,25 @@ doing so until an external probe exists (`E-3`).
 | Added Fibonacci, text, chart types, and a headless UI test | `U-8`, `U-17`, `U-10`: Fibonacci retracement (7 rungs, labelled with prices), text labels, and a candles/hollow/bars/line switcher that rebuilds the price series without reloading. `workbench/projects/indicator-engine/tools/smoke-ui.mjs` boots the real page in jsdom and drives it — **it found two real defects on first run** (a global `Event` used as a change signal, and a bare `prompt` call). See [docs/smoke-test-2026-11-30.md](docs/smoke-test-2026-11-30.md) |
 | Added `THIRD-PARTY-NOTICE.md` and our own CI (`P-5`, `P-6`) | Notice names the single Apache-2.0 component and the four things excluded; `.github/workflows/indicator-engine.yml` runs tests, schemas, docs, backlog, parity-report validation and a "no proprietary artifact tracked" check |
 | Corrected three claims in the verification | Electron **45.2.1/Chrome 156** (not 41); the **MSIX is the more readable** artifact (9.0 MB source map vs none in the deb); the **Android chart is native Compose** (111 androidx markers) |
+| Landed this project on `dionysus` | PR #8 merged 2026-12-01 as `d87c77e`; the two October branches (`opera-sync-export`, `binance-intel`) ported forward in PR #9, merged 2026-12-02 as `e0a9a76` |
+| Reconciled the tracking docs with what is actually merged | `P-3` said `review` for a merged PR, `E-1` claimed 41 tests, `U-10` said `none` while the UI shipped four chart types, `STATUS`/`SESSION_HANDOFF` were dated to a branch that no longer exists. All corrected; this row exists so the next reader does not trust a stale tick again |
+| Built the session layer (`E-6`) | [`src/bars.js`](src/bars.js) + 32 tests: interval parsing and epoch-anchored buckets, tick→OHLCV aggregation that invents no bar, gap reporting with a cross-session flag, session specs for equities / overnight futures / 24-7 crypto, `sessionResetIndex`, chart adapters. Write-up: [docs/sessions-2026-12-02.md](docs/sessions-2026-12-02.md); it closes the "VWAP reset boundary" row in `docs/conventions.md` §4 |
 
 ## Documents for the next session
 
 | Doc | Purpose |
 |---|---|
 | [SESSION_HANDOFF.md](SESSION_HANDOFF.md) | what happened, the seven decisions **written but not reviewed** (`R-1`…`R-7`), what is not done, where the evidence lives |
-| [BACKLOG.md](BACKLOG.md) | 40 items with IDs and a status legend; `E-` engine, `U-` UI, `D-` data, `P-` process. Checked by `workbench/projects/indicator-engine/tools/check_backlog.py` |
+| [BACKLOG.md](BACKLOG.md) | 43 items with IDs and a status legend; `E-` engine, `U-` UI, `D-` data, `P-` process. Checked by `workbench/projects/indicator-engine/tools/check_backlog.py` |
+| [docs/sessions-2026-12-02.md](docs/sessions-2026-12-02.md) | the session/interval layer: what it proves (DST, overnight windows, reset points), what it deliberately does not |
 | [PLAN.md](PLAN.md) | the checkpoint gates |
 
-> Owner-facing state: **PR #8 is open; nothing is merged.** Specs and the parity
-> harness now exist (`E-5`, `E-8` done), but **no indicator is verified against
-> anything outside this repository** (`E-9` blocked on `E-3`), and nothing
-> rendered has been looked at by a human since the dialog/drawings landed.
+> Owner-facing state: **merged.** `d87c77e` (PR #8) and `e0a9a76` (PR #9) are on
+> `dionysus`. Specs, the parity harness and the session layer exist (`E-5`, `E-8`,
+> `E-6` done), but **no indicator is verified against anything outside this
+> repository** (`E-9` blocked on `E-3`), and the rendered HTML/CSS chrome has still
+> never been seen by a human (`U-15`) — the chart *content* is pixel-gated, the
+> page around it is not.
 
 ## Gates you can run right now
 
@@ -61,6 +74,7 @@ python3 tools/validate_schemas.py --selftest
 python3 tools/check_docs.py
 python3 tools/check_backlog.py
 node --test tests/*.test.js          # 85 tests
+node --test tests/bars.test.js       # the session layer, 32 tests
 node tools/smoke-ui.mjs              # boots the page in jsdom, 39 assertions
 node tools/visual-regression.mjs     # rendered-pixel goldens (no browser)
 node parity/run.mjs                  # 7/7 studies, self-consistent

@@ -21,17 +21,18 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 
 | ID | Item | Status | Depends on | Notes |
 |---|---|---|---|---|
-| **E-1** | 20 studies implemented from published maths | **done** | — | 41 tests; warm-up a null prefix per study |
+| **E-1** | 20 studies implemented from published maths | **done** | — | 91 tests, 123 with the session layer; warm-up a null prefix per study |
 | **E-2** | CP-1 behaviour catalogue (`docs/catalog/<indicator>.md`) | **none** | owner session | Needs reading defaults/plots/precision in our own account |
 | **E-3** | CP-2 value probes, ≥5 per Tier-1 study | **partial** | E-2 | 8 fixtures, 62 expectation points, but all `synthetic`; **no external probe yet** (needs an exchange feed or a consented reading) |
-| **E-4** | CP-3 edge-case probes → closes `conventions.md` | **blocked** | E-3 | Four conventions still `open-question` (seeding, VWAP typical price, session reset, ADX zero-DI) |
+| **E-4** | CP-3 edge-case probes → closes `conventions.md` | **blocked** | E-3 | Session reset is no longer among them (`E-6` closed it). Still `open-question`: seeding, VWAP typical price, VWAP zero-volume, ADX zero-DI |
 | **E-5** | CP-4 specs (`specs/<indicator>.md` + JSON mirror) | **done** | E-4 | 7 Tier-1 specs written + JSON mirrors; all validate against `spec.schema.json` and are checked against the engine registry. Values still `draft` until probes land |
-| **E-6** | CP-5 `bars`/session module (sessions, intervals, gaps) | **none** | E-4 | Mirror TV's own split (`studylib.sdk`) — see the architecture page §4 |
+| **E-6** | CP-5 `bars`/session module (sessions, intervals, gaps) | **done** | — | `src/bars.js`: intervals, tick→bar aggregation, gap reporting, sessions (equity, overnight, continuous), `sessionResetIndex`. 32 tests incl. both 2026 DST changes; [write-up](docs/sessions-2026-12-02.md). Did not need E-4 after all — it *closed* one of E-4's rows instead |
 | **E-7** | CP-6 unit tests for ATR/ADX/Supertrend/Ichimoku | **partial** | — | ATR and Stochastic now have cross-implementation reference values; ADX/Supertrend/Ichimoku only invariants |
 | **E-8** | CP-7 parity harness (`parity/run.mjs` → report) | **done** | E-3, E-1 | Loads fixtures, compares within each fixture's tolerance, writes a schema-valid report, exits non-zero on failure. **Reports `scope: self-consistency` while no external probe exists** |
 | **E-9** | CP-8 parity pass, Tier 1 | **blocked** | E-8, E-3 | Harness green but self-consistency only: 62/62 values across 7 studies agree between the JS engine and an independent Python port. **Still no external ground truth** |
 | **E-10** | Display-precision policy (2 dp vs full double) | **blocked** | owner | Decides the tolerance every fixture will carry |
 | **E-11** | Study-limit policy layer (free = 2 studies is *their* number) | **none** | — | Ours is a product decision, not a cloned one; keep it outside `compute()` |
+| **E-12** | Promote the 20 studies + primitives from `ui/src/indicators.js` into `src/`, so the package surface (`src/index.js`) is the engine | **none** | — | Today `package.json` exports a module that only carries the contract; the maths lives under `ui/`. `src/bars.js` shows the shape the rest should follow. Deliberately not bundled into E-6 |
 
 ## B. Chart UI (Path B rebuild)
 
@@ -46,7 +47,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **U-7** | Settings persistence across reload | **on-ui** | — | Studies + settings + symbol/interval restored on load; corrupt store discarded |
 | **U-8** | Fibonacci retracement tool | **on-ui** | U-4 | 7 rungs, each labelled with its own price; geometry unit-tested and click-path smoke-tested |
 | **U-9** | Ray, rectangle, text, measure tools | **done** | — | All four on-ui; measure reports Δprice, % and bars from the timeframe |
-| **U-10** | Chart-type switcher (line/area/bars) | **none** | — | Renderer supports it |
+| **U-10** | Chart-type switcher (line/area/bars) | **on-ui** | — | Candles, hollow, bars and line shipped and pixel-gated; **area** is the one type left. This row said `none` while the handoff said `on-ui` — the handoff was right |
 | **U-11** | Compare/symbol overlay | **none** | — | Needs a second series scaled to % |
 | **U-16** | Fib levels from trendline endpoints | **done** | U-8 | Delivered together with U-8 |
 | **U-17** | Text/annotation tool | **done** | U-9 | Single-click free text on the drawing layer |
@@ -55,7 +56,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **P-8** | Parity harness self-test (pass and fail both reachable) | **done** | E-8 | `workbench/projects/indicator-engine/tools/parity-selftest.mjs` — 9 assertions; the flip from self-consistency to parity is now demonstrated, not asserted |
 | **U-18** | Headless UI smoke test in CI | **done** | — | `workbench/projects/indicator-engine/tools/smoke-ui.mjs`; found 2 real defects on first run. Appearance is still unchecked — see `U-15` |
 | **U-14** | Mobile layout pass | **partial** | — | Toolbar scrolls; legend overlaps at narrow widths |
-| **U-15** | Real screenshot / visual regression | **partial** | — | Chart + drawings render to PNG (sibling commit) **and** are now covered by a 5-scene golden-image gate with a 0.2% budget, proven to fail on a 2-colour change. The HTML/CSS chrome still needs a real layout engine | Playwright CDN blocked here; needs a browser or CI runner with one |
+| **U-15** | Real screenshot / visual regression | **partial** | — | `P-7` covers the 5-scene golden gate (done); what remains is the HTML/CSS *chrome*, which needs a real layout engine | Chart + drawings render to PNG (sibling commit) **and** are now covered by a 5-scene golden-image gate with a 0.2% budget, proven to fail on a 2-colour change. The HTML/CSS chrome still needs a real layout engine | Playwright CDN blocked here; needs a browser or CI runner with one |
 
 ## C. Data plane
 
@@ -73,7 +74,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 |---|---|---|---|---|
 | **P-1** | Schemas + self-testing validator | **done** | — | `probe`, `spec`, `parity-report` |
 | **P-2** | Plan/status consistency checker | **done** | — | `workbench/projects/indicator-engine/tools/check_docs.py` |
-| **P-3** | PR #8 review + merge | **review** | owner | CI green, mergeable |
+| **P-3** | PR #8 review + merge | **done** | — | Merged 2026-12-01 as `d87c77e`; PR #9 (the two stale branches) merged 2026-12-02 as `e0a9a76` |
 | **P-4** | `specs/README.md` promise vs reality | **done** | E-5 | Specs now exist; the README marks Tier 2 as planned and Tier 1 as draft |
 | **P-5** | `THIRD-PARTY-NOTICE` for the vendored renderer | **done** | — | Notice names the component, version, licence and the four things deliberately not included |
 | **P-6** | CI job that runs the project's own gates | **done** | — | `.github/workflows/indicator-engine.yml`: tests, schemas, docs, backlog, parity report validation, and a check that no proprietary artifact is tracked |
