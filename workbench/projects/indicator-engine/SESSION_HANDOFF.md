@@ -123,3 +123,36 @@ a session definition, and the daily-reset question blocks `D-1`.
 
 Third: `U-15` — nobody has looked at the rendered UI. A screenshot of the dialog
 and the drawing layer would be the cheapest quality signal available.
+
+---
+
+## Addendum — 2026-12-02: merged, reconciled, and E-6 landed
+
+Everything above was written when PR #8 was open. It is kept as written, because
+a handoff that quietly rewrites itself is worthless. What changed since:
+
+| Item | State |
+|---|---|
+| PR #8 (this project) | **merged** 2026-12-01 as `d87c77e`; the branch it names no longer exists |
+| PR #9 (the two October branches) | **merged** 2026-12-02 as `e0a9a76` — `opera-sync-export` and `binance-intel` now sit next to this project on the tip |
+| `E-6` session/`bars` module | **done** — [`src/bars.js`](src/bars.js), 32 tests, [write-up](docs/sessions-2026-12-02.md) |
+| `docs/conventions.md` §4 | "VWAP reset boundary" **closed** (public-formula + tests). Typical price and zero-volume stay `open-question` |
+| Tracking docs | reconciled: `P-3` was claiming a merged PR was `review`, `E-1` claimed 41 tests (91 before this session, 123 after), `U-10` said `none` for four shipped chart types |
+| Test count | **123**, from 91 |
+
+The ordering advice in the addendum above still holds, minus one item:
+
+1. **`E-3` is still first.** Nothing here is verified against anything external,
+   and the session layer does not change that — it decides *where a reset is*, not
+   whether a real chart resets there. A session spec is now a parameter you can
+   answer in one line (`{ continuous: true }` for crypto spot, an exchange window
+   for equities), which is what `E-6` bought.
+2. ~~`E-6`~~ — done. Its consumer is now a small step: give VWAP a session spec and
+   reset at `sessionResetIndex` rather than a second study, and answer `D-1`'s
+   daily-reset question the same way.
+3. `E-12` (new) — the 20 studies still live in `ui/src/indicators.js` while
+   `package.json` exports `src/index.js`. Extracting them is mechanical and
+   deliberately not bundled into `E-6`, because a refactor and a new module in one
+   diff hides both.
+4. `U-15` is unchanged: the chart's *content* is pixel-gated; the HTML/CSS chrome
+   around it has still never been seen by a human.

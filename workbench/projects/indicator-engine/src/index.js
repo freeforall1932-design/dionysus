@@ -72,3 +72,10 @@ export const ROADMAP = Object.freeze([
   { id: "supertrend", tier: 2 },
   { id: "ichimoku", tier: 2 },
 ]);
+
+// --- session / interval layer (CP-5, E-6) ---------------------------------
+// Re-exported here so a consumer has one import for the package surface rather
+// than reaching into files. bars.js imports InputError back from this module;
+// ESM live bindings make that safe in both import orders (t || b), which
+// tests/bars.test.js asserts.
+export * from "./bars.js";
