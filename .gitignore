@@ -11,3 +11,6 @@ google_drive/
 
 # node dependencies: installed on demand, lockfile committed
 node_modules/
+
+# trading-stack: temporary materialized checkouts (patched layers, build/test only)
+workbench/projects/trading-stack/materialized/
