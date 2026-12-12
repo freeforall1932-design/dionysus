@@ -134,6 +134,17 @@
       "skip_when": "any other project; assuming the engine already reproduces TradingView numbers (nothing is implemented until CP-6)",
       "session_added": "2026-11-30",
       "last_verified": "2026-11-30"
+    },
+    {
+      "id": "projects/trading-stack",
+      "kind": "project",
+      "layer": "project",
+      "stack": "pointer + diff workflow over three upstreams (no clones): Fincept-Corporation/FinceptTerminal (data core, AGPL-3.0), HKUDS/Vibe-Trading (processing HQ, MIT), jo-inc/camofox-browser (outside-data fetcher, MIT); pins in manifest.json",
+      "entry": "projects/trading-stack/README.md",
+      "read_when": "the task wires or updates the trading-stack layers — fincept-data (market data core), vibe-trading-hq (processing headquarters), camofox-fetch (stealth outside-data fetcher) — or edits/rebaselines a pinned upstream file, reconciles an upstream commit, or plans the MCP integration",
+      "skip_when": "any other project; do not treat materialized/ checkouts as the source of truth (our diffs in the three layer folders are)",
+      "session_added": "2026-12-12",
+      "last_verified": "2026-12-12"
     }
   ]
 }
