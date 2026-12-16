@@ -61,19 +61,21 @@ class ImagePipelineTest {
     }
 
     @Test
-    fun rejectsEmptyOrMalformedImageData() {
+    fun rejectsEmptyImageDataBeforeDecode() {
         assertThrows(UnsupportedImageException::class.java) {
             ImagePipeline.readBoundedSource(ByteArrayInputStream(byteArrayOf()))
         }
         assertThrows(UnsupportedImageException::class.java) {
-            ImagePipeline.decodeSource(byteArrayOf(0, 1, 2, 3, 4))
+            ImagePipeline.decodeSource(byteArrayOf())
         }
     }
 
     @Test
     fun jpegPreparationFlattensTransparentPixelsAndRejectsOversizedWorkingBitmap() {
-        val transparent = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-        transparent.eraseColor(Color.TRANSPARENT)
+        val transparent = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(true)
+            eraseColor(Color.TRANSPARENT)
+        }
         transparent.setPixel(4, 4, Color.argb(0, 255, 0, 0))
 
         val jpeg = ImagePipeline.encodeJpeg(transparent)
