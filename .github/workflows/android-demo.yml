@@ -64,6 +64,30 @@ jobs:
             fi
             failure_summary=$(printf '%s' "$diagnostics" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
             echo "::error title=Gradle build or tests failed::$failure_summary"
+            test_failures=$(python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report_dir = Path("app/build/test-results/testDebugUnitTest")
+          for report in sorted(report_dir.glob("TEST-*.xml")):
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is not None:
+                      detail = " ".join((failure.get("message", "") + " " + (failure.text or "")).split())
+                      print(f"{case.get('classname')}.{case.get('name')}: {detail[:1200]}")
+          PY
+          )
+            if [[ -n "$test_failures" ]]; then
+              test_summary=$(printf '%s' "$test_failures" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+              echo "::error title=Android unit-test failures::$test_summary"
+              {
+                echo '## Android unit-test failures'
+                printf '%s\n' "$test_failures"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             {
               echo '## Gradle failure details'
               echo '```text'
