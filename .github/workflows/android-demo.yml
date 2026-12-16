@@ -54,9 +54,10 @@ jobs:
           if [[ "$gradle_status" -ne 0 ]]; then
             diagnostics=$(
               {
+                awk '/^\* What went wrong:/ { capture=1; count=0 } capture { print; count++; if (count >= 20) exit }' "$RUNNER_TEMP/gradle.log"
                 grep -E '^(FAILURE:|\* What went wrong:|\* Exception is:|\* Try:|e: |w: |> Task .* FAILED|> Execution failed|BUILD FAILED|Failures:|[[:space:]]+Caused by:)' "$RUNNER_TEMP/gradle.log" || true
                 sed -n '/^Failures:/,+15p' "$RUNNER_TEMP/gradle.log"
-              } | awk '!seen[$0]++' | tail -n 35
+              } | awk '!seen[$0]++' | tail -n 45
             )
             if [[ -z "$diagnostics" ]]; then
               diagnostics=$(tail -n 25 "$RUNNER_TEMP/gradle.log")
