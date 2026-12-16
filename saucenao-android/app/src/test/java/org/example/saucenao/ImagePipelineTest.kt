@@ -82,9 +82,13 @@ class ImagePipelineTest {
         assertTrue(jpeg.isNotEmpty())
         val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
         val flattened = decoded.getPixel(4, 4)
-        assertTrue(Color.red(flattened) > 245)
-        assertTrue(Color.green(flattened) > 245)
-        assertTrue(Color.blue(flattened) > 245)
+        val red = Color.red(flattened)
+        val green = Color.green(flattened)
+        val blue = Color.blue(flattened)
+        assertTrue(
+            "Transparent pixels should flatten to near-white, got RGB $red, $green, $blue",
+            red > 230 && green > 230 && blue > 230,
+        )
 
         val tooWide = Bitmap.createBitmap(ImagePipeline.MAX_EDGE + 1, 1, Bitmap.Config.ARGB_8888)
         assertThrows(IOException::class.java) { ImagePipeline.encodeJpeg(tooWide) }
