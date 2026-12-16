@@ -125,6 +125,17 @@
       "last_verified": "2026-11-27"
     },
     {
+      "id": "projects/browser-visit-archive",
+      "kind": "project",
+      "layer": "project",
+      "stack": "research scaffold only; possible visible browser extension plus local archive; runtime not selected",
+      "entry": "projects/browser-visit-archive/README.md",
+      "read_when": "the task concerns transparent, authorized browser visit logging, offline page snapshots, SPA route states, or USB export",
+      "skip_when": "anything else; no stealth capture, browser-profile extraction, credential collection, or bypass of rental-PC controls",
+      "session_added": "2026-12-13",
+      "last_verified": "2026-12-13"
+    },
+    {
       "id": "projects/indicator-engine",
       "kind": "project",
       "layer": "project",
