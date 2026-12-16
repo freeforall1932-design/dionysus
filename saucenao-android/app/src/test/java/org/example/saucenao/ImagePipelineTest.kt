@@ -15,8 +15,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [27])
 class ImagePipelineTest {
     @Test
@@ -61,12 +63,12 @@ class ImagePipelineTest {
     }
 
     @Test
-    fun rejectsEmptyImageDataBeforeDecode() {
+    fun rejectsEmptyOrMalformedImageData() {
         assertThrows(UnsupportedImageException::class.java) {
             ImagePipeline.readBoundedSource(ByteArrayInputStream(byteArrayOf()))
         }
         assertThrows(UnsupportedImageException::class.java) {
-            ImagePipeline.decodeSource(byteArrayOf())
+            ImagePipeline.decodeSource(byteArrayOf(0, 1, 2, 3, 4))
         }
     }
 
