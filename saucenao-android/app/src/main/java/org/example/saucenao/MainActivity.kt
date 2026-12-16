@@ -179,7 +179,7 @@ class MainActivity : Activity() {
 
         keyInput = EditText(this).apply {
             hint = SearchProvider.SAUCENAO.keyHint
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             contentDescription = "Optional provider API key. Not saved by this app."
             setSaveEnabled(false)
