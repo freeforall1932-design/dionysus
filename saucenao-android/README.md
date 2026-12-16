@@ -25,6 +25,8 @@ gradle testDebugUnitTest
 
 The resulting APK is at `app/build/outputs/apk/debug/app-debug.apk`. The app uses Android framework APIs; JUnit and Robolectric are test-only dependencies. Unit tests cover SauceNAO and alternative-provider response parsing, safe links, fixed endpoints, cancellation/idle-search gating, image-size/decode/crop/JPEG edge cases, and sample-size boundaries.
 
+The `android-demo` GitHub Actions workflow runs the unit tests and debug APK build on app/workflow changes using JDK 17, Gradle 8.9, and Android SDK 35. It uploads a `reverse-image-search-debug-apk` artifact for seven days. The tests run with Robolectric (no emulator); device and network-monitor checks remain manual.
+
 ## Archive review notes
 
 Static review of the 2.71 MB `base.7z` decoded its manifest/resources and inspected relevant DEX code. The archived app is `Image Search` (`com.thinkfree.searchbyimage`, version 8.0.3): it uploads locally selected images to `rimg.us` and opens Google Lens, Bing, and Yandex—not SauceNAO. The payload includes advertising/identifier and Firebase-related components. No APK was executed; runtime traffic, server-side retention, and deletion behavior were not verified. See `PRIVACY_REVIEW.md` for findings and scope.
