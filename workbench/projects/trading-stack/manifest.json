@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "generated": "2026-12-12",
+  "workflow": "pointers + diffs, no clones (see PLAN.md); folders are namespaces for our edits, upstream is fetched on demand via gh api",
+  "decisions": [
+    {
+      "date": "2026-12-12",
+      "topic": "fincept-path",
+      "choice": "FREE — Data API free tier (free account) or self-hosted AGPL connectors; paid hosted MCP out of scope"
+    },
+    {
+      "date": "2026-12-12",
+      "topic": "outside-fetch-order",
+      "choice": "camofox first-class (local, unlimited, private); Jina read_url only as keyless 20 RPM fast path — its free-key 10M tokens are one-time NC-licensed and it cannot open bot-walled pages"
+    }
+  ],
+  "layers": [
+    {
+      "id": "fincept-data",
+      "folder": "fincept-data/",
+      "role": "data layer — market/financial data core",
+      "repo": "Fincept-Corporation/FinceptTerminal",
+      "url": "https://github.com/Fincept-Corporation/FinceptTerminal",
+      "default_branch": "main",
+      "pinned_sha": "2ab7fe8463a52b2e51937cf69c38739901fdd92a",
+      "pinned_date": "2026-12-10",
+      "license": "AGPL-3.0",
+      "seam": "FREE path (decided 2026-12-12): Fincept Data API REST free tier with a free account, or self-hosted connectors from the AGPL repo; hosted MCP (enterprise.fincept.in/mcp) is paid and out of scope"
+    },
+    {
+      "id": "vibe-trading-hq",
+      "folder": "vibe-trading-hq/",
+      "role": "headquarters — processing (research, strategy, backtest, agents)",
+      "repo": "HKUDS/Vibe-Trading",
+      "url": "https://github.com/HKUDS/Vibe-Trading",
+      "default_branch": "main",
+      "pinned_sha": "c7cd7c46a82762206e60f6db00f437e9456f9cdd",
+      "pinned_date": "2026-12-11",
+      "license": "MIT",
+      "seam": "consumes external MCP servers via ~/.vibe-trading/agent.json (mcpServers) and operator-configured swarm-worker MCP"
+    },
+    {
+      "id": "camofox-fetch",
+      "folder": "camofox-fetch/",
+      "role": "outside-data fetching — first-class local stealth browser for bot-walled/JS/login pages (Jina is only the 20 RPM fast path)",
+      "repo": "jo-inc/camofox-browser",
+      "url": "https://github.com/jo-inc/camofox-browser",
+      "default_branch": "master",
+      "pinned_sha": "31376c27db94204ffdc635ae71a7f61328e91a5e",
+      "pinned_date": "2026-11-10",
+      "license": "MIT",
+      "seam": "REST API on :9377 and MCP plugin (@askjo/camofox-browser) — register as an external MCP server in Vibe or call from glue code"
+    }
+  ],
+  "files": []
+}

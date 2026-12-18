@@ -1,0 +1,9 @@
+# Web captures may contain private or copyrighted content; never commit them.
+captures/
+data/
+exports/
+private/
+*.warc
+*.warc.gz
+*.wacz
+.env
