@@ -1,0 +1,42 @@
+{
+  "zoom_in": {
+    "en": { "exact": ["zoom in", "zoom in (ctrl + plus)"], "contains": ["zoom in"] },
+    "id": { "exact": ["perbesar", "perbesar tampilan", "zoom masuk"], "contains": ["perbesar"] },
+    "de": { "exact": ["vergrößern", "hineinzoomen"], "contains": ["vergrößern", "hineinzoomen"] },
+    "es": { "exact": ["ampliar", "acercar"], "contains": ["ampliar", "acercar"] },
+    "fr": { "exact": ["effectuer un zoom avant", "zoom avant"], "contains": ["zoom avant"] },
+    "pt": { "exact": ["ampliar", "aumentar zoom"], "contains": ["ampliar", "aumentar"] },
+    "it": { "exact": ["ingrandisci", "zoom avanti"], "contains": ["ingrandisci"] },
+    "nl": { "exact": ["inzoomen"], "contains": ["inzoomen"] },
+    "pl": { "exact": ["powiększ"], "contains": ["powiększ"] },
+    "ru": { "exact": ["увеличить"], "contains": ["увеличить"] },
+    "tr": { "exact": ["yakınlaştır"], "contains": ["yakınlaştır"] },
+    "ar": { "exact": ["تكبير"], "contains": ["تكبير"] },
+    "hi": { "exact": ["ज़ूम इन करें"], "contains": ["ज़ूम इन"] },
+    "th": { "exact": ["ซูมเข้า"], "contains": ["ซูมเข้า"] },
+    "vi": { "exact": ["phóng to"], "contains": ["phóng to"] },
+    "ja": { "exact": ["拡大"], "contains": ["拡大"] },
+    "ko": { "exact": ["확대"], "contains": ["확대"] },
+    "zh": { "exact": ["放大"], "contains": ["放大"] }
+  },
+  "zoom_out": {
+    "en": { "exact": ["zoom out", "zoom out (ctrl + minus)"], "contains": ["zoom out"] },
+    "id": { "exact": ["perkecil", "perkecil tampilan", "zoom keluar"], "contains": ["perkecil"] },
+    "de": { "exact": ["verkleinern", "herauszoomen"], "contains": ["verkleinern", "herauszoomen"] },
+    "es": { "exact": ["reducir", "alejar"], "contains": ["reducir", "alejar"] },
+    "fr": { "exact": ["effectuer un zoom arrière", "zoom arrière"], "contains": ["zoom arrière"] },
+    "pt": { "exact": ["reduzir", "diminuir zoom"], "contains": ["reduzir", "diminuir"] },
+    "it": { "exact": ["riduci", "zoom indietro"], "contains": ["riduci"] },
+    "nl": { "exact": ["uitzoomen"], "contains": ["uitzoomen"] },
+    "pl": { "exact": ["pomniejsz"], "contains": ["pomniejsz"] },
+    "ru": { "exact": ["уменьшить"], "contains": ["уменьшить"] },
+    "tr": { "exact": ["uzaklaştır"], "contains": ["uzaklaştır"] },
+    "ar": { "exact": ["تصغير"], "contains": ["تصغير"] },
+    "hi": { "exact": ["ज़ूम आउट करें"], "contains": ["ज़ूम आउट"] },
+    "th": { "exact": ["ซูมออก"], "contains": ["ซูมออก"] },
+    "vi": { "exact": ["thu nhỏ"], "contains": ["thu nhỏ"] },
+    "ja": { "exact": ["縮小"], "contains": ["縮小"] },
+    "ko": { "exact": ["축소"], "contains": ["축소"] },
+    "zh": { "exact": ["缩小"], "contains": ["缩小"] }
+  }
+}

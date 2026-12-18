@@ -1,0 +1,12 @@
+# Dependencies are installed on demand (`npm install`).
+node_modules/
+
+# Build output is generated (npm run build:release) and hashed in
+# dist/SHA256SUMS.txt. The two userscripts are kept because they are the
+# installable deliverables; everything else is rebuilt in seconds.
+dist/*
+!dist/gdrive-pdf-rescue.user.js
+!dist/gdrive-pdf-rescue.1dm.user.js
+
+# Scratch output from tests/benchmark runs.
+*.log
