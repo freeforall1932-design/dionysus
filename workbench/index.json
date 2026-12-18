@@ -59,6 +59,17 @@
       "last_verified": "2026-10-18"
     },
     {
+      "id": "projects/gdrive-pdf-rescue",
+      "kind": "project",
+      "layer": "project",
+      "stack": "TypeScript core bundled with esbuild into userscripts/console/extension; jsPDF; node:test harness (no browser needed)",
+      "entry": "projects/gdrive-pdf-rescue/README.md",
+      "read_when": "rescuing a view-only/download-disabled Google Drive/Docs/Classroom PDF, the 1DM Android userscript, the viewer-capture engine (scanner/planner/capture/assemble), or the measured comparison against the collected scripts",
+      "skip_when": "anything other than Google preview PDF capture; do not assume live drive.google.com behaviour is verified (fixtures only, no browser here)",
+      "session_added": "2026-12-10",
+      "last_verified": "2026-12-10"
+    },
+    {
       "id": "research/modding-engines-2026-10-14.md",
       "kind": "research",
       "layer": "reference",
