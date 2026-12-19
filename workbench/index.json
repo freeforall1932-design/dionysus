@@ -167,6 +167,17 @@
       "skip_when": "any other project; do not treat materialized/ checkouts as the source of truth (our diffs in the three layer folders are)",
       "session_added": "2026-12-12",
       "last_verified": "2026-12-12"
+    },
+    {
+      "id": "projects/soundboard-porter",
+      "kind": "project",
+      "layer": "project",
+      "stack": "planning-only so far: Discord Soundboard REST research (send-soundboard-sound + source_guild_id, guild sound CRUD, CDN downloads); planned stack is a small bot (discord.py or discord.js) for acquisition/copy plus a desktop player with a virtual audio device (VB-Cable / PipeWire / BlackHole) and global PTT hotkeys",
+      "entry": "projects/soundboard-porter/README.md",
+      "read_when": "using one server's soundboard sounds in another voice channel without Nitro: the Soundboard API facts and the Nitro-gate question (R1), the port-sounds-per-server route (A1), the local-library-through-virtual-mic push-to-talk fallback (B), or the acquisition/copy tooling design",
+      "skip_when": "any other project; do not treat cross-guild soundboard playback without Nitro as verified (R1 is untested here), and do not build user-token automation or client mods without the owner's explicit ToS-risk acceptance",
+      "session_added": "2026-12-19",
+      "last_verified": "2026-12-19"
     }
   ]
 }
