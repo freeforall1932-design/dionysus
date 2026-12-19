@@ -5,21 +5,17 @@ sources). Created 2026-12-19, planning stage, no code yet.
 
 ## Decision gates (in order)
 
-1. **Owner answers Q1–Q4** (OS, server access, route order, PTT semantics —
-   listed at the bottom of the README). Everything below depends on them.
-2. **R1 live test** (only if the A2/A3 routes are still on the table after
-   Q3): does `POST /channels/{channel_id}/send-soundboard-sound` with
-   `source_guild_id` answer 200 for a **non-Nitro** account that has
-   USE_EXTERNAL_SOUNDS in the target guild, or 403 like the referenced project
-   reports? Two test guilds, one non-Nitro test account, one REST call.
-3. **Route selection:**
-   - Owner controls both guilds + slots free → **A1** (copy tool) is enough;
-     B still useful for DMs and guilds they do not control.
-   - Q3 says test first and R1 passes → A2 remains possible **only with the
-     owner's explicit acceptance** of the self-botting ToS risk; otherwise
-     strike it.
-   - Everything else → **B** (mic + PTT), which needs no permission from
-     Discord at all.
+1. ~~Owner answers Q1–Q4~~ — **answered 2026-12-19**, recorded in the README:
+   Windows-first (Android second, as a remote pad), no bot available (A1 copy
+   tool dropped), extract/cache the real soundboard into a Windows
+   add-on-style surface, PTT = sound-only.
+2. **Round 2 — owner answers Q5/Q6** (add-on shape: standalone overlay vs
+   in-client plugin; extraction: DevTools capture vs plugin vs hand-dropped
+   files). This picks the extraction tool and the player shell — the only
+   remaining blocker before P0.
+3. **R1 live test** — demoted to optional: it only matters if round 2 keeps an
+   A2-style endpoint helper on the table, which the chosen direction
+   currently does not.
 
 ## Research checklist
 
@@ -38,27 +34,40 @@ sources). Created 2026-12-19, planning stage, no code yet.
       fetch works without special auth. (Feeds both A1 and B.)
 - [ ] **R5** — limits audit for the copy path: exact per-guild slot count in
       the owner's servers, and whether re-upload preserves volume/emoji.
+      (Low priority: A1 is dropped unless bot access appears.)
+- [ ] **R6** — Android injection survey: is there any no-root path that feeds
+      app audio into Discord Android's mic input (Bluetooth headset-mic
+      emulation, Accessibility routes), or is the remote floating pad the only
+      honest answer? Decides P5 vs stopping at P4.
+- [ ] **R7** — Windows live acceptance on the owner's machine: Discord's
+      input follows the virtual cable, mic ducking is click-free, watchdog
+      restore works after a killed pad, cable-test proves no system audio
+      leaks. (Not verifiable in this sandbox — no Windows audio stack.)
 
 Not verifiable here: this sandbox has no Discord credentials, no guilds and no
 network route to Discord's API; R1–R4 are live-account tests to run outside
 this repository, results to be recorded back into this file with a date.
 
-## Build phases (start only after the gates above)
+## Build phases (Windows-first; start after round 2)
 
-- **P0 — acquisition tool** (shared by A1 and B): bot lists every guild's
-  soundboard sounds, downloads MP3s + metadata (name, volume, emoji, source
-  guild) into a local library with a JSON index. Tests with recorded fixtures,
-  like the other in-repo companions do — no live Discord calls in CI.
-- **P1 — A1 copy mode** (if chosen): push selected sounds into a target guild
-  via the create endpoint, dry-run mode that only reports slot usage, conflict
-  handling (name already exists / server full).
-- **P2 — B player + PTT** (if chosen): tiny player over the local library,
-  virtual-cable output, global hotkeys (sound slots + PTT), the gating
-  guarantees from the README's diagram, per-OS setup notes.
-- **P3 — packaging + docs**: one-command setup per OS, troubleshooting
+- **P0 — extraction + library** (Q6): a capture walkthrough plus a parser that
+  turns a recorded soundboard-sounds gateway payload into library MP3s and an
+  index JSON; one recorded capture kept as a fixture so tests run offline.
+- **P1 — pad + mixer (Windows):** overlay listing the library with hotkeys,
+  output pinned to the virtual cable; mixer with mic ducking, watchdog
+  restore, cable-test mode — the Q4 guarantees.
+- **P2 — live acceptance on the owner's machine:** run the R7 checklist
+  before any daily use.
+- **P3 — packaging + docs:** one-command setup per OS, troubleshooting
   (Discord picks the wrong input, echo when Discord output and cable share a
-  device), and a short "what this does not do" section (no Nitro emulation
-  inside Discord's own UI).
+  device), and a short "what this does not do" section.
+- **P4 — Android floating pad (remote):** overlay on the phone that triggers
+  the Windows pad over the LAN — the feasible Android story from Q1/Q3.
+- **P5 — Android standalone (research only):** R6 spike (Bluetooth headset-mic
+  emulation / root routes) before any commitment.
+
+A1 copy mode stays dropped unless the owner later gains bot access or Create
+Expressions plus a change of mind.
 
 ## Explicit non-goals
 

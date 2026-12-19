@@ -7,9 +7,9 @@ and playing them through your microphone under push-to-talk (PTT)** so that only
 the soundboard sound ever leaves your machine and nothing else can leak (Plan B).
 
 Status: **planning / research — no code yet.** Opened 2026-12-19 with a
-feasibility write-up; the open questions below are going back to the owner
-before anything is built. Decision logic, phases and the research checklist
-live in `projects/soundboard-porter/PLAN.md`.
+feasibility write-up; the owner's first-round answers are recorded below and
+the build order is **Windows-first**. Decision logic, phases and the research
+checklist live in `projects/soundboard-porter/PLAN.md`.
 
 ## The problem
 
@@ -47,6 +47,11 @@ account — see `projects/soundboard-porter/PLAN.md`.
 | **A2. Hotkey helper that calls `send-soundboard-sound` with `source_guild_id`** | A local helper acts as your account and tells Discord "play sound X (from guild A) here in guild B" — the true "act like I'm in that server" behaviour. | **Unknown until R1/R3 are tested.** Docs list only permission requirements; support FAQ says Nitro; prior art says 403. | Automation of a user account (self-botting) violates Discord's ToS regardless of whether the endpoint answers 200 — owner's risk acceptance required before any build. |
 | **A3. Client mod that unlocks the button** (Vencord/BetterDiscord, e.g. ExternalSoundboard) | Patches the client so cross-server sounds are clickable; the referenced project then plays them via mic loopback rather than the soundboard endpoint. | Exists and is tested on Windows by that project. | Client mods violate Discord's ToS; account-action risk. Off the table unless the owner explicitly accepts it. |
 | **A4. Two accounts / "be in A's VC" tricks** | Alt account sits in server A, its audio is captured and fed into your mic in server B. | Technically possible but the sound only ever *plays* in A unless re-routed anyway — it collapses into Plan B with extra moving parts. | No ToS issue for the capture itself, but pointless complexity; not recommended. |
+
+> **2026-12-19 update (Q2):** the owner cannot add a bot to these servers, so
+> A1's automated copy tool is **off the table**. Manual re-upload survives only
+> if the owner holds Create Expressions in the target server; otherwise
+> acquisition happens client-side (see the chosen direction below).
 
 **Verdict on A:** the literal request — one sound library, server-side playback
 in any server, no Nitro, no risk — is not offered by Discord. The only clean
@@ -101,23 +106,64 @@ shared with A1 — the acquisition tool is the same either way.
 
 | Goal | Verdict |
 |---|---|
-| Server-side cross-server soundboard without Nitro, official means | **Not offered.** Closest official route = A1 (copy sounds per server). |
+| Server-side cross-server soundboard without Nitro, official means | **Not offered.** Closest official route = A1 (copy sounds per server) — unavailable without bot access (2026-12-19), leaving manual re-upload only if permissions allow. |
 | Same, via user-token helper or client mod | Technically plausible, **ToS risk**, R1 untested — needs explicit owner decision. |
 | Save sounds locally + play through mic with PTT, no leak | **Feasible now.** This is the guaranteed path. |
 | Acquisition tool (list + download a guild's sounds) | **Feasible now** with the documented guild soundboard endpoints. |
 
-## Open questions for the owner
+## Owner decisions — round 1 (2026-12-19)
 
-1. **Q1 — OS:** which machine(s) runs the player/PTT side (Windows, Linux,
-   macOS)? Determines the virtual-cable stack.
-2. **Q2 — server access:** does the owner control (or can they add a bot to)
-   both server A and server B? Do they already have the original MP3 files, or
-   must the tool extract them from A?
-3. **Q3 — which route first:** A1 port tool, B mic+PTT player, or first run the
-   R1 live test (endpoint vs Nitro gate) before committing?
-4. **Q4 — PTT semantics:** while PTT is held, should (a) only the soundboard
-   sound pass (mic stays muted), (b) mic and soundboard mix together, or
-   (c) two separate keys — one for voice, one for sounds?
+| # | Question | Answer |
+|---|---|---|
+| Q1 | OS for the player/PTT side | **Windows and Android, Windows first** (order forced by feasibility — see below) |
+| Q2 | Bot access / original files | **No bot can be added** to the servers; originals availability not stated |
+| Q3 | Route | **Cache/extract the server's real soundboard** and interact with it like the real thing — a Windows "add-on"-style surface; Android later, maybe a floating pad |
+| Q4 | PTT semantics | **Sound-only** — while PTT is held, only the soundboard sound is transmitted, never the mic |
+
+**Why Windows first (answering Q1):** Windows has a solved, safe injection
+path — a virtual cable (VB-Cable) plus a global hotkey, no root, no client
+mods. Android's Discord app does not let an app choose the input device, and
+feeding app audio into the mic stream needs root or a Bluetooth headset-mic
+emulation — research-heavy and fragile. The feasible Android story is a
+**floating pad that remote-controls the Windows player** over the LAN; true
+phone-only playback is a separate research spike (PLAN.md R6).
+
+## Chosen direction — Windows v1
+
+1. **Extract (one-time per server).** Read the real soundboard listing out of
+   Discord's own gateway traffic (DevTools → Network → WebSocket → the
+   soundboard-sounds payload) and parse it into a local `library/` of MP3s
+   (CDN URLs) plus a JSON index: name, emoji, volume, source guild. Read-only,
+   no client modification, no user-token automation, no bot.
+2. **The pad (the "add-on").** An always-on-top Windows overlay that mirrors
+   the real soundboard — names, emoji, hotkeys — and plays library entries
+   **only into the virtual cable**. The exact form (standalone overlay vs
+   in-client plugin) is second-round question Q5 below.
+3. **Routing and gating (implements Q4).** Discord's input device is set to
+   the virtual cable once. The mixer keeps the real microphone flowing into
+   the cable so everyday talking is unchanged, **ducks the microphone while a
+   sound plays** so a held PTT carries only the soundboard sound, and never
+   connects system audio to the cable — the no-leak guarantee holds by
+   construction. If Discord-side PTT is used for talking, holding it while the
+   pad fires a clip composes exactly as Q4 describes; an optional macro can
+   hold it for the clip's duration.
+4. **Fail-safes.** A watchdog restores the input device and mixer state if the
+   pad crashes mid-playback, plus a cable-test mode that proves no other audio
+   path exists before first real use.
+
+Not verifiable here: this sandbox has no Windows audio stack and no Discord
+session — device routing, ducking and watchdog behaviour are marked for a live
+acceptance test on the owner's machine (PLAN.md R7).
+
+## Still open — round 2
+
+- **Q5 — shape of the Windows "add-on":** standalone overlay outside Discord
+  (no client modification, recommended) vs a Vencord/BetterDiscord-style
+  in-client plugin (closest to the real soundboard feel, but a client mod and
+  an account risk) vs both.
+- **Q6 — extraction route:** guided DevTools capture (manual once per server,
+  read-only), plugin-based auto-extraction (only if Q5 chooses a mod), or the
+  owner hand-drops original MP3s into the library.
 
 ## Files
 
