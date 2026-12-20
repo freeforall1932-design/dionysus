@@ -1,18 +1,22 @@
 package org.example.saucenao
 
+import android.content.Intent
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.RadioButton
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [27])
+@Config(sdk = [28])
 class MainActivityTest {
     @Test
     fun launchHasNoSelectedImageAndRequiresAnExplicitSearchAction() {
@@ -31,6 +35,21 @@ class MainActivityTest {
 
         assertFalse(searchButton.isEnabled)
         assertTrue(statusViews.isNotEmpty())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun sharingRequiresAnImageAndVpnButtonOpensSystemSettings() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val shareViews = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(shareViews, "Share original image for Google Lens", View.FIND_VIEWS_WITH_TEXT)
+        assertFalse(shareViews.filterIsInstance<Button>().single().isEnabled)
+        val vpnViews = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(vpnViews, "Open VPN settings", View.FIND_VIEWS_WITH_TEXT)
+        vpnViews.filterIsInstance<Button>().single().performClick()
+        val started: Intent = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(Settings.ACTION_VPN_SETTINGS, started.action)
         controller.pause().stop().destroy()
     }
 

@@ -1,12 +1,15 @@
 package org.example.saucenao
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.View
@@ -41,6 +44,10 @@ class MainActivity : Activity() {
     private lateinit var chooseButton: Button
     private lateinit var cropButton: Button
     private lateinit var clearButton: Button
+    private lateinit var vpnStatus: TextView
+    private lateinit var vpnConnect: Button
+    private lateinit var vpnDisconnect: Button
+    private lateinit var shareButton: Button
     private lateinit var searchButton: Button
     private lateinit var cancelButton: Button
     private lateinit var progress: ProgressBar
@@ -98,11 +105,25 @@ class MainActivity : Activity() {
             setTextColor(0xFF201A2C.toInt())
         }, match())
         content.addView(TextView(this).apply {
-            text = "Choose exactly one search service and an image. Nothing is uploaded until you tap Search; the image goes directly to the selected service, never to an intermediate host or unselected providers."
+            text = "Choose one search service and an image. Search sends a resized image to that service only. Sharing the original with another app is a separate action."
             textSize = 15f
             setTextColor(0xFF625B70.toInt())
             setPadding(0, dp(8), 0, dp(10))
         }, match())
+        content.addView(TextView(this).apply {
+            text = "Choose a Proton WireGuard config and connect before searching. A started tunnel does not prove connectivity or unrestricted results. Android lockdown is needed to block traffic outside VPN."
+            textSize = 12f
+            setPadding(0, 0, 0, dp(4))
+        }, match())
+        content.addView(button("Choose Proton WireGuard configuration") { chooseVpnConfig() }, match())
+        vpnConnect = button("Connect VPN") { connectVpn() }
+        content.addView(vpnConnect, match())
+        vpnDisconnect = button("Disconnect VPN") { disconnectVpn() }
+        content.addView(vpnDisconnect, match())
+        vpnStatus = TextView(this).apply { textSize = 12f }
+        content.addView(vpnStatus, match())
+        content.addView(button("Open VPN settings") { openNetworkSettings(Settings.ACTION_VPN_SETTINGS) }, match())
+        content.addView(button("Open network and DNS settings") { openNetworkSettings(Settings.ACTION_WIRELESS_SETTINGS) }, match())
         content.addView(TextView(this).apply {
             text = "Search service"
             textSize = 17f
@@ -169,6 +190,13 @@ class MainActivity : Activity() {
             marginStart = dp(6)
         })
         content.addView(imageActions, match())
+        shareButton = button("Share original image for Google Lens") { shareForLens() }
+        content.addView(shareButton, match())
+        content.addView(TextView(this).apply {
+            text = "Choose Google Lens in the share sheet if available. The original file, not the crop or resized preview, is shared with the app you choose. Results open there, not in this app."
+            textSize = 12f
+            setTextColor(0xFF625B70.toInt())
+        }, match())
 
         content.addView(TextView(this).apply {
             text = "The crop is centered and processed in memory. Clear and choose again to undo it."
@@ -249,7 +277,76 @@ class MainActivity : Activity() {
         providerGroup.check(SearchProvider.SAUCENAO.radioId)
         renderProviderInfo()
         updateControls()
+        renderVpnStatus()
         return scroll
+    }
+
+    private fun chooseVpnConfig() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_VPN_CONFIG)
+    }
+
+    private fun connectVpn() {
+        if (!EmbeddedVpn.hasConfig()) {
+            vpnStatus.text = "Choose a Proton WireGuard configuration first."
+            return
+        }
+        val permission = VpnService.prepare(this)
+        if (permission != null) startActivityForResult(permission, REQUEST_VPN_PERMISSION)
+        else startVpn()
+    }
+
+    private fun startVpn() {
+        vpnStatus.text = "Starting VPN…"
+        vpnConnect.isEnabled = false
+        vpnDisconnect.isEnabled = false
+        EmbeddedVpn.connect(applicationContext) { message ->
+            runOnUiThread { if (!isDestroyed) renderVpnStatus(message) }
+        }
+    }
+
+    private fun disconnectVpn() {
+        vpnStatus.text = "Stopping VPN…"
+        vpnConnect.isEnabled = false
+        vpnDisconnect.isEnabled = false
+        EmbeddedVpn.disconnect(applicationContext) { message ->
+            runOnUiThread { if (!isDestroyed) renderVpnStatus(message) }
+        }
+    }
+
+    private fun renderVpnStatus(message: String = EmbeddedVpn.status()) {
+        vpnStatus.text = message
+        vpnConnect.isEnabled = !EmbeddedVpn.isBusy()
+        vpnDisconnect.isEnabled = !EmbeddedVpn.isBusy() && EmbeddedVpn.isUp()
+    }
+
+    private fun openNetworkSettings(action: String) {
+        try {
+            startActivity(Intent(action))
+        } catch (_: android.content.ActivityNotFoundException) {
+            status.text = "Network settings are unavailable on this device. Open Android Settings manually."
+        }
+    }
+
+    private fun shareForLens() {
+        val uri = selectedUri ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = contentResolver.getType(uri)?.takeIf { it.startsWith("image/", true) } ?: "image/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("Selected image", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(send, "Share original image to Google Lens"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            status.text = "No app is available to share this image. Open Google Lens and select it there."
+        } catch (_: SecurityException) {
+            status.text = "Could not share this image. Choose it again or open it in Google Lens."
+        }
     }
 
     private fun chooseImage() {
@@ -264,6 +361,23 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker to avoid an extra runtime dependency")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_VPN_PERMISSION) {
+            if (resultCode == Activity.RESULT_OK) startVpn()
+            else renderVpnStatus("VPN permission not granted; no tunnel was started.")
+            return
+        }
+        if (requestCode == REQUEST_VPN_CONFIG) {
+            val configUri = data?.data
+            if (resultCode == Activity.RESULT_OK && configUri != null) {
+                vpnStatus.text = "Reading VPN configuration…"
+                vpnConnect.isEnabled = false
+                vpnDisconnect.isEnabled = false
+                EmbeddedVpn.loadConfig(applicationContext, configUri) { message ->
+                    runOnUiThread { if (!isDestroyed) renderVpnStatus(message) }
+                }
+            }
+            return
+        }
         if (requestCode != REQUEST_PICK_IMAGE || resultCode != Activity.RESULT_OK) return
         val uri = data?.data
         if (uri == null) {
@@ -578,6 +692,7 @@ class MainActivity : Activity() {
         cropButton.isEnabled = !busy && hasImage && !isCropped && selectedBitmap?.width != selectedBitmap?.height
         clearButton.isEnabled = !busy && (hasImage || selectedUri != null)
         searchButton.isEnabled = !busy && hasImage
+        shareButton.isEnabled = !busy && hasImage && selectedUri != null
         cancelButton.visibility = if (isSearching) View.VISIBLE else View.GONE
         progress.visibility = if (busy) View.VISIBLE else View.GONE
     }
@@ -615,6 +730,11 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::vpnStatus.isInitialized) renderVpnStatus()
+    }
+
     override fun onStop() {
         if (isSearching) cancelSearch()
         super.onStop()
@@ -635,6 +755,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_PICK_IMAGE = 101
+        private const val REQUEST_VPN_CONFIG = 102
+        private const val REQUEST_VPN_PERMISSION = 103
         private const val STATE_SELECTED_URI = "selected_uri"
         private const val STATE_CROPPED = "selected_image_cropped"
     }
