@@ -1,0 +1,123 @@
+name: android-demo
+
+# A push to a PR branch creates a check on that PR and also makes this newly
+# added workflow runnable before it has landed on the default branch.
+on:
+  push:
+    paths:
+      - "saucenao-android/**"
+      - ".github/workflows/android-demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build APK and run unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: saucenao-android
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+          cache-provider: basic
+          cache-read-only: false
+          cache-cleanup: always
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 35 SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Run unit tests and build debug APK
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon --stacktrace clean testDebugUnitTest assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          gradle_status=${PIPESTATUS[0]}
+          if [[ "$gradle_status" -ne 0 ]]; then
+            diagnostics=$(
+              {
+                awk '/^\* What went wrong:/ { capture=1; count=0 } capture { print; count++; if (count >= 20) exit }' "$RUNNER_TEMP/gradle.log"
+                grep -E '^(FAILURE:|\* What went wrong:|\* Exception is:|\* Try:|e: |w: |> Task .* FAILED|> Execution failed|BUILD FAILED|Failures:|[[:space:]]+Caused by:)' "$RUNNER_TEMP/gradle.log" || true
+                sed -n '/^Failures:/,+15p' "$RUNNER_TEMP/gradle.log"
+              } | awk '!seen[$0]++' | tail -n 45
+            )
+            if [[ -z "$diagnostics" ]]; then
+              diagnostics=$(tail -n 25 "$RUNNER_TEMP/gradle.log")
+            fi
+            failure_summary=$(printf '%s' "$diagnostics" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Gradle build or tests failed::$failure_summary"
+            test_failures=$(python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report_dir = Path("app/build/test-results/testDebugUnitTest")
+          for report in sorted(report_dir.glob("TEST-*.xml")):
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is not None:
+                      detail = " ".join((failure.get("message", "") + " " + (failure.text or "")).split())
+                      print(f"{case.get('classname')}.{case.get('name')}: {detail[:1200]}")
+          PY
+          )
+            if [[ -n "$test_failures" ]]; then
+              test_summary=$(printf '%s' "$test_failures" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+              echo "::error title=Android unit-test failures::$test_summary"
+              {
+                echo '## Android unit-test failures'
+                printf '%s\n' "$test_failures"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            {
+              echo '## Gradle failure details'
+              echo '```text'
+              printf '%s\n' "$diagnostics"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$gradle_status"
+          fi
+
+      - name: Upload Gradle log on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-gradle-log
+          path: ${{ runner.temp }}/gradle.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify debug APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          echo "Debug APK is signed and installable for device testing; the CI debug key may change across runs." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: reverse-image-search-debug-apk
+          path: saucenao-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

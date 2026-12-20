@@ -70,6 +70,17 @@
       "last_verified": "2026-12-16"
     },
     {
+      "id": "projects/gdrive-pdf-rescue",
+      "kind": "project",
+      "layer": "project",
+      "stack": "TypeScript core bundled with esbuild into userscripts/console/extension; jsPDF; node:test harness (no browser needed)",
+      "entry": "projects/gdrive-pdf-rescue/README.md",
+      "read_when": "rescuing a view-only/download-disabled Google Drive/Docs/Classroom PDF, the 1DM Android userscript, the viewer-capture engine (scanner/planner/capture/assemble), or the measured comparison against the collected scripts",
+      "skip_when": "anything other than Google preview PDF capture; do not assume live drive.google.com behaviour is verified (fixtures only, no browser here)",
+      "session_added": "2026-12-10",
+      "last_verified": "2026-12-10"
+    },
+    {
       "id": "research/modding-engines-2026-10-14.md",
       "kind": "research",
       "layer": "reference",
@@ -136,6 +147,17 @@
       "last_verified": "2026-11-27"
     },
     {
+      "id": "projects/browser-visit-archive",
+      "kind": "project",
+      "layer": "project",
+      "stack": "research scaffold only; possible visible browser extension plus local archive; runtime not selected",
+      "entry": "projects/browser-visit-archive/README.md",
+      "read_when": "the task concerns transparent, authorized browser visit logging, offline page snapshots, SPA route states, or USB export",
+      "skip_when": "anything else; no stealth capture, browser-profile extraction, credential collection, or bypass of rental-PC controls",
+      "session_added": "2026-12-13",
+      "last_verified": "2026-12-13"
+    },
+    {
       "id": "projects/indicator-engine",
       "kind": "project",
       "layer": "project",
@@ -156,6 +178,17 @@
       "skip_when": "any other project; do not treat materialized/ checkouts as the source of truth (our diffs in the three layer folders are)",
       "session_added": "2026-12-12",
       "last_verified": "2026-12-12"
+    },
+    {
+      "id": "projects/soundboard-porter",
+      "kind": "project",
+      "layer": "project",
+      "stack": "P0 + P1 shipped: soundboard_porter Python package (gateway-capture parser, CDN downloader, library index + hand-drop indexer) plus the pad subpackage (pure config/keymap/mic-gate/runner/check core; sounddevice duplex mixer, PySide6 overlay, pynput hotkeys behind lazy Windows imports; requirements-windows.txt); 60 offline tests in skills-gate, Windows layers compile-checked only",
+      "entry": "projects/soundboard-porter/README.md",
+      "read_when": "using one server's soundboard sounds in another voice channel without Nitro: the Soundboard API facts and the Nitro-gate question (R1), the P0 capture parser / library format / hand-drop indexer, the P1 pad (run/check/cable-test CLI, VB-Cable setup, mic-ducking mixer, hotkey/overlay behaviour), or the extraction-route research and archive decisions",
+      "skip_when": "any other project; do not treat cross-guild soundboard playback without Nitro as verified (R1 is untested here), and do not build user-token automation or client mods without the owner's explicit ToS-risk acceptance",
+      "session_added": "2026-12-19",
+      "last_verified": "2026-12-19"
     }
   ]
 }

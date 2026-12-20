@@ -1,0 +1,26 @@
+{
+  "op": 0,
+  "s": 42,
+  "t": "SOUNDBOARD_SOUNDS",
+  "d": {
+    "guild_id": "613425648685547541",
+    "soundboard_sounds": [
+      {
+        "name": "Yay",
+        "sound_id": "1106714396018884649",
+        "volume": 1,
+        "emoji_id": "989193655938064464",
+        "emoji_name": null,
+        "available": true
+      },
+      {
+        "name": "bruh",
+        "sound_id": "1234567890123456789",
+        "volume": 0.5,
+        "emoji_id": null,
+        "emoji_name": "\ud83d\ude24",
+        "available": false
+      }
+    ]
+  }
+}
