@@ -8,3 +8,7 @@ fixtures/private/
 *.safetensors
 *.gguf
 *.ckpt
+# pip build/install artifacts (B-5: `pip install -e .` egg-info, wheels)
+*.egg-info/
+build/
+dist/

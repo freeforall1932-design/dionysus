@@ -19,6 +19,14 @@ Contract:
 * **One mode per run (B-3)**: ``--mode bar|mosaic|blur`` (or ``manual`` for
   sidecar-driven runs) is recorded in the report; mixed damage is never
   silently routed within a run.
+* **Config file (B-4)**: ``--config file.json`` supplies defaults;
+  precedence is explicit flag > config file > built-in default. Unknown
+  keys fail fast with exit code 2.
+* **Suggestion review queue (B-6)**: with ``--vision-url`` +
+  ``--suggest-masks``, images *without* a sidecar mask get their vision
+  suggestions exported under ``<out_dir>/suggestions/`` (mask proposal +
+  overlay + JSON) for a human to approve. Nothing in this run reads those
+  files back — approval stays a manual re-run.
 * Failures are isolated per file (continue-on-error); exit code 1 if any
   file failed, 2 for usage/setup errors, 130 on interrupt.
 """
@@ -33,9 +41,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .adapters import ComfyUIInpaint, KoboldCppInpaint
+from .config import ConfigError, load_cli_defaults
 from .scheduler import Job, SequentialScheduler
 from .vision import VisionSuggester
 
@@ -81,6 +90,82 @@ def _find_mask(image: Path) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def _suggestion_dict(suggestion) -> dict:
+    """Serialize a VisionSuggestion for report.json / suggestion JSON."""
+    return {
+        "regions": [
+            {"x": r.x, "y": r.y, "w": r.w, "h": r.h,
+             "kind": r.kind, "confidence": r.confidence}
+            for r in suggestion.regions
+        ],
+        "prompt": suggestion.prompt,
+        "notes": suggestion.notes,
+    }
+
+
+def _proposal_mask(size: tuple[int, int], regions) -> Image.Image:
+    """Draw suggested regions as an ``L`` mask — a *proposal* for review.
+
+    Deliberately not ``VisionSuggestion.to_mask``: that helper is reserved
+    for the post-approval path (vision.py contract). These artifacts are
+    shown to a human *before* approval, so they must not go through the
+    approval API. Regions are clipped to ``size``.
+    """
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    width, height = size
+    for region in regions:
+        x0 = max(0, min(region.x, width))
+        y0 = max(0, min(region.y, height))
+        x1 = max(0, min(region.x + region.w, width))
+        y1 = max(0, min(region.y + region.h, height))
+        if x1 > x0 and y1 > y0:
+            draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=255)
+    return mask
+
+
+def _export_suggestions(image: Path, out_dir: Path, suggestion) -> list[str]:
+    """Write review artifacts for an unmasked image (B-6).
+
+    The exported mask PNG is a *proposal*: a human reviews it (overlay +
+    JSON alongside) and approves it by placing it next to the source as a
+    sidecar, then re-runs. Nothing in this run reads these files back.
+    Returns paths relative to ``out_dir``.
+    """
+    dest = out_dir / "suggestions"
+    dest.mkdir(parents=True, exist_ok=True)
+    with Image.open(image) as im:
+        im.load()
+        size = im.size
+        overlay = im.convert("RGB")
+    mask = _proposal_mask(size, suggestion.regions)
+    mask_path = dest / f"{image.stem}.suggestion.mask.png"
+    mask.save(mask_path, format="PNG")
+    draw = ImageDraw.Draw(overlay)
+    width = max(2, size[0] // 400)
+    for region in suggestion.regions:
+        x0, y0, x1, y1 = region.bbox
+        draw.rectangle([x0, y0, x1 - 1, y1 - 1],
+                       outline=(255, 0, 0), width=width)
+    overlay_path = dest / f"{image.stem}.suggestion.png"
+    overlay.save(overlay_path, format="PNG")
+    json_path = dest / f"{image.stem}.suggestion.json"
+    json_path.write_text(
+        json.dumps(
+            {"source": image.name, "applied": False,
+             "note": "proposal only — approve by copying the mask next to "
+                     "the source as a sidecar, then re-run",
+             **_suggestion_dict(suggestion)},
+            indent=2, ensure_ascii=False,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    return [
+        p.relative_to(out_dir).as_posix()
+        for p in (mask_path, overlay_path, json_path)
+    ]
 
 
 def _load_previous(report_path: Path) -> dict[str, dict]:
@@ -185,6 +270,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="vision model name (default: %(default)s)")
     vision.add_argument("--vision-timeout", type=float, default=30.0,
                         help="vision request seconds (default: %(default)s)")
+    vision.add_argument("--suggest-masks", action="store_true",
+                        help="images WITHOUT a sidecar mask: export vision "
+                             "suggestions to <out_dir>/suggestions/ as "
+                             "review artifacts (mask proposal + overlay + "
+                             "JSON); never applied in this run")
+    parser.add_argument(
+        "--config", type=Path, default=None,
+        help="JSON config file (see config.example.json); explicit flags "
+             "override it, unknown keys exit 2",
+    )
     return parser
 
 
@@ -213,7 +308,23 @@ def _build_endpoint(args, parser: argparse.ArgumentParser):
 # --------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
+    # Config layer (B-4): applied as argparse defaults BEFORE parsing, so
+    # any flag the user actually typed still wins (flag > file > default).
+    if not any(a in ("-h", "--help") for a in argv):
+        pre = argparse.ArgumentParser(add_help=False)
+        pre.add_argument("--config", type=Path, default=None)
+        try:
+            pre_args, _ = pre.parse_known_args(argv)
+        except SystemExit as exc:  # --config without a value
+            return int(exc.code or 2)
+        if pre_args.config is not None:
+            try:
+                parser.set_defaults(**load_cli_defaults(pre_args.config))
+            except ConfigError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
     args = parser.parse_args(argv)
     try:
         return _run(args, parser)
@@ -279,25 +390,21 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         else {"url": args.vision_url, "model": args.vision_model}
     )
 
-    def _inspect(image_path: Path) -> tuple[dict | None, str | None]:
-        """Record a suggestion (or its failure) — never a mask."""
+    def _inspect(image_path: Path) -> tuple[dict | None, str | None, object | None]:
+        """Record a suggestion (or its failure) — never a mask.
+
+        Returns ``(serialized, error, suggestion_object)``; the object is
+        only used by the review-queue export, never as a mask here.
+        """
         if suggester is None:
-            return None, None
+            return None, None, None
         try:
             with Image.open(image_path) as im:
                 im.load()
                 suggestion = suggester.suggest(im)
-            return {
-                "regions": [
-                    {"x": r.x, "y": r.y, "w": r.w, "h": r.h,
-                     "kind": r.kind, "confidence": r.confidence}
-                    for r in suggestion.regions
-                ],
-                "prompt": suggestion.prompt,
-                "notes": suggestion.notes,
-            }, None
+            return _suggestion_dict(suggestion), None, suggestion
         except Exception as exc:  # advisory layer: record, never crash/blocked
-            return None, f"{type(exc).__name__}: {exc}"
+            return None, f"{type(exc).__name__}: {exc}", None
 
     # build jobs + immediate skips/no-mask entries
     results: list[dict] = []
@@ -313,7 +420,11 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             "output": out_name,
         }
         if mask_file is None:
-            suggestion, vision_error = _inspect(image)
+            suggestion, vision_error, suggestion_obj = _inspect(image)
+            exported = None
+            if (args.suggest_masks and suggestion_obj is not None
+                    and suggestion_obj.regions):
+                exported = _export_suggestions(image, out_dir, suggestion_obj)
             results.append({
                 **base_entry, "status": "no_mask", "ok": False,
                 "verified": False, "attempts": 0, "elapsed_s": 0.0,
@@ -322,6 +433,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 "changed_inside": None, "error": "no sidecar mask found",
                 "error_type": "no_mask", "cancelled": False,
                 "suggestion": suggestion, "vision_error": vision_error,
+                "suggestion_export": exported,
             })
             continue
         output = out_dir / out_name
@@ -336,6 +448,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 "changed_inside": previous[image.name].get("changed_inside"),
                 "error": None, "error_type": None, "cancelled": False,
                 "suggestion": None, "vision_error": None,
+                "suggestion_export": None,
             })
             continue
         pending[image.name] = _inspect(image)  # advisory; never a mask
@@ -363,7 +476,8 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     for job in jobs:
         result = by_label.get(job.label)
         mask_rel = job.mask_file.relative_to(in_dir).as_posix()
-        suggestion, vision_error = pending.get(job.source.name, (None, None))
+        suggestion, vision_error, _ = pending.get(
+            job.source.name, (None, None, None))
         entry = {
             "source": job.source.name,
             "mask": mask_rel,
@@ -375,6 +489,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             "changed_outside": None, "changed_inside": None,
             "error": None, "error_type": None, "cancelled": False,
             "suggestion": suggestion, "vision_error": vision_error,
+            "suggestion_export": None,
         }
         if result is None or not result.ok:
             status = "failed"
@@ -407,6 +522,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         "version": REPORT_VERSION,
         "mode": args.mode,
         "endpoint": endpoint_name,
+        "config": None if args.config is None else str(args.config),
         "vision": vision_info,
         "in_dir": str(in_dir),
         "out_dir": str(out_dir),
@@ -438,6 +554,9 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             line += f": {entry['error_type']}: {entry['error']}"
         elif entry["status"] == "no_mask":
             line += ": no sidecar mask found"
+            if entry.get("suggestion_export"):
+                line += (f" ({len(entry['suggestion_export'])} suggestion "
+                         f"file(s) in suggestions/)")
         elif entry["status"] == "skipped":
             line += ": verified output unchanged"
         print(line)

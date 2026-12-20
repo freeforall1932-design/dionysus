@@ -1,4 +1,4 @@
-"""End-to-end batch CLI tests on a fixture folder (CP-2 / BACKLOG B-1..B-3).
+"""End-to-end batch CLI tests on a fixture folder (CP-2 / BACKLOG B-1..B-6).
 
 Everything runs against a scripted fake KoboldCpp on 127.0.0.1: folder in →
 folder out + report.json, source immutability, skip-if-verified re-runs,
@@ -302,6 +302,122 @@ class TestCliVisionIsAdvisory(unittest.TestCase):
         entry = report["results"][0]
         self.assertIsNone(entry["suggestion"])
         self.assertIsNone(entry["vision_error"])
+
+
+class TestSuggestMasksReviewQueue(unittest.TestCase):
+    """B-6: ``--suggest-masks`` exports review artifacts for images with
+    no sidecar mask — a proposal for a human, never read back in the same
+    run, and masked images are unaffected."""
+
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.in_dir = self.root / "in"
+        self.out_dir = self.root / "out"
+        _save_png(self.in_dir / "a.png", GREEN)
+        _save_mask(self.in_dir / "a.mask.png", rect=(20, 20, 40, 40))
+        _save_png(self.in_dir / "c.png", GREEN)  # no mask → review queue
+        self.counter: dict = {}
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _read_report(self) -> dict:
+        return json.loads((self.out_dir / "report.json").read_text())
+
+    @staticmethod
+    def _vision_handler(method, path, body, headers):
+        content = (
+            '{"regions":[{"x":5,"y":5,"w":20,"h":15,"kind":"mosaic",'
+            '"confidence":0.9}],"prompt":"box","notes":"review me"}'
+        )
+        return 200, "application/json", _completion(content)
+
+    @staticmethod
+    def _empty_vision_handler(method, path, body, headers):
+        content = (
+            '{"regions":[],"prompt":null,"notes":"looks fine"}'
+        )
+        return 200, "application/json", _completion(content)
+
+    def test_export_for_unmasked_only_and_never_applied(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(self._vision_handler) as vision:
+            code = _run_cli(
+                self.in_dir, self.out_dir,
+                "--url", inpaint.base_url,
+                "--vision-url", vision.base_url,
+                "--suggest-masks",
+            )
+        self.assertEqual(code, 0)
+
+        report = self._read_report()
+        by = {e["source"]: e for e in report["results"]}
+
+        # masked image: normal repair, no export
+        self.assertEqual(by["a.png"]["status"], "ok")
+        self.assertIsNone(by["a.png"]["suggestion_export"])
+
+        # unmasked image: no_mask status, three review files listed
+        self.assertEqual(by["c.png"]["status"], "no_mask")
+        self.assertEqual(by["c.png"]["suggestion_export"], [
+            "suggestions/c.suggestion.mask.png",
+            "suggestions/c.suggestion.png",
+            "suggestions/c.suggestion.json",
+        ])
+        # …and NOT applied: no output image for c.png
+        self.assertFalse((self.out_dir / "c.png").exists())
+
+        # proposal mask: L-mode, image-sized, region white / rest black
+        mask = Image.open(self.out_dir / "suggestions" / "c.suggestion.mask.png")
+        self.assertEqual(mask.mode, "L")
+        self.assertEqual(mask.size, (64, 64))
+        self.assertEqual(mask.getpixel((10, 10)), 255)  # inside region
+        self.assertEqual(mask.getpixel((50, 50)), 0)    # outside region
+        overlay = Image.open(self.out_dir / "suggestions" / "c.suggestion.png")
+        self.assertEqual(overlay.size, (64, 64))
+        payload = json.loads(
+            (self.out_dir / "suggestions" / "c.suggestion.json").read_text())
+        self.assertFalse(payload["applied"])
+        self.assertEqual(payload["source"], "c.png")
+        self.assertEqual(len(payload["regions"]), 1)
+
+        # sources untouched
+        self.assertTrue((self.in_dir / "c.png").is_file())
+        self.assertFalse((self.in_dir / "c.suggestion.mask.png").exists())
+
+    def test_without_flag_no_suggestion_dir(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(self._vision_handler) as vision:
+            _run_cli(self.in_dir, self.out_dir,
+                     "--url", inpaint.base_url,
+                     "--vision-url", vision.base_url)
+        report = self._read_report()
+        by = {e["source"]: e for e in report["results"]}
+        self.assertIsNone(by["c.png"]["suggestion_export"])
+        self.assertFalse((self.out_dir / "suggestions").exists())
+        # the advisory record itself is unchanged
+        self.assertEqual(len(by["c.png"]["suggestion"]["regions"]), 1)
+
+    def test_flag_without_vision_url_writes_nothing(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint:
+            code = _run_cli(self.in_dir, self.out_dir,
+                            "--url", inpaint.base_url, "--suggest-masks")
+        self.assertEqual(code, 0)
+        self.assertFalse((self.out_dir / "suggestions").exists())
+
+    def test_empty_regions_export_nothing(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(self._empty_vision_handler) as vision:
+            _run_cli(self.in_dir, self.out_dir,
+                     "--url", inpaint.base_url,
+                     "--vision-url", vision.base_url,
+                     "--suggest-masks")
+        report = self._read_report()
+        by = {e["source"]: e for e in report["results"]}
+        self.assertEqual(by["c.png"]["suggestion"]["regions"], [])
+        self.assertIsNone(by["c.png"]["suggestion_export"])
+        self.assertFalse((self.out_dir / "suggestions").exists())
 
 
 if __name__ == "__main__":

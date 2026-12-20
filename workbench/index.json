@@ -62,7 +62,7 @@
       "id": "projects/redraw-harness",
       "kind": "project",
       "layer": "project",
-      "stack": "Python 3.11 + Pillow-only; foundation core + KoboldCpp/ComfyUI adapters + sequential scheduler + batch CLI (skip-if-verified) + advisory vision (never auto-applied) + Translator-shaped integration slot + synthetic-damage benchmark fixtures/scoring, 127 tests vs fake local servers; live model, slot wiring, and GPU/VRAM numbers not verified yet",
+      "stack": "Python 3.11 + Pillow-only; foundation core + KoboldCpp/ComfyUI adapters + sequential scheduler + batch CLI (skip-if-verified, --config precedence flag>file>default, --suggest-masks review queue) + advisory vision (never auto-applied) + Translator-shaped integration slot (D-5/D-6 standalone :5010) + synthetic-damage benchmark fixtures/scoring + pip install (redraw/redraw-slot) + GitHub Actions CI, 151 tests vs fake local servers; live model, slot wiring, and GPU/VRAM numbers not verified yet",
       "entry": "projects/redraw-harness/README.md",
       "read_when": "the task is localized 2D manga/anime redraw, mask preservation, dual model API endpoints, offline inpainting feasibility, or wiring nh-dw-2.0/koboldcpp to the redraw slot (cross-repo contract in INTEGRATION.md)",
       "skip_when": "any other project; do not treat a model, ControlNet, GPU budget, or installer as verified before a real benchmark",

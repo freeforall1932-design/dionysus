@@ -1,6 +1,6 @@
 # PLAN — redraw-harness
 
-**Status:** CP-0…CP-4 done; **CP-3 API + CP-5 fixtures/runner prepared** (127 tests on fake endpoints; awaiting owner: slot/port decision, GPU + checkpoints) · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
+**Status:** CP-0…CP-4 done; **CP-3 API + CP-5 fixtures/runner prepared**; standalone hardened — config file (B-4), pip install with console scripts (B-5), suggestion review queue (B-6), GitHub Actions CI (P-2) — 151 tests on fake endpoints; slot/port decided (D-5…D-7); remaining: nh-dw wiring (I-3), GPU benchmark (CP-5), Aletheia baseline (CP-6) · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
 
 **Date checked:** 2026-12-16 · **Owner of execution:** Arena agent session · **This repo role:** in-repo companion under `workbench/projects/redraw-harness/`
 
@@ -58,6 +58,8 @@ Key invariants, each pinned by a test in `tests/`:
 | D-5 | The redraw slot is a **standalone process** (`redraw_harness.server`), not folded into the KoboldCpp fork's `webui.py` | 2026-12-16 | Owner delegated the decision ("decide it here"). Both target repos consume redraw; neither should own it; standalone keeps the fork untouched and allows ComfyUI as a backend. Full rationale + contracts: [INTEGRATION.md](INTEGRATION.md). |
 | D-6 | Slot defaults to **`127.0.0.1:5010`**, token optional (`--token`); nh-dw gets a third slot ("Redraw") next to Translator/Librarian | 2026-12-16 | 5001/5002 are taken (KoboldCpp / Translator); 5010 is a convention, `--port` overrides. Owner may rename the port later without breaking the contract (URL is configuration). |
 | D-7 | Component name **redraw** (folder `redraw-harness`, package `redraw_harness`, slot id `redraw`, `/api/redraw`, `X-Redraw-Token`) | 2026-12-16 | Owner: "let's call it redraw" — one label for both downstream repo sessions. |
+| D-8 | Config precedence **explicit flag > config file > built-in default**; `--config` accepted by both `cli` and `server` (slot block); unknown/invalid keys fail fast (exit 2) | 2026-12-16 | Applied via `argparse.set_defaults` before parsing so explicit flags always win; loader accepts flat CLI keys *and* the illustrative `config.example.json` blocks (B-4). The example file is load-tested so docs cannot drift. |
+| D-9 | Install surface: `pip install .` → `redraw` / `redraw-slot`; requires-python **≥3.11**; CI matrix 3.11/3.12/3.13 on GitHub Actions | 2026-12-16 | tomllib in the packaging test sets the floor (D-1 keeps runtime Pillow-only); P-2 CI proves a fresh-environment install — the checks this sandbox cannot run (owner asked for GitHub-side install/tests). |
 
 ## What changed from the original brief
 
@@ -72,5 +74,6 @@ handoff stack remains the CP-5 candidate, not a CP-0 requirement.
 - Live KoboldCpp/ComfyUI calls, model quality, and peak VRAM (no GPU, no
   weights in this sandbox) — CP-1 tests use fake HTTP servers only.
 - Aletheia Lens runs (Windows GUI package) — CP-6.
-- Whether the owner wants a separate HTTP port/slot for CP-3 — open owner
-  question, logged as `human` state above; no wiring happens before it.
+- Whether the owner wants a separate HTTP port/slot for CP-3 — **decided**
+  (D-5/D-6: standalone slot, `127.0.0.1:5010`); what remains is I-3, the
+  nh-dw extension call site, which lives in the *other* repo.

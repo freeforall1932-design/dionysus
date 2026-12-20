@@ -1,9 +1,10 @@
 """Integration slot (CP-3): a local HTTP API shaped like the Translator slot
 that nh-dw-2.0 already talks to.
 
-**Status: prepared, not wired.** The owner confirms the slot/port before any
-extension points at it (PLAN CP-3); this module makes that a config choice,
-not a coding task. The contract mirrors ``koboldcpp/concedo/manga-translator``:
+**Status: contract decided (D-5/D-6), wiring pending the nh-dw session.**
+Standalone process on ``127.0.0.1:5010`` by default; ``--config`` reads the
+``slot`` block from ``config.example.json`` (flag > file > default). The
+contract mirrors ``koboldcpp/concedo/manga-translator``:
 
 * ``GET /api/extra/version`` → instant health, no backend probing:
   ``{"result":"RedrawHarness","version":"…","slot":"redraw"}``
@@ -33,12 +34,14 @@ import threading
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from PIL import Image
 
 from .adapters import KoboldCppInpaint
 from .composite import PreservationError, canonicalize
+from .config import ConfigError, load_slot_defaults
 from .endpoints import InpaintEndpoint
 from .errors import EndpointError
 from .mask import MaskError
@@ -300,22 +303,41 @@ class RedrawSlot:
 # --------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(
         prog="python -m redraw_harness.server",
         description="Run the redraw integration slot (Translator-shaped HTTP "
-                    "API). Slot/port are owner decisions — defaults bind "
-                    "localhost with an ephemeral port for dry runs.",
+                    "API). Defaults bind localhost on port 5010 (D-6); "
+                    "--config reads the slot block from a config file "
+                    "(flag > file > default).",
     )
+    parser.add_argument("--config", type=Path, default=None,
+                        help="JSON config file; reads the slot block "
+                             "(host/port/token, D-6)")
     parser.add_argument("--url", default="http://127.0.0.1:5001",
                         help="inpaint backend base URL (default: %(default)s)")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=0,
-                        help="slot port; 0 = ephemeral (default: %(default)s)")
+    parser.add_argument("--port", type=int, default=5010,
+                        help="slot port (D-6 default: %(default)s; "
+                             "0 = ephemeral for dry runs)")
     parser.add_argument("--token", default=None,
                         help="optional shared secret (X-Redraw-Token)")
     parser.add_argument("--context-px", type=int, default=64)
     parser.add_argument("--margin-px", type=int, default=0)
     parser.add_argument("--feather-px", type=float, default=0.0)
+    if not any(a in ("-h", "--help") for a in argv):
+        pre = argparse.ArgumentParser(add_help=False)
+        pre.add_argument("--config", type=Path, default=None)
+        try:
+            pre_args, _ = pre.parse_known_args(argv)
+        except SystemExit as exc:  # --config without a value
+            return int(exc.code or 2)
+        if pre_args.config is not None:
+            try:
+                parser.set_defaults(**load_slot_defaults(pre_args.config))
+            except ConfigError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
     args = parser.parse_args(argv)
 
     slot = RedrawSlot(

@@ -60,12 +60,17 @@ the contract: `koboldcpp/concedo/manga-translator/README.md`).
 http://127.0.0.1:5010        (default; owner may override with --port)
 ```
 
-Start it with:
+Start it with (port already defaults to 5010 per D-6):
 
 ```sh
 python -m redraw_harness.server --url http://127.0.0.1:5001 \
-  --port 5010 [--token <secret>]
+  [--port 5010] [--token <secret>]
+# equivalently, after `pip install .` in this folder:
+redraw-slot --config config.example.json [--token <secret>]
 ```
+
+Config precedence everywhere: explicit flag > `--config` file > built-in
+default; unknown config keys exit 2 (B-4/D-8).
 
 ### Endpoints
 
@@ -166,14 +171,17 @@ user approval**, and a dead vision URL never blocks inpaint.
 
 | Path | What |
 |---|---|
-| [PLAN.md](PLAN.md) | checkpoint table CP-0…CP-6, gates, decision log D-1…D-7 |
-| [BACKLOG.md](BACKLOG.md) | task IDs I-1…I-3, V-1…V-3 with statuses |
+| [PLAN.md](PLAN.md) | checkpoint table CP-0…CP-6, gates, decision log D-1…D-9 |
+| [BACKLOG.md](BACKLOG.md) | task IDs B-1…B-6, I-1…I-3, V-1…V-3, P-1…P-2 with statuses |
 | `redraw_harness/server.py` | the nh-dw-facing slot (this contract, implemented) |
 | `redraw_harness/adapters.py` | KoboldCpp + ComfyUI backends (the koboldcpp-facing contract, implemented) |
 | `redraw_harness/vision.py` | optional suggestion layer |
 | `redraw_harness/cli.py` | batch folder tool (standalone use) |
+| `redraw_harness/config.py` | `--config` loader for cli + slot (B-4) |
 | `redraw_harness/fixtures.py`, `benchmark.py` | CP-5 benchmark (prepared; needs owner GPU) |
-| `tests/` | 127 tests, all against fake local servers |
+| `pyproject.toml` | `pip install .` → `redraw` / `redraw-slot` (B-5) |
+| `.github/workflows/redraw-harness.yml` (repo root) | CI: pip install + 151 tests on Py 3.11–3.13 (P-2) |
+| `tests/` | 151 tests, all against fake local servers |
 
 Verify any time:
 

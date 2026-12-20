@@ -1,12 +1,16 @@
 # Redraw Harness — localized 2D image repair
 
+[![redraw-harness](https://github.com/freeforall1932-design/dionysus/actions/workflows/redraw-harness.yml/badge.svg)](https://github.com/freeforall1932-design/dionysus/actions/workflows/redraw-harness.yml)
+
 **Status:** foundation + adapters + batch CLI + advisory vision implemented,
-integration slot + benchmark fixtures/runner **prepared**
-(`redraw_harness` package: KoboldCpp/ComfyUI endpoint adapters, sequential
-scheduler, folder CLI with skip-if-verified re-runs, suggestions-only vision
-layer, Translator-shaped HTTP slot, synthetic-damage benchmark; 127 unit
-tests green against fake local HTTP servers); no live model call, no slot
-wiring, no GPU measurement yet.
+integration slot + benchmark fixtures/runner **prepared**, standalone
+hardened — **config file, `pip install` with console scripts, GitHub
+Actions CI** (`redraw_harness` package: KoboldCpp/ComfyUI endpoint
+adapters, sequential scheduler, folder CLI with skip-if-verified re-runs,
+suggestions-only vision layer with a review-queue export, Translator-shaped
+HTTP slot, synthetic-damage benchmark; 151 unit tests green against fake
+local HTTP servers); no live model call, no slot wiring, no GPU measurement
+yet.
 Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
 
 **Date:** 2026-12-16
@@ -51,22 +55,31 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
   `scheduler` (`SequentialScheduler`: timeout, cancel, retry-once, continue-on-error),
   `cli` (`python -m redraw_harness.cli <in_dir> -o <out_dir>`: sidecar masks →
   verified PNGs + `report.json`, skip-if-verified re-runs, `--mode` per run,
-  optional `--vision-url` suggestions), `vision` (OpenAI-compatible
+  optional `--vision-url` suggestions, `--config` defaults,
+  `--suggest-masks` review export), `vision` (OpenAI-compatible
   suggester; suggestions are inert until explicitly approved — `to_mask` is
   the approval-gated step, and vision failures never block inpaint),
   `server` (Translator-shaped integration slot: health, CORS, token auth,
-  `POST /api/redraw` → verified PNG — prepared, owner names the port),
-  `fixtures` + `benchmark` (mask-scoped bar/blur/mosaic damage with
-  irregular blobs; inside-mask PSNR/MAE scoring vs pristine; VRAM hook that
-  returns None without CUDA — prepared, live numbers need the owner's GPU).
-- `tests/` — 127 unit tests: the hostile-endpoint proof that outside-mask
+  `POST /api/redraw` → verified PNG — contract decided, D-5/D-6: standalone
+  process on `127.0.0.1:5010`, `--config` reads the slot block),
+  `config` (`--config file.json` for cli and server: flag > file > default,
+  unknown keys exit 2), `fixtures` + `benchmark` (mask-scoped bar/blur/mosaic
+  damage with irregular blobs; inside-mask PSNR/MAE scoring vs pristine;
+  VRAM hook that returns None without CUDA — prepared, live numbers need the
+  owner's GPU).
+- `tests/` — 151 unit tests: the hostile-endpoint proof that outside-mask
   pixels stay byte-identical, scripted fake-HTTP-server coverage of both
   adapters, the scheduler, the vision layer and the integration slot, plus
-  fixture-folder end-to-end CLI runs and benchmark scoring
+  fixture-folder end-to-end CLI runs (config precedence, suggestion review
+  queue), packaging metadata, and benchmark scoring
   (no network beyond 127.0.0.1, no model, no GPU).
-- [config.example.json](config.example.json) — illustrative two-endpoint setup;
-  there is no config parser yet.
+- [config.example.json](config.example.json) — illustrative two-endpoint
+  setup; loads through `--config` (flat CLI keys and these blocks both work).
+- [pyproject.toml](pyproject.toml) — `pip install .` → `redraw` +
+  `redraw-slot` console scripts; Pillow-only, Python ≥3.11.
 - `requirements.txt` — sole dependency: `Pillow>=10.0` (decision D-1).
+- `.github/workflows/redraw-harness.yml` — CI (P-2): fresh-env pip install
+  + the full suite + entry-point smoke test on Python 3.11/3.12/3.13.
 - `.gitignore` — keeps `.venv`, model weights, private artwork, and outputs out
   of Git.
 
@@ -77,6 +90,38 @@ cd workbench/projects/redraw-harness
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
+
+Install as a tool (gives the `redraw` and `redraw-slot` commands):
+
+```sh
+cd workbench/projects/redraw-harness
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install .
+.venv/bin/redraw --help
+```
+
+## Config file
+
+`--config file.json` supplies defaults for both entry points; precedence is
+**explicit flag > config file > built-in default** (the file is applied via
+`argparse.set_defaults`, so anything you type on the command line wins).
+Unknown or mistyped keys are rejected with exit code 2 instead of silently
+falling back.
+
+```sh
+redraw <in_dir> -o <out_dir> --config config.example.json
+redraw-slot --config config.example.json          # slot block: 127.0.0.1:5010
+```
+
+Accepted shapes (both may appear in one file; flat keys win over blocks):
+
+- **flat CLI keys** — `url`, `endpoint`, `mode`, `timeout`, `retries`,
+  `context_px`, `margin_px`, `feather_px`, `vision_url`, … (exact flag names)
+- **illustrative blocks** — `endpoints.inpaint.{url,adapter,workflow,…}`,
+  `endpoints.vision.{url,model}`, `execution.{timeout_seconds,retries}`,
+  `preservation.{context_px,margin_px,feather_px}`, and for the server the
+  `slot.{host,port,token}` block (D-6)
 
 ## Preservation contract
 
@@ -137,27 +182,34 @@ servers, the CLI processes fixture folders end-to-end with skip-if-verified
 re-runs, and `--vision-url` only ever records suggestions — see PLAN
 CP-0…CP-4 and `tests/`. Remaining, in order:
 
-1. **CP-3** — integration HTTP slot (owner confirms slot/port; the API
-   itself is prepared and tested locally).
+1. **CP-3/I-3** — integration HTTP slot: contract decided (D-5…D-7) and
+   tested locally; remaining work is the nh-dw-2.0 call site in the other
+   repo, per [INTEGRATION.md](INTEGRATION.md).
 2. **CP-5/CP-6** — benchmark Aletheia Lens as an existing automatic-batch
    baseline, then compare the selected checkpoint on synthetic black bars,
    blur, and mosaic, including irregular masks, at realistic image sizes and
    on the target GPU (first live KoboldCpp/ComfyUI call happens here;
    fixtures and runner prepared, VRAM measurement needs the GPU).
 
-Batch usage once an endpoint is up:
+Batch usage once an endpoint is up (config file optional; flags win):
 
 ```sh
-python -m redraw_harness.cli <in_dir> -o <out_dir> \
-  --url http://127.0.0.1:5001 --mode mosaic
+redraw <in_dir> -o <out_dir> --config config.example.json --mode mosaic
 ```
 
-Integration slot (prepared — the owner confirms host/port/token, then the
-extension points at it):
+Images without a sidecar mask are recorded `no_mask` and left alone. To
+route vision's suggestions through a human review step instead of dropping
+them, add `--suggest-masks`: each unmasked image gets
+`<out_dir>/suggestions/<stem>.suggestion.{mask.png,png,json}` — a
+**proposal** (never applied in that run). Approve one by copying it next to
+the source as `<stem>.mask.png`, then re-run.
+
+Integration slot (contract decided: standalone, `127.0.0.1:5010` by
+default; token optional):
 
 ```sh
-python -m redraw_harness.server --url http://127.0.0.1:5001 \
-  --port <owner-slot-port> --token <optional-secret>
+redraw-slot --config config.example.json --token <optional-secret>
+# or explicitly: redraw-slot --url http://127.0.0.1:5001 --port 5010
 ```
 
 No project code or model weights were copied from external repositories.
