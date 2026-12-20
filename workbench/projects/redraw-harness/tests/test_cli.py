@@ -1,0 +1,215 @@
+"""End-to-end batch CLI tests on a fixture folder (CP-2 / BACKLOG B-1..B-3).
+
+Everything runs against a scripted fake KoboldCpp on 127.0.0.1: folder in →
+folder out + report.json, source immutability, skip-if-verified re-runs,
+tamper → reprocess, one explicit mode, failure isolation, and the
+refuse-to-write-into-source guard. No network, no model.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image
+
+from redraw_harness.cli import main
+from tests.fake_server import FakeServer
+
+GREEN = (0, 200, 0, 255)
+BLUE = (0, 0, 255, 255)
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _save_png(path: Path, color, size=(64, 64)) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGBA", size, color).save(path, format="PNG")
+
+
+def _save_mask(path: Path, rect=(20, 20, 40, 40), size=(64, 64)) -> None:
+    mask = Image.new("L", size, 0)
+    for x in range(rect[0], rect[2]):
+        for y in range(rect[1], rect[3]):
+            mask.putpixel((x, y), 255)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mask.save(path, format="PNG")
+
+
+def _kobold_handler(counter: dict):
+    def handler(method, path, body, headers):
+        import base64
+        import json as json_mod
+
+        payload = json_mod.loads(body)
+        counter["requests"] = counter.get("requests", 0) + 1
+        size = (payload["width"], payload["height"])
+        buf = io.BytesIO()
+        Image.new("RGB", size, (0, 0, 255)).save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return 200, "application/json", json_mod.dumps({"images": [b64]}).encode()
+
+    return handler
+
+
+def _run_cli(in_dir: Path, out_dir: Path, *extra: str) -> int:
+    return main([str(in_dir), "-o", str(out_dir), "--timeout", "20",
+                 "--retries", "0", *extra])
+
+
+class TestBatchCli(unittest.TestCase):
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.in_dir = self.root / "in"
+        self.out_dir = self.root / "out"
+        # a.png: sidecar mask next to it
+        _save_png(self.in_dir / "a.png", GREEN)
+        _save_mask(self.in_dir / "a.mask.png")
+        # b.png: mask in masks/ subfolder
+        _save_png(self.in_dir / "b.png", GREEN)
+        _save_mask(self.in_dir / "masks" / "b.png")
+        # c.png: no mask at all
+        _save_png(self.in_dir / "c.png", GREEN)
+        # stray sidecar without an image: must not be treated as an input
+        _save_mask(self.in_dir / "orphan.mask.png")
+        self.counter: dict = {}
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _read_report(self) -> dict:
+        return json.loads((self.out_dir / "report.json").read_text())
+
+    def _status_map(self, report: dict) -> dict:
+        return {e["source"]: e["status"] for e in report["results"]}
+
+    def test_processes_folder_writes_report_and_never_touches_sources(self):
+        before = {p.name: _sha256(p) for p in self.in_dir.rglob("*") if p.is_file()}
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url,
+                            "--mode", "mosaic")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.counter["requests"], 2)  # a + b, c has no mask
+
+        report = self._read_report()
+        self.assertEqual(report["mode"], "mosaic")
+        self.assertEqual(report["counts"],
+                         {"ok": 2, "skipped": 0, "failed": 0, "no_mask": 1})
+        statuses = self._status_map(report)
+        self.assertEqual(statuses, {"a.png": "ok", "b.png": "ok", "c.png": "no_mask"})
+        self.assertNotIn("orphan.mask.png", statuses)
+
+        # outputs verified: blue inside the mask rect, original green outside
+        for name in ("a.png", "b.png"):
+            out = Image.open(self.out_dir / name).convert("RGBA")
+            self.assertEqual(out.getpixel((30, 30)), BLUE)
+            self.assertEqual(out.getpixel((2, 2)), GREEN)
+            self.assertEqual(out.getpixel((62, 62)), GREEN)
+        self.assertFalse((self.out_dir / "c.png").exists())
+
+        # sources byte-identical, including the orphan mask and masks/ tree
+        after = {p.name: _sha256(p) for p in self.in_dir.rglob("*") if p.is_file()}
+        self.assertEqual(before, after)
+
+        # per-file entries carry verification + hashes
+        entry = next(e for e in report["results"] if e["source"] == "a.png")
+        self.assertEqual(entry["status"], "ok")
+        self.assertTrue(entry["verified"])
+        self.assertEqual(entry["changed_outside"], 0)
+        self.assertTrue(entry["input_hash"].startswith("sha256:"))
+        self.assertTrue(entry["output_hash"].startswith("sha256:"))
+
+    def test_rerun_skips_verified_outputs(self):
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+            first = self.counter["requests"]
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(self.counter["requests"], first)  # no new generation
+        report = self._read_report()
+        statuses = self._status_map(report)
+        self.assertEqual(statuses["a.png"], "skipped")
+        self.assertEqual(statuses["b.png"], "skipped")
+        self.assertEqual(report["counts"]["skipped"], 2)
+
+    def test_tampered_output_is_reprocessed(self):
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+            first = self.counter["requests"]
+            # tamper with one output: different pixels → different hash
+            _save_png(self.out_dir / "a.png", (255, 0, 0, 255))
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(self.counter["requests"], first + 1)  # only a.png redone
+        statuses = self._status_map(self._read_report())
+        self.assertEqual(statuses["a.png"], "ok")
+        self.assertEqual(statuses["b.png"], "skipped")
+
+    def test_force_reprocesses_everything(self):
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+            first = self.counter["requests"]
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url,
+                            "--force")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.counter["requests"], first + 2)
+
+    def test_refuses_to_write_into_source_folder(self):
+        code = _run_cli(self.in_dir, self.in_dir)
+        self.assertEqual(code, 2)
+        # nothing was generated or written into the source folder
+        self.assertFalse((self.in_dir / "report.json").exists())
+
+    def test_missing_mask_is_reported_not_guessed(self):
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+        entry = next(e for e in self._read_report()["results"]
+                     if e["source"] == "c.png")
+        self.assertEqual(entry["status"], "no_mask")
+        self.assertEqual(entry["error_type"], "no_mask")
+
+    def test_one_bad_file_fails_without_aborting_the_batch(self):
+        # empty mask for a.png → deterministic pipeline failure
+        Image.new("L", (64, 64), 0).save(self.in_dir / "a.mask.png")
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+
+        self.assertEqual(code, 1)
+        statuses = self._status_map(self._read_report())
+        self.assertEqual(statuses["a.png"], "failed")
+        self.assertEqual(statuses["b.png"], "ok")  # batch continued
+        entry = next(e for e in self._read_report()["results"]
+                     if e["source"] == "a.png")
+        self.assertEqual(entry["attempts"], 1)  # deterministic: no retry
+        self.assertIn("ValueError", entry["error_type"])
+
+    def test_unavailable_endpoint_exhausts_retries_and_reports_failure(self):
+        from tests.fake_server import closed_port
+
+        code = _run_cli(self.in_dir, self.out_dir,
+                        "--url", f"http://127.0.0.1:{closed_port()}",
+                        "--retries", "1")
+        self.assertEqual(code, 1)
+        report = self._read_report()
+        self.assertEqual(report["counts"]["failed"], 2)  # a and b both tried
+        self.assertTrue(all(e["error_type"] == "EndpointUnavailable"
+                            for e in report["results"]
+                            if e["status"] == "failed"))
+
+    def test_comfy_requires_workflow_arguments(self):
+        code = main([str(self.in_dir), "-o", str(self.out_dir),
+                     "--endpoint", "comfy"])
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

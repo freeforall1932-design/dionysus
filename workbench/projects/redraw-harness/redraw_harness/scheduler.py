@@ -24,27 +24,46 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Sequence
 
 from PIL import Image
 
 from .endpoints import InpaintEndpoint
 from .errors import RETRYABLE_ENDPOINT_ERRORS, EndpointCancelled
-from .pipeline import RepairReport, repair_image
+from .pipeline import RepairReport, repair_file, repair_image
 
 __all__ = ["Job", "JobResult", "SequentialScheduler"]
 
 
 @dataclass(frozen=True)
 class Job:
-    """One repair unit: the images plus the pipeline knobs for it."""
+    """One repair unit — exactly one of two modes:
 
-    original: Image.Image
-    mask: Image.Image
+    * **in-memory**: ``original`` + ``mask`` are images (``repair_image``);
+    * **file**: ``source`` + ``mask_file`` paths with an ``output`` path
+      (``repair_file``, which writes the verified PNG itself — this is what
+      the batch CLI uses).
+
+    ``label`` and the pipeline knobs apply to either mode.
+    """
+
+    original: Image.Image | None = None
+    mask: Image.Image | None = None
     label: str = ""
     context_px: int = 64
     margin_px: int = 0
     feather_px: float = 0.0
+    source: Path | None = None
+    output: Path | None = None
+    mask_file: Path | None = None
+
+    def __post_init__(self) -> None:
+        if self.output is not None:
+            if self.source is None or self.mask_file is None:
+                raise ValueError("file-mode Job requires source and mask_file")
+        elif self.original is None or self.mask is None:
+            raise ValueError("in-memory Job requires original and mask")
 
 
 @dataclass(frozen=True)
@@ -104,8 +123,23 @@ class SequentialScheduler:
     # -- execution ----------------------------------------------------------
 
     def run(self, jobs: Sequence[Job]) -> list[JobResult]:
-        """Run ``jobs`` sequentially; never raises for job-level failures."""
-        return [self._run_one(index, job) for index, job in enumerate(jobs)]
+        """Run ``jobs`` sequentially; never raises for job-level failures.
+
+        Ctrl+C cancels the batch: the interrupted job and every remaining job
+        come back as cancelled results instead of propagating the interrupt.
+        """
+        results: list[JobResult] = []
+        for index, job in enumerate(jobs):
+            try:
+                results.append(self._run_one(index, job))
+            except KeyboardInterrupt:
+                self.cancel()
+                results.append(JobResult(
+                    index, job.label or f"job-{index}", ok=False, attempts=0,
+                    elapsed_s=0.0, error="interrupted",
+                    error_type="interrupted", cancelled=True,
+                ))
+        return results
 
     def _run_one(self, index: int, job: Job) -> JobResult:
         label = job.label or f"job-{index}"
@@ -152,14 +186,25 @@ class SequentialScheduler:
 
         def target() -> None:
             try:
-                box["report"] = repair_image(
-                    job.original,
-                    job.mask,
-                    self.endpoint,
-                    context_px=job.context_px,
-                    margin_px=job.margin_px,
-                    feather_px=job.feather_px,
-                )
+                if job.output is not None:
+                    box["report"] = repair_file(
+                        job.source,
+                        job.output,
+                        job.mask_file,
+                        self.endpoint,
+                        context_px=job.context_px,
+                        margin_px=job.margin_px,
+                        feather_px=job.feather_px,
+                    )
+                else:
+                    _final, box["report"] = repair_image(
+                        job.original,
+                        job.mask,
+                        self.endpoint,
+                        context_px=job.context_px,
+                        margin_px=job.margin_px,
+                        feather_px=job.feather_px,
+                    )
             except BaseException as exc:  # noqa: BLE001 — classified below, never raised here
                 box["exc"] = exc
 
@@ -189,9 +234,9 @@ class SequentialScheduler:
             return exc  # transient — retryable
         exc = box.get("exc")
         if exc is None:
-            _final, report = box["report"]  # repair_image → (image, report)
             return JobResult(
-                index, label, ok=True, attempts=0, elapsed_s=0.0, report=report
+                index, label, ok=True, attempts=0, elapsed_s=0.0,
+                report=box["report"],
             )
         if isinstance(exc, EndpointCancelled) or batch_cancelled:
             return self._result(

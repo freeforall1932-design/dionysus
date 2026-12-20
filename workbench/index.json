@@ -62,7 +62,7 @@
       "id": "projects/redraw-harness",
       "kind": "project",
       "layer": "project",
-      "stack": "Python 3.11 + Pillow-only; foundation core (mask/composite/pipeline) + KoboldCpp/ComfyUI stdlib-HTTP adapters + sequential scheduler, 75 tests vs fake local servers; CLI and live model/GPU not built yet",
+      "stack": "Python 3.11 + Pillow-only; foundation core (mask/composite/pipeline) + KoboldCpp/ComfyUI stdlib-HTTP adapters + sequential scheduler + batch folder CLI (skip-if-verified re-runs), 84 tests vs fake local servers; live model/GPU not built yet",
       "entry": "projects/redraw-harness/README.md",
       "read_when": "the task is localized 2D manga/anime redraw, mask preservation, dual model API endpoints, or offline inpainting feasibility",
       "skip_when": "any other project; do not treat a model, ControlNet, GPU budget, or installer as verified before a real benchmark",

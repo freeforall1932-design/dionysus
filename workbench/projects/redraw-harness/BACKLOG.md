@@ -40,9 +40,9 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 
 | ID | Item | Status | Depends on | Notes |
 |---|---|---|---|---|
-| **B-1** | Folder CLI: images + sidecar masks → output folder + `report.json` | **none** | E-3 | The "feed folder, get results" UX the owner asked about |
-| **B-2** | Skip-if-verified re-run (hash of inputs + report) | **none** | B-1 | Batch-safe like `translate.py`'s skip-existing |
-| **B-3** | Mixed-damage policy: one mode per run, explicit `--mode bar|mosaic|blur` | **none** | B-1 | Aletheia/Camelia lesson: no silent auto-routing of mixed damage |
+| **B-1** | Folder CLI: images + sidecar masks → output folder + `report.json` | **done** | E-3 | `redraw_harness.cli` (`python -m redraw_harness` alias too); per-file entries with hashes/verification; exit 0/1/2/130 |
+| **B-2** | Skip-if-verified re-run (hash of inputs + report) | **done** | B-1 | sha256 of source+mask+output must match the previous ok+verified entry; tampered/stale outputs are redone; `--force` bypasses |
+| **B-3** | Mixed-damage policy: one mode per run, explicit `--mode bar|mosaic|blur` | **done** | B-1 | Single `--mode` flag (default `manual`) recorded in `report.json`; one mode per run is structural, no auto-routing |
 
 ## D. Integration (CP-3) — owner breakpoint first
 

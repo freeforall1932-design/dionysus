@@ -1,6 +1,6 @@
 # PLAN — redraw-harness
 
-**Status:** CP-0 + CP-1 done (foundation core, KoboldCpp/ComfyUI adapters, sequential scheduler, fake-HTTP tests); **Next:** CP-2 · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
+**Status:** CP-0 + CP-1 + CP-2 done (foundation core, adapters, scheduler, batch folder CLI, 84 tests on fake endpoints); **Next:** CP-3/CP-5 (owner breakpoint) · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
 
 **Date checked:** 2026-12-16 · **Owner of execution:** Arena agent session · **This repo role:** in-repo companion under `workbench/projects/redraw-harness/`
 
@@ -12,7 +12,7 @@ before the next one may start.
 |---|---|---|---|---|---|
 | CP-0 | Foundation bootstrap | Agent | — | done | `redraw_harness` package imports; 45 unit tests green (`python -m unittest discover -s tests -t .`); repo gates green; PLAN/BACKLOG committed |
 | CP-1 | Real endpoint adapters + sequential scheduler | Agent | CP-0 | done | KoboldCpp and ComfyUI adapters implement `InpaintEndpoint` against their documented local APIs; fake-server tests cover unavailable endpoint, timeout, bad payload, cancellation; no live model claim — **evidence:** 75/75 tests incl. `tests/fake_server.py` scripted HTTP; contracts pinned from `koboldcpp.py` @ `47d41564` (`sd_build_gen_payload` L3310, response `{"images":[…]}` L9569) and ComfyUI `server.py`/`nodes.py` @ `3c786618` (`/upload/image` L538, `/prompt` L1166, LoadImage `mask = 1 − alpha` L1797); live call still unverified |
-| CP-2 | Batch folder CLI (feed folder → get folder) | Agent | CP-1 | todo | `python -m redraw_harness.cli <in_dir> -o <out_dir>` processes a folder of images + masks, writes per-file reports, skips verified outputs on re-run, never writes sources; end-to-end test on a fixture folder |
+| CP-2 | Batch folder CLI (feed folder → get folder) | Agent | CP-1 | done | `python -m redraw_harness.cli <in_dir> -o <out_dir>` processes a folder of images + masks, writes per-file reports, skips verified outputs on re-run, never writes sources; end-to-end test on a fixture folder — **evidence:** 84/84 tests incl. `tests/test_cli.py`: sidecar discovery (`x.mask.png`/`x_mask.png`/`masks/`), sha256 skip-if-verified + tamper→reprocess, `--force`, failure isolation, unavailable-endpoint report, refuse-same-dir, sources byte-identical; live call still unverified |
 | CP-3 | Integration surface for nh-dw-2.0 / KoboldCpp | Human + Agent | CP-2 | todo | A local HTTP API shaped like the existing Translator-slot pattern (`/api/extra/version` health, optional token, CORS for extension origins) so the extension can call redraw like it calls translation; owner confirms slot/port before any wiring |
 | CP-4 | Optional vision/planner layer | Agent | CP-1 | todo | Vision URL only *suggests* masks/prompts; suggestions never auto-apply (README preservation contract §2); unavailable vision must not block inpaint |
 | CP-5 | Real benchmark: bars / blur / mosaic quality | Human + Agent | CP-1 | blocked | Needs the owner's GPU + checkpoints: synthetic damage fixtures, plausible-redraw scoring, measured peak VRAM against the <15 GB target |

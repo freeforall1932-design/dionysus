@@ -1,9 +1,10 @@
 # Redraw Harness — localized 2D image repair
 
-**Status:** foundation + CP-1 adapters implemented (`redraw_harness` package,
-KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, 75 unit tests green
-against fake local HTTP servers); no live model call, installer, or GPU
-benchmark yet. Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
+**Status:** foundation + adapters + batch CLI implemented (`redraw_harness`
+package: KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, folder CLI
+with skip-if-verified re-runs; 84 unit tests green against fake local HTTP
+servers); no live model call, installer, or GPU benchmark yet.
+Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
 
 **Date:** 2026-12-16
 
@@ -40,10 +41,13 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
   `pipeline` (`repair_image`/`repair_file`, pre-write verification),
   `errors` (endpoint failure taxonomy: unavailable/timeout/rejected/protocol/cancelled),
   `adapters` (`KoboldCppInpaint` A1111 img2img, `ComfyUIInpaint` workflow client),
-  `scheduler` (`SequentialScheduler`: timeout, cancel, retry-once, continue-on-error).
-- `tests/` — 75 unit tests: the hostile-endpoint proof that outside-mask
-  pixels stay byte-identical, plus scripted fake-HTTP-server coverage of both
-  adapters and the scheduler (no network beyond 127.0.0.1, no model).
+  `scheduler` (`SequentialScheduler`: timeout, cancel, retry-once, continue-on-error),
+  `cli` (`python -m redraw_harness.cli <in_dir> -o <out_dir>`: sidecar masks →
+  verified PNGs + `report.json`, skip-if-verified re-runs, `--mode` per run).
+- `tests/` — 84 unit tests: the hostile-endpoint proof that outside-mask
+  pixels stay byte-identical, scripted fake-HTTP-server coverage of both
+  adapters and the scheduler, and fixture-folder end-to-end CLI runs
+  (no network beyond 127.0.0.1, no model).
 - [config.example.json](config.example.json) — illustrative two-endpoint setup;
   there is no config parser yet.
 - `requirements.txt` — sole dependency: `Pillow>=10.0` (decision D-1).
@@ -109,18 +113,25 @@ integration and VRAM usage are not verified here.
 
 ## Next proof of concept
 
-Foundation (CP-0) and endpoint adapters + scheduler (CP-1) are **done**: the
-mask/crop/composite core proves unmasked pixels have identical decoded values,
-and both adapters run their full request/poll/parse cycles against local fake
-HTTP servers — see PLAN CP-0/CP-1 and `tests/`. Remaining, in order:
+Foundation (CP-0), endpoint adapters + scheduler (CP-1), and the batch folder
+CLI (CP-2) are **done**: the mask/crop/composite core proves unmasked pixels
+have identical decoded values, both adapters run their full request/poll/parse
+cycles against local fake HTTP servers, and the CLI processes fixture folders
+end-to-end with skip-if-verified re-runs — see PLAN CP-0…CP-2 and `tests/`.
+Remaining, in order:
 
-1. **CP-2** — batch folder CLI: feed a folder of images + masks, get a folder
-   of verified PNGs + `report.json`.
-2. **CP-5/CP-6** — benchmark Aletheia Lens as an existing automatic-batch
+1. **CP-5/CP-6** — benchmark Aletheia Lens as an existing automatic-batch
    baseline, then compare the selected checkpoint on synthetic black bars,
    blur, and mosaic, including irregular masks, at realistic image sizes and
    on the target GPU (first live KoboldCpp/ComfyUI call happens here).
-3. **CP-3/CP-4** — integration HTTP slot (owner breakpoint first) and the
+2. **CP-3/CP-4** — integration HTTP slot (owner breakpoint first) and the
    optional vision/planner layer.
+
+Batch usage once an endpoint is up:
+
+```sh
+python -m redraw_harness.cli <in_dir> -o <out_dir> \
+  --url http://127.0.0.1:5001 --mode mosaic
+```
 
 No project code or model weights were copied from external repositories.
