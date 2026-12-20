@@ -53,10 +53,21 @@
       "layer": "project",
       "stack": "KoboldCpp on Google Colab (adapted official notebook; replacement not yet owner-run on Colab)",
       "entry": "projects/kobold-cli/README.md",
-      "read_when": "the task involves running KoboldCpp on Colab as a pooled API endpoint for the AI team, the test notebook, or its direct Colab link",
+      "read_when": "the task involves running KoboldCpp on Colab as a pooled endpoint for the AI team, the test notebook, or its direct Colab link",
       "skip_when": "any other project; do not treat the endpoint as relied-on infrastructure until W-021 terms evidence exists",
       "session_added": "2026-10-18",
       "last_verified": "2026-10-18"
+    },
+    {
+      "id": "projects/redraw-harness",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Python 3.11 + Pillow-only; foundation core + KoboldCpp/ComfyUI adapters + sequential scheduler + batch CLI (skip-if-verified, --config precedence flag>file>default, --suggest-masks review queue, --authorize-suggested-masks per-run policy D-10, edited-mask precedence D-12) + advisory vision (never auto-applied silently; sidecar precedence + mask_source audit) + browser review/remask app redraw-review (D-11: compare one-by-one, flags, brush/lasso mask drawing, auto-mask, run page/all) + Translator-shaped integration slot (D-5/D-6 standalone :5010) + synthetic-damage benchmark fixtures/scoring + pip install (redraw/redraw-slot/redraw-review) + GitHub Actions CI, 209 tests vs fake local servers; live model, slot wiring, and GPU/VRAM numbers not verified yet",
+      "entry": "projects/redraw-harness/README.md",
+      "read_when": "the task is localized 2D manga/anime redraw, mask preservation, dual model API endpoints, offline inpainting feasibility, or wiring nh-dw-2.0/koboldcpp to the redraw slot (cross-repo contract in INTEGRATION.md)",
+      "skip_when": "any other project; do not treat a model, ControlNet, GPU budget, or installer as verified before a real benchmark",
+      "session_added": "2026-12-16",
+      "last_verified": "2026-12-16"
     },
     {
       "id": "projects/gdrive-pdf-rescue",
