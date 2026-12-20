@@ -32,7 +32,12 @@ instruction. No claim is made that arbitrary folders are auto-discovered.
 ## In-repo projects
 
 `workbench/projects/` holds the active companions; the newest is
-`workbench/projects/gdrive-pdf-rescue/` — one TypeScript engine that rescues
+`workbench/projects/soundboard-porter/` — feasibility decisions plus shipped
+extraction and pad tools for using one server's soundboard sounds in another
+server without Nitro (capture or hand-drop the sounds, then play a local
+library into a virtual cable with push-to-talk mic ducking);
+see `workbench/projects/soundboard-porter/README.md`.
+`workbench/projects/gdrive-pdf-rescue/` is one TypeScript engine that rescues
 view-only Google Drive/Docs/Classroom PDFs, shipped as a desktop userscript, a
 1DM (Android) userscript, a console snippet, a bookmarklet and a Chromium
 extension, with tests and a measured comparison against the eight collected

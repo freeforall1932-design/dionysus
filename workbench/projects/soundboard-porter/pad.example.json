@@ -1,0 +1,26 @@
+{
+  "library_dir": "library",
+  "playback_device": "CABLE Input",
+  "mic_device": "default",
+  "max_sound_seconds": 8.0,
+  "volume_scale": 1.0,
+  "ramp_ms": 10.0,
+  "sounds": {
+    "f1": 0,
+    "f2": 1,
+    "f3": 2,
+    "f4": 3,
+    "f5": 4,
+    "f6": 5,
+    "f7": 6,
+    "f8": 7,
+    "f9": 8,
+    "f10": 9,
+    "f11": 10,
+    "f12": 11
+  },
+  "quit": "ctrl+shift+q",
+  "cable_test": "ctrl+shift+t",
+  "test_tone_hz": 440,
+  "test_tone_seconds": 1.5
+}
