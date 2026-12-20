@@ -20,6 +20,7 @@ import json
 import os
 import shutil
 import sys
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -151,6 +152,66 @@ def index_hand_drop(
         changed += 1
     save_index(root, index)
     return {"files": len(files), "changed": changed, "total": len(index["sounds"])}
+
+
+@dataclass(frozen=True)
+class SoundRow:
+    """One playable entry in library order — the pad's slot list."""
+
+    slot: int
+    name: str
+    guild_id: str | None
+    guild_name: str | None
+    emoji: str | None
+    volume: float
+    available: bool
+    relpath: str
+    abspath: Path
+    exists: bool
+    source: str
+    sound_id: str | None = None
+
+
+def sound_rows(library_dir: str | Path, index: dict | None = None) -> list[SoundRow]:
+    """Rows in index order; slot == position. Missing files stay listed
+    (``exists=False``) so bindings do not shift when a file is absent."""
+    root = Path(library_dir)
+    index = index if index is not None else load_index(root)
+    rows: list[SoundRow] = []
+    for position, sound in enumerate(index.get("sounds", [])):
+        relpath = str(sound.get("relpath") or "")
+        abspath = root / relpath if relpath else root
+        rows.append(
+            SoundRow(
+                slot=position,
+                name=str(sound.get("name") or f"sound-{position}"),
+                guild_id=sound.get("guild_id"),
+                guild_name=sound.get("guild_name"),
+                emoji=sound.get("emoji"),
+                volume=float(sound.get("volume") or 1.0),
+                available=bool(sound.get("available", True)),
+                relpath=relpath,
+                abspath=abspath,
+                exists=bool(relpath) and abspath.is_file(),
+                source=str(sound.get("source") or "unknown"),
+                sound_id=sound.get("sound_id"),
+            )
+        )
+    return rows
+
+
+class LibraryView:
+    """Slot lookup over a library directory (what the runner consumes)."""
+
+    def __init__(self, library_dir: str | Path, index: dict | None = None):
+        self.library_dir = Path(library_dir)
+        self.index = index if index is not None else load_index(self.library_dir)
+        self.rows = sound_rows(self.library_dir, self.index)
+
+    def row(self, slot: int) -> SoundRow | None:
+        if 0 <= slot < len(self.rows):
+            return self.rows[slot]
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -214,8 +214,61 @@ build the most feasible/easy one first, archive the rest.**
 
 1. **P0 — extraction + library: shipped 2026-12-19** (parser, downloader,
    hand-drop indexer; 25 offline tests wired into skills-gate).
-2. **P1 — standalone overlay + VB-Cable + PTT mixer: next.**
-3. Plugin UI + plugin auto-extract: archived, revisit after P1.
+2. **P1 — pad (overlay + mixer + PTT ducking): shipped 2026-12-19**, pending
+   the Windows live test (R7).
+3. Plugin UI + plugin auto-extract: archived, revisit after P1's live test.
+
+## P1 — the pad (shipped 2026-12-19, Windows live test pending)
+
+The mixer design chosen above, implemented as `python3 -m soundboard_porter.pad`
+with subcommands `run`, `check` and `cable-test`:
+
+| Module | Role |
+|---|---|
+| `pad/config.py` | pad.json config, strict validation, defaults (copy `pad.example.json`) |
+| `pad/keymap.py` | combo parsing, exact-modifier bindings, held-key tracking (no key-repeat spam) |
+| `pad/mixer_logic.py` | the mic gate: click-free ramp to exact silence while a sound plays (Q4) |
+| `pad/runner.py` | trigger / busy / watchdog state machine over injected ports |
+| `pad/check.py` | `check` command — validates config + library on any OS |
+| `pad/windows_audio.py` | sounddevice duplex stream: mic → gate → CABLE, files → CABLE, resampling, xrun count |
+| `pad/hotkeys.py` | pynput global listener feeding the keymap |
+| `pad/overlay.py` | PySide6 frameless always-on-top list, drag-to-move, status line |
+| `pad/__main__.py` | CLI wiring, worker + watchdog threads, lazy imports |
+
+Signal flow — only these two paths ever reach the cable:
+
+```text
+microphone ──► [ramp gate]  ──┐
+                              ├──► CABLE Input ──► CABLE Output ──► Discord
+soundboard file ──► volume  ──┘
+```
+
+System audio, Discord's own output and the browser have no path into the
+cable — the no-leak guarantee holds by construction.
+
+### Windows setup (the R7 live-test steps)
+
+1. Install VB-Cable (vb-audio.com/Cable) and reboot. Keep Discord's
+   **output** on your normal headphones/speakers.
+2. In this folder: `pip install -r requirements-windows.txt`.
+3. `copy pad.example.json pad.json` and edit `library_dir` /
+   `playback_device` if your device names differ.
+4. Discord → Settings → Voice & Video → **Input Device = CABLE Output**.
+   Your mic then flows *through the pad*; while the pad is not running the
+   cable is silent — to talk without the pad, switch the input back to your
+   microphone manually (escape hatch).
+5. `python3 -m soundboard_porter.pad check` — must print `ready`.
+6. `python3 -m soundboard_porter.pad run` — overlay appears; `f1`… play,
+   `ctrl+shift+q` quits, `ctrl+shift+t` runs the cable-test tone.
+7. Verify (R7): Discord's meter moves on sounds; your mic works while the
+   pad runs and ducks to silence during playback; no system audio ever
+   appears in Discord; force-killing the pad is survivable (switch input
+   back to mic); xruns stay at 0.
+
+**Test status:** 58 offline tests pass here and in skills-gate; the Windows
+audio/UI/hotkey layers are compile-checked but **not executed in this
+sandbox** — first run happens on the owner's machine (R7 checklist in
+`projects/soundboard-porter/PLAN.md`).
 
 ## Files
 
@@ -227,5 +280,11 @@ build the most feasible/easy one first, archive the rest.**
   + CDN downloader (P0).
 - `projects/soundboard-porter/soundboard_porter/library.py` — library index,
   capture merge, hand-drop indexer (P0).
-- `projects/soundboard-porter/tests/` — offline unit tests with a recorded
-  capture fixture; run by skills-gate.
+- `projects/soundboard-porter/soundboard_porter/pad/` — the P1 pad package
+  (pure core: config, keymap, mixer_logic, runner, check; Windows shell:
+  windows_audio, hotkeys, overlay, CLI `__main__`).
+- `projects/soundboard-porter/requirements-windows.txt` and
+  `projects/soundboard-porter/pad.example.json` — Windows dependencies and
+  the config template.
+- `projects/soundboard-porter/tests/` — 58 offline unit tests (P0 + P1)
+  with a recorded capture fixture; run by skills-gate.

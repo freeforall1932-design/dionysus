@@ -14,9 +14,9 @@ sources). Created 2026-12-19, planning stage, no code yet.
    routes researched with the easiest first (→ DevTools capture; hand-drop
    supported in parallel), remainder archived. Research table and archive
    list live in the README ("Round 2 outcome").
-3. **First real capture (owner's machine):** run the README walkthrough,
-   confirm the live frame matches the fixture and adjust the parser if
-   Discord's shape differs (R4), then P1 starts.
+3. **First real capture (owner's machine):** run the README walkthrough and
+   confirm the live frame matches the fixture (R4). P1 is already built; its
+   own gate is the R7 live checklist below.
 4. **R1 live test** — demoted to optional: it only matters if someone later
    revives an A2-style endpoint helper, which the chosen direction does not
    build.
@@ -60,9 +60,11 @@ this repository, results to be recorded back into this file with a date.
   (README), tolerant gateway-payload parser, CDN downloader with injectable
   fetch, hand-drop indexer, fixture-based offline tests registered in
   skills-gate. Awaiting the first real capture from the owner's machine (R4).
-- **P1 — pad + mixer (Windows):** overlay listing the library with hotkeys,
-  output pinned to the virtual cable; mixer with mic ducking, watchdog
-  restore, cable-test mode — the Q4 guarantees.
+- **P1 — pad + mixer (Windows)** ✅ **shipped 2026-12-19, pending live test
+  (R7):** overlay listing the library with hotkeys, output pinned to the
+  virtual cable; software mixer with click-free mic ducking (Q4 guarantees),
+  watchdog stop, cable-test mode — 58 offline tests in skills-gate. The
+  Windows audio/UI/hotkey layers are compile-checked only in this sandbox.
 - **P2 — live acceptance on the owner's machine:** run the R7 checklist
   before any daily use.
 - **P3 — packaging + docs:** one-command setup per OS, troubleshooting
