@@ -35,15 +35,20 @@ from .mask import (
     load,
     validate,
 )
+from .benchmark import BenchmarkReport, run_benchmark
+from .fixtures import Fixture, apply_damage, default_specs
 from .pipeline import PipelineError, RepairReport, repair_file, repair_image
 from .scheduler import Job, JobResult, SequentialScheduler
+from .server import RedrawSlot
 from .vision import Region, VisionSuggestion, VisionSuggester
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "BenchmarkReport",
     "ComfyUIInpaint",
     "Crop",
+    "Fixture",
     "EndpointCancelled",
     "EndpointError",
     "EndpointProtocolError",
@@ -61,14 +66,18 @@ __all__ = [
     "PreservationError",
     "Region",
     "RepairReport",
+    "RedrawSlot",
     "RogueEndpoint",
     "SequentialScheduler",
     "Verification",
     "VisionSuggester",
     "VisionSuggestion",
     "apply",
+    "apply_damage",
     "binary",
     "crop_with_context",
+    "default_specs",
+    "run_benchmark",
     "expand",
     "feather_inside",
     "from_alpha",

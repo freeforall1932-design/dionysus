@@ -1,10 +1,12 @@
 # Redraw Harness — localized 2D image repair
 
-**Status:** foundation + adapters + batch CLI + advisory vision implemented
+**Status:** foundation + adapters + batch CLI + advisory vision implemented,
+integration slot + benchmark fixtures/runner **prepared**
 (`redraw_harness` package: KoboldCpp/ComfyUI endpoint adapters, sequential
 scheduler, folder CLI with skip-if-verified re-runs, suggestions-only vision
-layer; 101 unit tests green against fake local HTTP servers); no live model
-call, installer, or GPU benchmark yet.
+layer, Translator-shaped HTTP slot, synthetic-damage benchmark; 127 unit
+tests green against fake local HTTP servers); no live model call, no slot
+wiring, no GPU measurement yet.
 Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
 
 **Date:** 2026-12-16
@@ -47,11 +49,17 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
   verified PNGs + `report.json`, skip-if-verified re-runs, `--mode` per run,
   optional `--vision-url` suggestions), `vision` (OpenAI-compatible
   suggester; suggestions are inert until explicitly approved — `to_mask` is
-  the approval-gated step, and vision failures never block inpaint).
-- `tests/` — 101 unit tests: the hostile-endpoint proof that outside-mask
+  the approval-gated step, and vision failures never block inpaint),
+  `server` (Translator-shaped integration slot: health, CORS, token auth,
+  `POST /api/redraw` → verified PNG — prepared, owner names the port),
+  `fixtures` + `benchmark` (mask-scoped bar/blur/mosaic damage with
+  irregular blobs; inside-mask PSNR/MAE scoring vs pristine; VRAM hook that
+  returns None without CUDA — prepared, live numbers need the owner's GPU).
+- `tests/` — 127 unit tests: the hostile-endpoint proof that outside-mask
   pixels stay byte-identical, scripted fake-HTTP-server coverage of both
-  adapters, the scheduler and the vision layer, and fixture-folder
-  end-to-end CLI runs (no network beyond 127.0.0.1, no model).
+  adapters, the scheduler, the vision layer and the integration slot, plus
+  fixture-folder end-to-end CLI runs and benchmark scoring
+  (no network beyond 127.0.0.1, no model, no GPU).
 - [config.example.json](config.example.json) — illustrative two-endpoint setup;
   there is no config parser yet.
 - `requirements.txt` — sole dependency: `Pillow>=10.0` (decision D-1).
@@ -138,6 +146,14 @@ Batch usage once an endpoint is up:
 ```sh
 python -m redraw_harness.cli <in_dir> -o <out_dir> \
   --url http://127.0.0.1:5001 --mode mosaic
+```
+
+Integration slot (prepared — the owner confirms host/port/token, then the
+extension points at it):
+
+```sh
+python -m redraw_harness.server --url http://127.0.0.1:5001 \
+  --port <owner-slot-port> --token <optional-secret>
 ```
 
 No project code or model weights were copied from external repositories.

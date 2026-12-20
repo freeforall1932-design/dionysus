@@ -49,15 +49,15 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | ID | Item | Status | Depends on | Notes |
 |---|---|---|---|---|
 | **I-1** | Owner decides: separate slot/port vs reuse Translator port for redraw API | **blocked** | owner | Mirrors nh-dw's Translator/Librarian two-slot pattern |
-| **I-2** | HTTP API: `POST /api/redraw`, `GET /api/extra/version` health, optional token, CORS | **none** | I-1, B-1 | Pattern copied from KoboldCpp manga-translator README contract |
+| **I-2** | HTTP API: `POST /api/redraw`, `GET /api/extra/version` health, optional token, CORS | **done** | I-1, B-1 | `redraw_harness/server.py` (`RedrawSlot` + `python -m redraw_harness.server`), 12 local tests: health/CORS/auth/job/error-mapping; wiring stays pending I-1 |
 | **I-3** | nh-dw-2.0 call site (extension invokes local redraw like it invokes translation) | **none** | I-2 | Lives in the *other* repo; only the contract lands here |
 
 ## E. Evidence (CP-5 / CP-6)
 
 | ID | Item | Status | Depends on | Notes |
 |---|---|---|---|---|
-| **V-1** | Synthetic damage fixtures: bars, blur, mosaic (incl. irregular masks) | **none** | — | Generator can start before GPU exists |
-| **V-2** | GPU benchmark: quality + peak VRAM vs <15 GB target | **blocked** | CP-1, owner GPU | No weights/sandbox GPU here |
+| **V-1** | Synthetic damage fixtures: bars, blur, mosaic (incl. irregular masks) | **done** | — | `fixtures.py`: mask-scoped damage (outside byte-identical), deterministic seeds, ellipse/polygon blobs; `default_specs()` matrix |
+| **V-2** | GPU benchmark: quality + peak VRAM vs <15 GB target | **blocked** | CP-1, owner GPU | Runner + scoring prepared (`benchmark.py`: inside-mask PSNR/MAE vs pristine, `changed_outside` must be 0, JSON report); `peak_vram_mb()` returns None without torch+CUDA — live numbers need the owner's GPU |
 | **V-3** | Aletheia Lens baseline run on the same fixtures | **blocked** | V-1, Windows | CP-6 |
 
 ## F. Process
