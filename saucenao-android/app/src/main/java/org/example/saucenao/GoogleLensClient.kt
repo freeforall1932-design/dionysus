@@ -29,14 +29,21 @@ internal object GoogleLensClient {
             "filename=\"image.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
         ).toByteArray(StandardCharsets.US_ASCII)
 
-    fun upload(jpeg: ByteArray, width: Int, height: Int, userAgent: String, cancellation: SearchCancellation): Result {
+    fun upload(jpeg: ByteArray, width: Int, height: Int, userAgent: String, cancellation: SearchCancellation): Result =
+        uploadWithConnection(jpeg, width, height, userAgent, cancellation) { URL(UPLOAD_URL).openConnection() as HttpURLConnection }
+
+    internal fun uploadWithConnection(
+        jpeg: ByteArray, width: Int, height: Int, userAgent: String, cancellation: SearchCancellation,
+        connectionFactory: () -> HttpURLConnection,
+    ): Result {
         if (jpeg.isEmpty() || jpeg.size > ImagePipeline.MAX_JPEG_BYTES || width <= 0 || height <= 0) {
             throw IOException("Invalid prepared image.")
         }
         val boundary = "----Lens${UUID.randomUUID()}"
         val prefix = multipartPrefix(boundary, width, height)
         val suffix = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.US_ASCII)
-        val connection = (URL(UPLOAD_URL).openConnection() as HttpURLConnection).apply {
+        cancellation.throwIfCancelled()
+        val connection = connectionFactory().apply {
             requestMethod = "POST"
             connectTimeout = 15_000
             readTimeout = 45_000

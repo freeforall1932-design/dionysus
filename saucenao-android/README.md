@@ -6,6 +6,8 @@ The provider set is deliberately limited to direct JSON/multipart APIs. IQDB is 
 
 ## Google Lens and network options
 
+Tap **Google SafeSearch settings** to open Google’s settings in the app’s WebView, including from the Lens results screen. Google decides whether the setting can be changed, and the WebView session may differ from your regular browser.
+
 Tap **Search Google Lens** to upload the resized JPEG preview (including any crop) directly to `lens.google.com` and open Google's results page in the app. This does not send the image to SauceNAO or an intermediate image host. SauceNAO can be searched separately with its own button; Google results remain Google's page and are not merged with SauceNAO matches. The Lens upload uses an undocumented web flow, informed by [ShareToLens](https://github.com/Nulifyer/ShareToLens), and may break or be blocked by Google. No live compatibility has been verified. Google receives the image and its normal privacy policy applies. The embedded page uses JavaScript, Google cookies and web storage, and can load other web resources; tapped non-Google links open in an external browser. Google or these sites may receive network metadata. WebView data may persist in app storage until the user clears app data.
 
 As a fallback, **Share original image for Google Lens** uses the Android share sheet. It shares the original file (including metadata), not the cropped or resized preview, with the app chosen. Lens availability varies by device and results open in that app.
@@ -13,6 +15,8 @@ As a fallback, **Share original image for Google Lens** uses the Android share s
 ### Built-in VPN using Proton WireGuard
 
 This app embeds the [official WireGuard Android tunnel library](https://github.com/WireGuard/wireguard-android) (Apache-2.0) rather than Proton's full application. To use Proton: sign in **on Proton's website**, generate and download a [WireGuard configuration](https://protonvpn.com/support/wireguard-configurations), then in this app select **Choose Proton WireGuard configuration** and **Connect VPN**, and approve Android's VPN prompt. Tap **Disconnect VPN** to stop it. The free plan supports generating configurations, but a fixed configuration does not automatically update server selection or supply Proton's Smart Protocol, Stealth, or automatic reconnection. The app never asks for your Proton account password. Configuration contains a private key: keep the file private. It is held in app memory only, not saved by the app; select it again after the process exits.
+
+The optional **Require this app’s VPN tunnel** checkbox prevents starting the app’s searches while the embedded tunnel is down and attempts to cancel an in-flight upload on a reported disconnect. It is only a best-effort check, not a kill switch; it cannot guarantee routing or cover the external Lens share option. VPN state changes refresh the screen while it is visible.
 
 **A started tunnel is not proof of a successful handshake, VPN exit location, or full-device coverage.** Configuration can route only part of traffic. Check your IP and routing independently before uploading. The app does not enforce fail-closed behavior, check the external Google Lens app, or automatically reconnect; Android always-on/lockdown is not implemented for the embedded tunnel. Traffic can use your normal connection when the tunnel drops or is stopped. Use a properly configured external VPN with Android lockdown instead if you require fail-closed behavior. DNS or VPN cannot guarantee unfiltered results. Proton's [official Android client](https://github.com/ProtonVPN/android-app) is GPL-3.0 and is not copied or bundled.
 
@@ -37,7 +41,7 @@ gradle testDebugUnitTest
 
 The resulting APK is at `app/build/outputs/apk/debug/app-debug.apk`. The app uses Android framework APIs and the WireGuard tunnel library; JUnit and Robolectric are test-only dependencies. Android 7.0 (API 24) or newer is required. Unit tests cover SauceNAO and alternative-provider response parsing, safe links, fixed endpoints, cancellation/idle-search gating, image-size/decode/crop/JPEG edge cases, and sample-size boundaries.
 
-The `android-demo` GitHub Actions workflow runs the unit tests and debug APK build on app/workflow changes using JDK 17, Gradle 8.9, and Android SDK 35. It uploads a `reverse-image-search-debug-apk` artifact for seven days. The tests run with Robolectric (no emulator); device and network-monitor checks remain manual.
+The `android-demo` GitHub Actions workflow runs the unit tests and debug APK build on app/workflow changes using JDK 17, Gradle 8.9, and Android SDK 35. It verifies the APK signature and uploads a `reverse-image-search-debug-apk` artifact for seven days. The APK is signed with an automatically generated **debug** key and is suitable for testing, not release. CI keys can differ between runs; Android may require uninstalling a previous build signed with a different key, which deletes its app data. A stable release-signing key is not configured. The tests run with Robolectric (no emulator); device and network-monitor checks remain manual.
 
 ## Archive review notes
 

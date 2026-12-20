@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -25,6 +26,8 @@ class GoogleLensActivity : Activity() {
             text = "Google Lens results · Google may load additional content. External links open in your browser."
             setPadding(16, 16, 16, 16)
         })
+        val settingsButton = Button(this).apply { text = "Google SafeSearch settings" }
+        layout.addView(settingsButton)
         val browser = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -43,6 +46,7 @@ class GoogleLensActivity : Activity() {
                 }
             }
         }
+        settingsButton.setOnClickListener { browser.loadUrl(SAFE_SEARCH_URL) }
         webView = browser
         layout.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(layout)
@@ -67,6 +71,7 @@ class GoogleLensActivity : Activity() {
     }
 
     companion object {
+        const val SAFE_SEARCH_URL = "https://www.google.com/safesearch"
         const val EXTRA_URL = "lens_url"
         const val EXTRA_COOKIES = "lens_cookies"
     }

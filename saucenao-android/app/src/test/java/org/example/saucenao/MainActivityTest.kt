@@ -57,6 +57,19 @@ class MainActivityTest {
     }
 
     @Test
+    fun safeSearchSettingsOpensInAppGooglePage() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val views = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(views, "Google SafeSearch settings", View.FIND_VIEWS_WITH_TEXT)
+        views.filterIsInstance<Button>().single().performClick()
+        val intent = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(GoogleLensActivity::class.java.name, intent.component?.className)
+        assertEquals(GoogleLensActivity.SAFE_SEARCH_URL, intent.getStringExtra(GoogleLensActivity.EXTRA_URL))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun selectingOneAlternativeDoesNotStartSearch() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

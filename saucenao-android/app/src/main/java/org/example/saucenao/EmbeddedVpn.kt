@@ -7,6 +7,7 @@ import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import java.io.ByteArrayInputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** In-memory only: no VPN profile, private key, or Proton credentials are persisted. */
 internal object EmbeddedVpn {
@@ -17,13 +18,20 @@ internal object EmbeddedVpn {
     @Volatile private var busy = false
     @Volatile private var message = "VPN not started. Import a Proton WireGuard configuration."
     private var backend: GoBackend? = null
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    fun addListener(listener: () -> Unit) { listeners.add(listener) }
+    fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
+    private fun notifyListeners() { listeners.forEach { it() } }
     private val tunnel = object : Tunnel {
         override fun getName() = "image-search"
-        override fun onStateChange(newState: Tunnel.State) {
-            up = newState == Tunnel.State.UP
-            message = if (up) "VPN tunnel started; connectivity and routing are not verified."
-            else "VPN tunnel stopped. Traffic may use the normal connection."
-        }
+        override fun onStateChange(newState: Tunnel.State) { reportState(newState) }
+    }
+
+    internal fun reportState(newState: Tunnel.State) {
+        up = newState == Tunnel.State.UP
+        message = if (up) "VPN tunnel started; connectivity and routing are not verified."
+        else "VPN tunnel stopped. Traffic may use the normal connection."
+        notifyListeners()
     }
 
     fun hasConfig() = config != null
@@ -57,6 +65,7 @@ internal object EmbeddedVpn {
             }
             message = result
             busy = false
+            notifyListeners()
             done(result)
         }
     }
@@ -76,6 +85,7 @@ internal object EmbeddedVpn {
             }
             message = result
             busy = false
+            notifyListeners()
             done(result)
         }
     }
@@ -94,6 +104,7 @@ internal object EmbeddedVpn {
             }
             message = result
             busy = false
+            notifyListeners()
             done(result)
         }
     }

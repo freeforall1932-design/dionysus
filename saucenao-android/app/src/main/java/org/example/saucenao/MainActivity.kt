@@ -16,6 +16,7 @@ import android.view.WindowInsets
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -45,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var chooseButton: Button
     private lateinit var cropButton: Button
     private lateinit var clearButton: Button
+    private lateinit var requireVpn: CheckBox
     private lateinit var vpnStatus: TextView
     private lateinit var vpnConnect: Button
     private lateinit var vpnDisconnect: Button
@@ -58,6 +60,19 @@ class MainActivity : Activity() {
     private lateinit var resultSummary: TextView
     private lateinit var resultsContainer: LinearLayout
 
+    private var visible = false
+    private val vpnListener: () -> Unit = {
+        runOnUiThread {
+            if (visible && !isDestroyed) {
+                renderVpnStatus()
+                if (requireVpn.isChecked && !EmbeddedVpn.isUp() && isSearching) {
+                    cancelSearch()
+                    status.text = "VPN tunnel stopped; upload cancelled. Data already sent cannot be recalled."
+                }
+                updateControls()
+            }
+        }
+    }
     private var selectedProvider = SearchProvider.SAUCENAO
     private var selectedUri: Uri? = null
     private var selectedBitmap: Bitmap? = null
@@ -125,6 +140,15 @@ class MainActivity : Activity() {
         content.addView(vpnDisconnect, match())
         vpnStatus = TextView(this).apply { textSize = 12f }
         content.addView(vpnStatus, match())
+        requireVpn = CheckBox(this).apply {
+            text = "Require this app's VPN tunnel before starting a search"
+            setOnCheckedChangeListener { _, _ -> updateControls() }
+        }
+        content.addView(requireVpn, match())
+        content.addView(TextView(this).apply {
+            text = "This check is not a kill switch: it cannot verify routing or prevent all leaks. Use a verified external VPN with system lockdown when required."
+            textSize = 12f
+        }, match())
         content.addView(button("Open VPN settings") { openNetworkSettings(Settings.ACTION_VPN_SETTINGS) }, match())
         content.addView(button("Open network and DNS settings") { openNetworkSettings(Settings.ACTION_WIRELESS_SETTINGS) }, match())
         content.addView(TextView(this).apply {
@@ -230,6 +254,11 @@ class MainActivity : Activity() {
             text = "Google search uploads the resized preview directly to Google and opens its results here. This unofficial web flow may stop working. Google's cookies and privacy terms apply."
             textSize = 12f
             setTextColor(0xFF625B70.toInt())
+        }, match())
+        content.addView(button("Google SafeSearch settings") {
+            startActivity(Intent(this, GoogleLensActivity::class.java).putExtra(
+                GoogleLensActivity.EXTRA_URL, GoogleLensActivity.SAFE_SEARCH_URL,
+            ))
         }, match())
         googleButton = button("Search Google Lens") { submitGoogleSearch() }
         content.addView(googleButton, match())
@@ -511,6 +540,10 @@ class MainActivity : Activity() {
             return
         }
         if (isSearching || isLoadingImage) return
+        if (requireVpn.isChecked && !EmbeddedVpn.isUp()) {
+            status.text = "Start the VPN tunnel before searching."
+            return
+        }
 
         val provider = selectedProvider
         val apiKey = if (provider.keyHint != null) keyInput.text?.toString()?.trim().orEmpty() else ""
@@ -561,6 +594,10 @@ class MainActivity : Activity() {
     private fun submitGoogleSearch() {
         val bitmap = selectedBitmap ?: return
         if (isSearching || isLoadingImage) return
+        if (requireVpn.isChecked && !EmbeddedVpn.isUp()) {
+            status.text = "Start the VPN tunnel before searching."
+            return
+        }
         val width = bitmap.width
         val height = bitmap.height
         val userAgent = WebSettings.getDefaultUserAgent(this)
@@ -745,8 +782,10 @@ class MainActivity : Activity() {
         keyInput.isEnabled = !busy
         cropButton.isEnabled = !busy && hasImage && !isCropped && selectedBitmap?.width != selectedBitmap?.height
         clearButton.isEnabled = !busy && (hasImage || selectedUri != null)
-        googleButton.isEnabled = !busy && hasImage
-        searchButton.isEnabled = !busy && hasImage
+        val vpnReady = !requireVpn.isChecked || EmbeddedVpn.isUp()
+        requireVpn.isEnabled = !busy
+        googleButton.isEnabled = !busy && hasImage && vpnReady
+        searchButton.isEnabled = !busy && hasImage && vpnReady
         shareButton.isEnabled = !busy && hasImage && selectedUri != null
         cancelButton.visibility = if (isSearching) View.VISIBLE else View.GONE
         progress.visibility = if (busy) View.VISIBLE else View.GONE
@@ -785,12 +824,22 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        EmbeddedVpn.addListener(vpnListener)
+        renderVpnStatus()
+        updateControls()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::vpnStatus.isInitialized) renderVpnStatus()
     }
 
     override fun onStop() {
+        visible = false
+        EmbeddedVpn.removeListener(vpnListener)
         if (isSearching) cancelSearch()
         super.onStop()
     }
