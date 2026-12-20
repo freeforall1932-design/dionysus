@@ -38,6 +38,10 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
 - [BACKLOG.md](BACKLOG.md) — task IDs with status/depends-on columns.
 - [RESEARCH.md](RESEARCH.md) — GitHub references, model roles, limitations, and
   evidence reviewed on 2026-12-16.
+- [INTEGRATION.md](INTEGRATION.md) — **cross-repo contract**: labeled
+  sections for the nh-dw-2.0 session (slot URL, endpoints, auth, errors) and
+  the koboldcpp session (backend/vision contracts), plus decisions D-5…D-7.
+  Start here when wiring either repo to redraw.
 - `redraw_harness/` — the package: `mask` (approved masks, margin, feather),
   `composite` (context crop, apply, outside-mask pixel-diff verify),
   `endpoints` (`InpaintEndpoint` protocol + fake/rogue endpoints),

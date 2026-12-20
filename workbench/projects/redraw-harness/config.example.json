@@ -1,6 +1,12 @@
 {
   "schema_version": 1,
   "offline_only": true,
+  "slot": {
+    "host": "127.0.0.1",
+    "port": 5010,
+    "token": null,
+    "note": "redraw_harness.server listen address (D-6); nh-dw pastes http://host:port as its Redraw slot; --token enables X-Redraw-Token auth"
+  },
   "endpoints": {
     "vision": {
       "url": "http://127.0.0.1:5001/v1",

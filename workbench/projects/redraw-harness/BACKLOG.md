@@ -48,9 +48,9 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 
 | ID | Item | Status | Depends on | Notes |
 |---|---|---|---|---|
-| **I-1** | Owner decides: separate slot/port vs reuse Translator port for redraw API | **blocked** | owner | Mirrors nh-dw's Translator/Librarian two-slot pattern |
+| **I-1** | Owner decides: separate slot/port vs reuse Translator port for redraw API | **done** | owner | Decided here per owner delegation (D-5/D-6): **separate standalone slot**, default `127.0.0.1:5010`, token optional; `--port` overrides |
 | **I-2** | HTTP API: `POST /api/redraw`, `GET /api/extra/version` health, optional token, CORS | **done** | I-1, B-1 | `redraw_harness/server.py` (`RedrawSlot` + `python -m redraw_harness.server`), 12 local tests: health/CORS/auth/job/error-mapping; wiring stays pending I-1 |
-| **I-3** | nh-dw-2.0 call site (extension invokes local redraw like it invokes translation) | **none** | I-2 | Lives in the *other* repo; only the contract lands here |
+| **I-3** | nh-dw-2.0 call site (extension invokes local redraw like it invokes translation) | **none** | I-2 | Lives in the *other* repo; contract fully specified for that session in [INTEGRATION.md](INTEGRATION.md) (slot URL, endpoints, auth, error table, extension checklist) |
 
 ## E. Evidence (CP-5 / CP-6)
 
