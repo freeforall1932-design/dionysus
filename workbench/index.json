@@ -172,7 +172,7 @@
       "id": "projects/soundboard-porter",
       "kind": "project",
       "layer": "project",
-      "stack": "P0 + P1 shipped: soundboard_porter Python package (gateway-capture parser, CDN downloader, library index + hand-drop indexer) plus the pad subpackage (pure config/keymap/mic-gate/runner/check core; sounddevice duplex mixer, PySide6 overlay, pynput hotkeys behind lazy Windows imports; requirements-windows.txt); 58 offline tests in skills-gate, Windows layers compile-checked only",
+      "stack": "P0 + P1 shipped: soundboard_porter Python package (gateway-capture parser, CDN downloader, library index + hand-drop indexer) plus the pad subpackage (pure config/keymap/mic-gate/runner/check core; sounddevice duplex mixer, PySide6 overlay, pynput hotkeys behind lazy Windows imports; requirements-windows.txt); 60 offline tests in skills-gate, Windows layers compile-checked only",
       "entry": "projects/soundboard-porter/README.md",
       "read_when": "using one server's soundboard sounds in another voice channel without Nitro: the Soundboard API facts and the Nitro-gate question (R1), the P0 capture parser / library format / hand-drop indexer, the P1 pad (run/check/cable-test CLI, VB-Cable setup, mic-ducking mixer, hotkey/overlay behaviour), or the extraction-route research and archive decisions",
       "skip_when": "any other project; do not treat cross-guild soundboard playback without Nitro as verified (R1 is untested here), and do not build user-token automation or client mods without the owner's explicit ToS-risk acceptance",

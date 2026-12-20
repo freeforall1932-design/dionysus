@@ -148,9 +148,11 @@ phone-only playback is a separate research spike (PLAN.md R6).
    construction. If Discord-side PTT is used for talking, holding it while the
    pad fires a clip composes exactly as Q4 describes; an optional macro can
    hold it for the clip's duration.
-4. **Fail-safes.** A watchdog restores the input device and mixer state if the
-   pad crashes mid-playback, plus a cable-test mode that proves no other audio
-   path exists before first real use.
+4. **Fail-safes.** A watchdog force-stops any sound that runs past
+   `max_sound_seconds`, so a stuck clip can never mute you for good; the
+   cable-test tone proves the Discord input path before first real use. If
+   the pad itself dies, the cable goes silent — switch Discord's input back
+   to your microphone (the escape hatch in the setup steps below).
 
 Not verifiable here: this sandbox has no Windows audio stack and no Discord
 session — device routing, ducking and watchdog behaviour are marked for a live
@@ -265,7 +267,7 @@ cable — the no-leak guarantee holds by construction.
    appears in Discord; force-killing the pad is survivable (switch input
    back to mic); xruns stay at 0.
 
-**Test status:** 58 offline tests pass here and in skills-gate; the Windows
+**Test status:** 60 offline tests pass here and in skills-gate; the Windows
 audio/UI/hotkey layers are compile-checked but **not executed in this
 sandbox** — first run happens on the owner's machine (R7 checklist in
 `projects/soundboard-porter/PLAN.md`).
@@ -286,5 +288,5 @@ sandbox** — first run happens on the owner's machine (R7 checklist in
 - `projects/soundboard-porter/requirements-windows.txt` and
   `projects/soundboard-porter/pad.example.json` — Windows dependencies and
   the config template.
-- `projects/soundboard-porter/tests/` — 58 offline unit tests (P0 + P1)
+- `projects/soundboard-porter/tests/` — 60 offline unit tests (P0 + P1)
   with a recorded capture fixture; run by skills-gate.

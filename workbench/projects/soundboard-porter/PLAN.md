@@ -45,10 +45,12 @@ sources). Created 2026-12-19, planning stage, no code yet.
       app audio into Discord Android's mic input (Bluetooth headset-mic
       emulation, Accessibility routes), or is the remote floating pad the only
       honest answer? Decides P5 vs stopping at P4.
-- [ ] **R7** — Windows live acceptance on the owner's machine: Discord's
-      input follows the virtual cable, mic ducking is click-free, watchdog
-      restore works after a killed pad, cable-test proves no system audio
-      leaks. (Not verifiable in this sandbox — no Windows audio stack.)
+- [ ] **R7** — Windows live acceptance on the owner's machine: mic passes
+      through the pad into the cable (Discord input = CABLE Output), ducking
+      is click-free and reaches true silence, a stuck clip is stopped by the
+      watchdog, a killed pad is survivable via the mic escape hatch, and the
+      cable-test tone moves Discord's meter while no system audio ever does.
+      (Not verifiable in this sandbox — no Windows audio stack.)
 
 Not verifiable here: this sandbox has no Discord credentials, no guilds and no
 network route to Discord's API; R1–R4 are live-account tests to run outside
@@ -63,7 +65,7 @@ this repository, results to be recorded back into this file with a date.
 - **P1 — pad + mixer (Windows)** ✅ **shipped 2026-12-19, pending live test
   (R7):** overlay listing the library with hotkeys, output pinned to the
   virtual cable; software mixer with click-free mic ducking (Q4 guarantees),
-  watchdog stop, cable-test mode — 58 offline tests in skills-gate. The
+  watchdog stop, cable-test mode — 60 offline tests in skills-gate. The
   Windows audio/UI/hotkey layers are compile-checked only in this sandbox.
 - **P2 — live acceptance on the owner's machine:** run the R7 checklist
   before any daily use.

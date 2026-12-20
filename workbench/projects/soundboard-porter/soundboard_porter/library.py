@@ -181,6 +181,7 @@ def sound_rows(library_dir: str | Path, index: dict | None = None) -> list[Sound
     for position, sound in enumerate(index.get("sounds", [])):
         relpath = str(sound.get("relpath") or "")
         abspath = root / relpath if relpath else root
+        volume_raw = sound.get("volume")
         rows.append(
             SoundRow(
                 slot=position,
@@ -188,7 +189,7 @@ def sound_rows(library_dir: str | Path, index: dict | None = None) -> list[Sound
                 guild_id=sound.get("guild_id"),
                 guild_name=sound.get("guild_name"),
                 emoji=sound.get("emoji"),
-                volume=float(sound.get("volume") or 1.0),
+                volume=1.0 if volume_raw is None else float(volume_raw),
                 available=bool(sound.get("available", True)),
                 relpath=relpath,
                 abspath=abspath,

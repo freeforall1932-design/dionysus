@@ -32,7 +32,10 @@ def build_report(config_path: str | Path, library_dir: str | None = None) -> tup
             "or hand-drop files first"
         ]
 
-    rows = sound_rows(root)
+    try:
+        rows = sound_rows(root)
+    except (ValueError, OSError) as error:  # corrupt/unreadable index.json
+        return 2, lines + [f"error: cannot read index: {error}"]
     lines.append(f"sounds:   {len(rows)} indexed")
     if not rows:
         return 1, lines + ["error: library is empty — nothing to bind"]

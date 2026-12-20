@@ -97,14 +97,42 @@ class WindowsMixer:
         out_id = find_device(config.playback_device, "output")
         mic_id = find_device(config.mic_device, "input")
 
+        # Resolve "default" to concrete indexes: None inside a device tuple
+        # is not reliably supported by sounddevice, and has_mic must reflect
+        # whether a real input will actually be captured.
+        if out_id is None:
+            out_id = sd.default.device[1]
+        if mic_id is None:
+            mic_id = sd.default.device[0]
+        if out_id is None or (isinstance(out_id, int) and out_id < 0):
+            raise AudioError(
+                "no output device available — install VB-Cable "
+                "(https://vb-audio.com/Cable/) and retry"
+            )
+        if mic_id is None or (isinstance(mic_id, int) and mic_id < 0):
+            mic_id = None
+        else:
+            try:
+                if not sd.query_devices(mic_id)["max_input_channels"]:
+                    mic_id = None
+            except Exception:  # noqa: BLE001 - unusable input == no mic
+                mic_id = None
+
         # The cable defines the rate both ends must share.
-        out_info = sd.query_devices(out_id) if out_id is not None else sd.query_devices(kind="output")
+        try:
+            out_info = sd.query_devices(out_id)
+        except Exception as error:  # noqa: BLE001
+            raise AudioError(f"cannot query playback device: {error}") from error
         rate = int(out_info["default_samplerate"])
 
         self.has_mic = mic_id is not None
         self.device_names = {
             "playback": str(out_info["name"]),
-            "mic": str(sd.query_devices(mic_id)["name"]) if mic_id is not None else "disabled",
+            "mic": (
+                str(sd.query_devices(mic_id)["name"])
+                if mic_id is not None
+                else "disabled (no input device)"
+            ),
         }
         self.sr = rate
         self.gate = MicGate(ramp_frames=max(1, int(rate * config.ramp_ms / 1000.0)))

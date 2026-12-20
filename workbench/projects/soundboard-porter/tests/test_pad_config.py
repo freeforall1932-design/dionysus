@@ -183,6 +183,28 @@ class LibraryViewTests(unittest.TestCase):
             row = sound_rows(root)[0]
             self.assertFalse(row.exists)
 
+    def test_zero_volume_is_preserved(self) -> None:
+        from soundboard_porter.library import load_index, make_record, save_index
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "library"
+            (root / "sounds" / "g").mkdir(parents=True)
+            (root / "sounds" / "g" / "1.mp3").write_bytes(b"x")
+            index = load_index(root)
+            index["sounds"].append(
+                make_record(
+                    sound_id="1",
+                    name="muted",
+                    guild_id="g",
+                    volume=0.0,
+                    relpath="sounds/g/1.mp3",
+                    sha256="d" * 64,
+                    source="capture",
+                )
+            )
+            save_index(root, index)
+            self.assertEqual(sound_rows(root)[0].volume, 0.0)
+
 
 class CheckCommandTests(unittest.TestCase):
     def test_ready_report(self) -> None:
@@ -234,6 +256,17 @@ class CheckCommandTests(unittest.TestCase):
             code, lines = build_report(config_path)
         self.assertEqual(code, 1)
         self.assertIn("MISSING", "\n".join(lines))
+
+    def test_corrupt_index_is_exit_2_not_a_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "library"
+            root.mkdir()
+            (root / "index.json").write_text("{broken", encoding="utf-8")
+            config_path = Path(tmp) / "pad.json"
+            save_config(config_path, PadConfig(library_dir=str(root)))
+            code, lines = build_report(config_path)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read index", "\n".join(lines))
 
 
 if __name__ == "__main__":

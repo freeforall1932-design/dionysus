@@ -10,11 +10,10 @@ import argparse
 import queue
 import sys
 import threading
-from pathlib import Path
 
 from ..library import LibraryView
 from .check import build_report
-from .config import ConfigError, load_config
+from .config import ConfigError, PadConfig, load_config
 from .keymap import Action, KeyState, Keymap
 from .runner import PadRunner
 
@@ -37,7 +36,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _load(args) -> tuple:  # noqa: ANN001
+def _load(args) -> PadConfig:  # noqa: ANN001
     config = load_config(args.config)
     if args.library:
         config.library_dir = args.library
@@ -66,8 +65,17 @@ def _cmd_run(args) -> int:  # noqa: ANN001
 
     code, lines = build_report(args.config, args.library)
     print("\n".join(lines))
-    if code != 0:
+    if code == 2:  # unusable config/library — do not open audio for nothing
         return code
+    # code 1 (some files missing) still runs: the overlay disables those rows.
+
+    view = LibraryView(config.library_dir)
+    if not view.rows:
+        print(
+            "library is empty — run the extraction first (README walkthrough)",
+            file=sys.stderr,
+        )
+        return 1
 
     try:
         from . import hotkeys, overlay, windows_audio
@@ -85,7 +93,6 @@ def _cmd_run(args) -> int:  # noqa: ANN001
         print(f"audio error: {error}", file=sys.stderr)
         return 2
 
-    view = LibraryView(config.library_dir)
     keymap = Keymap.from_config(config)
     runner = PadRunner(config, view, mixer)
     state = KeyState(keymap)
