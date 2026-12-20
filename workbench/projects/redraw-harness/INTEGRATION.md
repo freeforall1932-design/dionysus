@@ -80,6 +80,10 @@ default; unknown config keys exit 2 (B-4/D-8).
 | `POST /api/redraw` | `multipart/form-data`: **`image`** (file), **`mask`** (file, grayscale or RGBA-with-alpha = editable), optional `context_px` (default 64), `margin_px` (0), `feather_px` (0.0) | `200` **`image/png` bytes** — the verified repaired image (same dimensions as the input image) |
 | `OPTIONS` any `/api/*` | CORS preflight | `204` |
 
+The slot **always requires an explicit `mask` part** — batch suggestion
+authorization (D-10, `--authorize-suggested-masks`) is a CLI-only feature
+and does not change this API; callers here own their masks.
+
 **Auth** (only when started with `--token`): every `/api/*` request needs
 `X-Redraw-Token: <secret>` (or `?token=<secret>`) → else `401 {"error":…}`.
 
@@ -180,8 +184,8 @@ user approval**, and a dead vision URL never blocks inpaint.
 | `redraw_harness/config.py` | `--config` loader for cli + slot (B-4) |
 | `redraw_harness/fixtures.py`, `benchmark.py` | CP-5 benchmark (prepared; needs owner GPU) |
 | `pyproject.toml` | `pip install .` → `redraw` / `redraw-slot` (B-5) |
-| `.github/workflows/redraw-harness.yml` (repo root) | CI: pip install + 151 tests on Py 3.11–3.13 (P-2) |
-| `tests/` | 151 tests, all against fake local servers |
+| `.github/workflows/redraw-harness.yml` (repo root) | CI: pip install + 159 tests on Py 3.11–3.13 (P-2) |
+| `tests/` | 159 tests, all against fake local servers |
 
 Verify any time:
 

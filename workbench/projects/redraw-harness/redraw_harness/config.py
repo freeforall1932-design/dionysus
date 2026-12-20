@@ -37,8 +37,9 @@ _FLAT_STR = {
     "vision_url", "vision_model",
 }
 _FLAT_INT = {"retries", "context_px", "margin_px"}
-_FLAT_FLOAT = {"timeout", "feather_px", "vision_timeout"}
-_FLAT_BOOL = {"force"}
+_FLAT_FLOAT = {"timeout", "feather_px", "vision_timeout",
+               "min_suggestion_confidence"}
+_FLAT_BOOL = {"force", "authorize_suggested_masks"}
 _MODES = {"bar", "mosaic", "blur", "manual"}
 _ENDPOINTS = {"kobold", "comfy"}
 _ADAPTERS = {

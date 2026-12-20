@@ -5,11 +5,12 @@
 **Status:** foundation + adapters + batch CLI + advisory vision implemented,
 integration slot + benchmark fixtures/runner **prepared**, standalone
 hardened — **config file, `pip install` with console scripts, GitHub
-Actions CI** (`redraw_harness` package: KoboldCpp/ComfyUI endpoint
-adapters, sequential scheduler, folder CLI with skip-if-verified re-runs,
-suggestions-only vision layer with a review-queue export, Translator-shaped
-HTTP slot, synthetic-damage benchmark; 151 unit tests green against fake
-local HTTP servers); no live model call, no slot wiring, no GPU measurement
+Actions CI, per-run suggestion authorization (D-10)** (`redraw_harness`
+package: KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, folder
+CLI with skip-if-verified re-runs, suggestions-only vision layer with a
+review-queue export and an explicit authorize flag, Translator-shaped HTTP
+slot, synthetic-damage benchmark; 159 unit tests green against fake local
+HTTP servers); no live model call, no slot wiring, no GPU measurement
 yet.
 Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
 
@@ -67,11 +68,11 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
   damage with irregular blobs; inside-mask PSNR/MAE scoring vs pristine;
   VRAM hook that returns None without CUDA — prepared, live numbers need the
   owner's GPU).
-- `tests/` — 151 unit tests: the hostile-endpoint proof that outside-mask
+- `tests/` — 159 unit tests: the hostile-endpoint proof that outside-mask
   pixels stay byte-identical, scripted fake-HTTP-server coverage of both
   adapters, the scheduler, the vision layer and the integration slot, plus
   fixture-folder end-to-end CLI runs (config precedence, suggestion review
-  queue), packaging metadata, and benchmark scoring
+  queue, D-10 authorization), packaging metadata, and benchmark scoring
   (no network beyond 127.0.0.1, no model, no GPU).
 - [config.example.json](config.example.json) — illustrative two-endpoint
   setup; loads through `--config` (flat CLI keys and these blocks both work).
@@ -127,9 +128,11 @@ Accepted shapes (both may appear in one file; flat keys win over blocks):
 
 1. Keep the original image immutable; export to a separate file.
 2. The user approves an editable mask: rectangle, brush, polygon, or irregular
-   selection. Automatic suggestions are optional and never auto-apply without
-   explicit authorization; a batch policy could authorize detected masks, but
-   that policy is not assumed here.
+   selection. Automatic suggestions never auto-apply silently: either the
+   user reviews them (`--suggest-masks` queue), or a batch policy
+   explicitly authorizes them — decision D-10's off-by-default
+   `--authorize-suggested-masks` flag, with sidecar precedence and per-output
+   `mask_source` audit in `report.json`.
 3. Send a crop with surrounding context to the model if useful. That context is
    **read-only**; it is not permission to edit a larger area.
 4. Composite the generated result back at the original resolution, only where
@@ -203,6 +206,13 @@ them, add `--suggest-masks`: each unmasked image gets
 `<out_dir>/suggestions/<stem>.suggestion.{mask.png,png,json}` — a
 **proposal** (never applied in that run). Approve one by copying it next to
 the source as `<stem>.mask.png`, then re-run.
+
+To authorize suggestions for a whole run instead (policy D-10, **off by
+default**): `--authorize-suggested-masks` substitutes the vision suggestion
+for a missing sidecar — sidecar masks always win, optional
+`--min-suggestion-confidence 0.5` drops weak regions, the exact mask used
+is kept at `<out_dir>/suggested_masks/<stem>.mask.png`, and every output
+records `mask_source` plus the flag values in `report.json`.
 
 Integration slot (contract decided: standalone, `127.0.0.1:5010` by
 default; token optional):

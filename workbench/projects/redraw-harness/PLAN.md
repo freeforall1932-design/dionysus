@@ -1,6 +1,6 @@
 # PLAN — redraw-harness
 
-**Status:** CP-0…CP-4 done; **CP-3 API + CP-5 fixtures/runner prepared**; standalone hardened — config file (B-4), pip install with console scripts (B-5), suggestion review queue (B-6), GitHub Actions CI (P-2) — 151 tests on fake endpoints; slot/port decided (D-5…D-7); remaining: nh-dw wiring (I-3), GPU benchmark (CP-5), Aletheia baseline (CP-6) · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
+**Status:** CP-0…CP-4 done; **CP-3 API + CP-5 fixtures/runner prepared**; standalone hardened — config file (B-4), pip install with console scripts (B-5), suggestion review queue (B-6), per-run mask authorization (B-7/D-10), GitHub Actions CI (P-2) — 159 tests on fake endpoints; slot/port decided (D-5…D-7); remaining: nh-dw wiring (I-3), GPU benchmark (CP-5), Aletheia baseline (CP-6) · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
 
 **Date checked:** 2026-12-16 · **Owner of execution:** Arena agent session · **This repo role:** in-repo companion under `workbench/projects/redraw-harness/`
 
@@ -60,6 +60,7 @@ Key invariants, each pinned by a test in `tests/`:
 | D-7 | Component name **redraw** (folder `redraw-harness`, package `redraw_harness`, slot id `redraw`, `/api/redraw`, `X-Redraw-Token`) | 2026-12-16 | Owner: "let's call it redraw" — one label for both downstream repo sessions. |
 | D-8 | Config precedence **explicit flag > config file > built-in default**; `--config` accepted by both `cli` and `server` (slot block); unknown/invalid keys fail fast (exit 2) | 2026-12-16 | Applied via `argparse.set_defaults` before parsing so explicit flags always win; loader accepts flat CLI keys *and* the illustrative `config.example.json` blocks (B-4). The example file is load-tested so docs cannot drift. |
 | D-9 | Install surface: `pip install .` → `redraw` / `redraw-slot`; requires-python **≥3.11**; CI matrix 3.11/3.12/3.13 on GitHub Actions | 2026-12-16 | tomllib in the packaging test sets the floor (D-1 keeps runtime Pillow-only); P-2 CI proves a fresh-environment install — the checks this sandbox cannot run (owner asked for GitHub-side install/tests). |
+| D-10 | Batch authorization policy (option B): explicit per-run `--authorize-suggested-masks` may substitute the vision suggestion for a missing sidecar mask — **off by default**, sidecar precedence, `--min-suggestion-confidence` floor, full audit | 2026-12-16 | Owner: "Yes do recommendations B". Keeps the preservation contract's "never auto-apply without explicit authorization" literal: the flag *is* the authorization; `to_mask` remains the only suggestion→mask path (the flag counts as its recorded approval); every output carries `mask_source` and the report carries the knob values. |
 
 ## What changed from the original brief
 

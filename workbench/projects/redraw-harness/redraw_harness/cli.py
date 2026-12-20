@@ -27,6 +27,12 @@ Contract:
   suggestions exported under ``<out_dir>/suggestions/`` (mask proposal +
   overlay + JSON) for a human to approve. Nothing in this run reads those
   files back — approval stays a manual re-run.
+* **Per-run mask authorization (B-7 / D-10)**: with
+  ``--authorize-suggested-masks``, images without a sidecar may use the
+  vision suggestion as *this run's* working mask. Sidecar masks always
+  win; ``--min-suggestion-confidence`` filters regions; every output
+  records ``mask_source: "vision-suggestion"`` plus the knob values in
+  ``report.json``. Off by default.
 * Failures are isolated per file (continue-on-error); exit code 1 if any
   file failed, 2 for usage/setup errors, 130 on interrupt.
 """
@@ -46,7 +52,7 @@ from PIL import Image, ImageDraw
 from .adapters import ComfyUIInpaint, KoboldCppInpaint
 from .config import ConfigError, load_cli_defaults
 from .scheduler import Job, SequentialScheduler
-from .vision import VisionSuggester
+from .vision import VisionSuggestion, VisionSuggester
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 REPORT_NAME = "report.json"
@@ -90,6 +96,18 @@ def _find_mask(image: Path) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def _mask_path_str(mask_file: Path, in_dir: Path, out_dir: Path) -> str:
+    """Report string for a mask path: sidecars are relative to ``in_dir``,
+    D-10 authorized suggestions (written under ``out_dir``) relative to
+    ``out_dir`` — the entry's ``mask_source`` says which base applies."""
+    for base in (in_dir, out_dir):
+        try:
+            return mask_file.relative_to(base).as_posix()
+        except ValueError:
+            continue
+    return mask_file.name
 
 
 def _suggestion_dict(suggestion) -> dict:
@@ -275,6 +293,15 @@ def build_parser() -> argparse.ArgumentParser:
                              "suggestions to <out_dir>/suggestions/ as "
                              "review artifacts (mask proposal + overlay + "
                              "JSON); never applied in this run")
+    vision.add_argument("--authorize-suggested-masks", action="store_true",
+                        help="EXPLICIT per-run authorization (D-10): images "
+                             "without a sidecar use the vision suggestion as "
+                             "the working mask; sidecar always wins; recorded "
+                             "per output in report.json; off by default")
+    vision.add_argument("--min-suggestion-confidence", type=float, default=0.0,
+                        help="when authorizing, drop suggested regions below "
+                             "this confidence (default: %(default)s = keep "
+                             "all)")
     parser.add_argument(
         "--config", type=Path, default=None,
         help="JSON config file (see config.example.json); explicit flags "
@@ -394,7 +421,8 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         """Record a suggestion (or its failure) — never a mask.
 
         Returns ``(serialized, error, suggestion_object)``; the object is
-        only used by the review-queue export, never as a mask here.
+        used for the review-queue export and — only with the explicit
+        ``--authorize-suggested-masks`` flag (D-10) — as this run's mask.
         """
         if suggester is None:
             return None, None, None
@@ -409,28 +437,65 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     # build jobs + immediate skips/no-mask entries
     results: list[dict] = []
     jobs: list[Job] = []
-    pending: dict[str, tuple[dict | None, str | None]] = {}
+    pending: dict[str, tuple[dict | None, str | None, object | None]] = {}
+    mask_sources: dict[str, str | None] = {}
     for image in images:
         out_name = f"{image.stem}.png"
         mask_file = _find_mask(image)
-        base_entry = {
-            "source": image.name,
-            "mask": None if mask_file is None
-            else mask_file.relative_to(in_dir).as_posix(),
-            "output": out_name,
-        }
+        mask_source = "sidecar" if mask_file is not None else None
+        suggestion = vision_error = suggestion_obj = None
+        exported = None
+        dropped_by_floor = False
         if mask_file is None:
+            # Vision runs for unmasked images: advisory record, optional
+            # review export, and — only with the explicit flag — D-10
+            # authorization to use the suggestion as this run's mask.
             suggestion, vision_error, suggestion_obj = _inspect(image)
-            exported = None
             if (args.suggest_masks and suggestion_obj is not None
                     and suggestion_obj.regions):
                 exported = _export_suggestions(image, out_dir, suggestion_obj)
+            if args.authorize_suggested_masks and suggestion_obj is not None:
+                kept = [
+                    r for r in suggestion_obj.regions
+                    if args.min_suggestion_confidence <= 0
+                    or (r.confidence is not None
+                        and r.confidence >= args.min_suggestion_confidence)
+                ]
+                dropped_by_floor = bool(suggestion_obj.regions) and not kept
+                if kept:
+                    with Image.open(image) as im:
+                        im.load()
+                        size = im.size
+                    approved = VisionSuggestion(  # the blessed post-approval path
+                        regions=tuple(kept),
+                        prompt=suggestion_obj.prompt,
+                        notes=suggestion_obj.notes,
+                        raw=suggestion_obj.raw,
+                    )
+                    mask_file = (out_dir / "suggested_masks"
+                                 / f"{image.stem}.mask.png")
+                    mask_file.parent.mkdir(parents=True, exist_ok=True)
+                    approved.to_mask(size).save(mask_file, format="PNG")
+                    mask_source = "vision-suggestion"
+        mask_sources[image.name] = mask_source
+        base_entry = {
+            "source": image.name,
+            "mask": None if mask_file is None
+            else _mask_path_str(mask_file, in_dir, out_dir),
+            "output": out_name,
+            "mask_source": mask_source,
+        }
+        if mask_file is None:
+            error = "no sidecar mask found"
+            if dropped_by_floor:
+                error = ("no sidecar mask found (all suggestions below "
+                         "--min-suggestion-confidence)")
             results.append({
                 **base_entry, "status": "no_mask", "ok": False,
                 "verified": False, "attempts": 0, "elapsed_s": 0.0,
                 "input_hash": _sha256(image), "mask_hash": None,
                 "output_hash": None, "changed_outside": None,
-                "changed_inside": None, "error": "no sidecar mask found",
+                "changed_inside": None, "error": error,
                 "error_type": "no_mask", "cancelled": False,
                 "suggestion": suggestion, "vision_error": vision_error,
                 "suggestion_export": exported,
@@ -447,11 +512,14 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 "changed_outside": 0,
                 "changed_inside": previous[image.name].get("changed_inside"),
                 "error": None, "error_type": None, "cancelled": False,
-                "suggestion": None, "vision_error": None,
-                "suggestion_export": None,
+                "suggestion": suggestion, "vision_error": vision_error,
+                "suggestion_export": exported,
             })
             continue
-        pending[image.name] = _inspect(image)  # advisory; never a mask
+        if mask_source == "vision-suggestion":
+            pending[image.name] = (suggestion, vision_error, suggestion_obj)
+        else:
+            pending[image.name] = _inspect(image)  # advisory; never a mask
         jobs.append(Job(
             label=image.name,
             context_px=args.context_px,
@@ -475,12 +543,13 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     by_label = {r.label: r for r in job_results}
     for job in jobs:
         result = by_label.get(job.label)
-        mask_rel = job.mask_file.relative_to(in_dir).as_posix()
+        mask_rel = _mask_path_str(job.mask_file, in_dir, out_dir)
         suggestion, vision_error, _ = pending.get(
             job.source.name, (None, None, None))
         entry = {
             "source": job.source.name,
             "mask": mask_rel,
+            "mask_source": mask_sources.get(job.source.name),
             "output": job.output.name,
             "attempts": 0, "elapsed_s": 0.0,
             "input_hash": _sha256(job.source),
@@ -535,6 +604,8 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             "timeout_s": args.timeout,
             "retries": args.retries,
             "force": bool(args.force),
+            "authorize_suggested_masks": bool(args.authorize_suggested_masks),
+            "min_suggestion_confidence": args.min_suggestion_confidence,
         },
         "counts": counts,
         "results": results,
@@ -550,10 +621,14 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         line = f"{entry['status']:8} {entry['source']}"
         if entry["status"] == "ok":
             line += f" -> {entry['output']} ({entry['elapsed_s']}s, attempts {entry['attempts']})"
+            if entry.get("mask_source") == "vision-suggestion":
+                line += " [mask: vision-suggestion, D-10 authorized]"
         elif entry["status"] == "failed":
             line += f": {entry['error_type']}: {entry['error']}"
+            if entry.get("mask_source") == "vision-suggestion":
+                line += " [mask: vision-suggestion, D-10 authorized]"
         elif entry["status"] == "no_mask":
-            line += ": no sidecar mask found"
+            line += f": {entry['error']}"
             if entry.get("suggestion_export"):
                 line += (f" ({len(entry['suggestion_export'])} suggestion "
                          f"file(s) in suggestions/)")

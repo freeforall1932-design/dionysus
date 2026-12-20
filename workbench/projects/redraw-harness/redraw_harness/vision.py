@@ -12,7 +12,11 @@ Hard contract (PLAN CP-4 / BACKLOG E-5 / README preservation contract §2):
   pipeline, and nothing in :mod:`redraw_harness.pipeline` imports this module.
 * Suggestions become a mask **only** through an explicit post-approval call:
   :meth:`VisionSuggestion.to_mask` — the caller must have shown the
-  suggestions to the user and received approval first.
+  suggestions to the user and received approval first. One recorded
+  exception, decided by the owner (D-10): the batch CLI's explicit
+  ``--authorize-suggested-masks`` flag *is* that approval for the run, and
+  the resulting ``report.json`` records ``mask_source`` plus the flag
+  values per output. Nothing else may call ``to_mask``.
 * Vision failures use the shared endpoint taxonomy (unavailable / timeout /
   rejected / protocol) so callers can record them and continue; because the
   inpaint path has no dependency on this module, an unreachable vision URL

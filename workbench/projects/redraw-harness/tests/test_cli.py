@@ -420,5 +420,191 @@ class TestSuggestMasksReviewQueue(unittest.TestCase):
         self.assertFalse((self.out_dir / "suggestions").exists())
 
 
+class TestAuthorizeSuggestedMasks(unittest.TestCase):
+    """Policy B / D-10: ``--authorize-suggested-masks`` is an explicit
+    per-run authorization — sidecar masks always win, the authorized mask
+    goes through the blessed ``to_mask`` path, and every output records
+    ``mask_source`` + the flag values in report.json."""
+
+    REGION_OK = {"x": 20, "y": 20, "w": 20, "h": 20,
+                 "kind": "bar", "confidence": 0.9}
+    REGION_FAR = {"x": 0, "y": 0, "w": 10, "h": 10,
+                  "kind": "bar", "confidence": 0.9}
+    REGION_LOW = {"x": 35, "y": 35, "w": 15, "h": 15,
+                  "kind": "mosaic", "confidence": 0.1}
+
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.in_dir = self.root / "in"
+        self.out_dir = self.root / "out"
+        _save_png(self.in_dir / "c.png", GREEN)  # no mask → candidate
+        self.counter: dict = {}
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _read_report(self) -> dict:
+        return json.loads((self.out_dir / "report.json").read_text())
+
+    @staticmethod
+    def _vision(regions):
+        def handler(method, path, body, headers):
+            content = (
+                '{"regions":[' + ",".join(json.dumps(r) for r in regions)
+                + '],"prompt":"box","notes":"d10"}'
+            )
+            return 200, "application/json", _completion(content)
+        return handler
+
+    def _run(self, vision_regions, *extra: str):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(self._vision(vision_regions)) as vision:
+            code = _run_cli(
+                self.in_dir, self.out_dir,
+                "--url", inpaint.base_url,
+                "--vision-url", vision.base_url,
+                "--authorize-suggested-masks", *extra,
+            )
+        return code
+
+    def test_authorized_suggestion_becomes_working_mask(self):
+        code = self._run([self.REGION_OK])
+        self.assertEqual(code, 0)
+
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "ok")
+        self.assertTrue(entry["verified"])
+        self.assertEqual(entry["mask_source"], "vision-suggestion")
+        self.assertEqual(entry["mask"], "suggested_masks/c.mask.png")
+        self.assertTrue(entry["mask_hash"].startswith("sha256:"))
+        self.assertEqual(report["knobs"]["authorize_suggested_masks"], True)
+        self.assertEqual(report["knobs"]["min_suggestion_confidence"], 0.0)
+
+        # repaired inside the authorized mask, untouched outside it
+        out = Image.open(self.out_dir / "c.png").convert("RGBA")
+        self.assertEqual(out.getpixel((30, 30)), BLUE)
+        self.assertEqual(out.getpixel((2, 2)), GREEN)
+        self.assertEqual(entry["changed_outside"], 0)
+        # the authorized mask itself is persisted for audit
+        mask = Image.open(self.out_dir / "suggested_masks" / "c.mask.png")
+        self.assertEqual(mask.mode, "L")
+        self.assertEqual(mask.getpixel((30, 30)), 255)
+        # sources untouched
+        self.assertFalse((self.in_dir / "suggested_masks").exists())
+
+    def test_sidecar_always_wins_over_authorization(self):
+        _save_png(self.in_dir / "a.png", GREEN)
+        _save_mask(self.in_dir / "a.mask.png", rect=(20, 20, 40, 40))
+        code = self._run([self.REGION_FAR])
+        self.assertEqual(code, 0)
+
+        report = self._read_report()
+        by = {e["source"]: e for e in report["results"]}
+        # a.png: sidecar mask used; vision's far-away region NOT applied
+        self.assertEqual(by["a.png"]["mask_source"], "sidecar")
+        out = Image.open(self.out_dir / "a.png").convert("RGBA")
+        self.assertEqual(out.getpixel((5, 5)), GREEN)   # vision region
+        self.assertEqual(out.getpixel((30, 30)), BLUE)  # sidecar region
+        # c.png: no sidecar → authorized path used
+        self.assertEqual(by["c.png"]["mask_source"], "vision-suggestion")
+        out = Image.open(self.out_dir / "c.png").convert("RGBA")
+        self.assertEqual(out.getpixel((5, 5)), BLUE)    # its mask region
+
+    def test_without_flag_images_stay_no_mask(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(self._vision([self.REGION_OK])) as vision:
+            code = _run_cli(self.in_dir, self.out_dir,
+                            "--url", inpaint.base_url,
+                            "--vision-url", vision.base_url)
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "no_mask")
+        self.assertIsNone(entry["mask_source"])
+        self.assertEqual(report["knobs"]["authorize_suggested_masks"], False)
+        self.assertFalse((self.out_dir / "suggested_masks").exists())
+        self.assertFalse((self.out_dir / "c.png").exists())
+
+    def test_dead_vision_url_falls_back_to_no_mask(self):
+        from tests.fake_server import closed_port
+
+        with FakeServer(_kobold_handler(self.counter)) as inpaint:
+            code = _run_cli(
+                self.in_dir, self.out_dir,
+                "--url", inpaint.base_url,
+                "--vision-url", f"http://127.0.0.1:{closed_port()}",
+                "--authorize-suggested-masks",
+            )
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "no_mask")
+        self.assertIn("EndpointUnavailable", entry["vision_error"])
+        self.assertFalse((self.out_dir / "suggested_masks").exists())
+
+    def test_confidence_floor_filters_regions(self):
+        code = self._run([self.REGION_OK, self.REGION_LOW],
+                         "--min-suggestion-confidence", "0.5")
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "ok")
+        self.assertEqual(entry["mask_source"], "vision-suggestion")
+        self.assertEqual(report["knobs"]["min_suggestion_confidence"], 0.5)
+        out = Image.open(self.out_dir / "c.png").convert("RGBA")
+        self.assertEqual(out.getpixel((30, 30)), BLUE)  # kept region
+        self.assertEqual(out.getpixel((40, 40)), GREEN)  # below floor
+
+    def test_floor_dropping_everything_is_no_mask(self):
+        code = self._run([self.REGION_LOW],
+                         "--min-suggestion-confidence", "0.5")
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "no_mask")
+        self.assertIsNone(entry["mask_source"])
+        self.assertIn("below --min-suggestion-confidence", entry["error"])
+        # the full suggestion is still on record for review
+        self.assertEqual(len(entry["suggestion"]["regions"]), 1)
+        self.assertFalse((self.out_dir / "suggested_masks").exists())
+
+    def test_flag_without_vision_url_stays_no_mask(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint:
+            code = _run_cli(self.in_dir, self.out_dir,
+                            "--url", inpaint.base_url,
+                            "--authorize-suggested-masks")
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        self.assertEqual(report["results"][0]["status"], "no_mask")
+        self.assertFalse((self.out_dir / "suggested_masks").exists())
+
+    def test_authorized_rerun_skips_when_unchanged(self):
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(self._vision([self.REGION_OK])) as vision:
+            first = _run_cli(
+                self.in_dir, self.out_dir,
+                "--url", inpaint.base_url,
+                "--vision-url", vision.base_url,
+                "--authorize-suggested-masks",
+            )
+            second = _run_cli(
+                self.in_dir, self.out_dir,
+                "--url", inpaint.base_url,
+                "--vision-url", vision.base_url,
+                "--authorize-suggested-masks",
+            )
+        self.assertEqual(first, 0)
+        self.assertEqual(second, 0)
+        self.assertEqual(self.counter["requests"], 1)  # second run skipped
+
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "skipped")
+        self.assertTrue(entry["verified"])
+        self.assertEqual(entry["mask_source"], "vision-suggestion")
+
+
 if __name__ == "__main__":
     unittest.main()
