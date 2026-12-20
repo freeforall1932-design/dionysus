@@ -2,16 +2,16 @@
 
 [![redraw-harness](https://github.com/freeforall1932-design/dionysus/actions/workflows/redraw-harness.yml/badge.svg)](https://github.com/freeforall1932-design/dionysus/actions/workflows/redraw-harness.yml)
 
-**Status:** foundation + adapters + batch CLI + advisory vision implemented,
-integration slot + benchmark fixtures/runner **prepared**, standalone
-hardened — **config file, `pip install` with console scripts, GitHub
-Actions CI, per-run suggestion authorization (D-10)** (`redraw_harness`
-package: KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, folder
-CLI with skip-if-verified re-runs, suggestions-only vision layer with a
-review-queue export and an explicit authorize flag, Translator-shaped HTTP
-slot, synthetic-damage benchmark; 159 unit tests green against fake local
-HTTP servers); no live model call, no slot wiring, no GPU measurement
-yet.
+**Status:** foundation + adapters + batch CLI + advisory vision + **browser
+review/remask app** implemented, integration slot + benchmark
+fixtures/runner **prepared**, standalone hardened — **config file,
+`pip install` with console scripts, GitHub Actions CI, per-run suggestion
+authorization (D-10), review app (D-11/D-12)** (`redraw_harness` package:
+KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, folder CLI with
+skip-if-verified re-runs, suggestions-only vision layer with a review-queue
+export and an explicit authorize flag, Translator-shaped HTTP slot,
+synthetic-damage benchmark; 209 unit tests green against fake local HTTP
+servers); no live model call, no slot wiring, no GPU measurement yet.
 Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
 
 **Date:** 2026-12-16
@@ -64,20 +64,27 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
   `POST /api/redraw` → verified PNG — contract decided, D-5/D-6: standalone
   process on `127.0.0.1:5010`, `--config` reads the slot block),
   `config` (`--config file.json` for cli and server: flag > file > default,
-  unknown keys exit 2), `fixtures` + `benchmark` (mask-scoped bar/blur/mosaic
+  unknown keys exit 2), `masktools` (brush/eraser/lasso primitives +
+  undo, pure Pillow), `review` (headless review session: page pairing,
+  flags, mask precedence, single-page runs, run-all), `app` +
+  `review.html` (the local review web app, D-11), `fixtures` +
+  `benchmark` (mask-scoped bar/blur/mosaic
   damage with irregular blobs; inside-mask PSNR/MAE scoring vs pristine;
   VRAM hook that returns None without CUDA — prepared, live numbers need the
   owner's GPU).
-- `tests/` — 159 unit tests: the hostile-endpoint proof that outside-mask
+- `tests/` — 209 unit tests: the hostile-endpoint proof that outside-mask
   pixels stay byte-identical, scripted fake-HTTP-server coverage of both
   adapters, the scheduler, the vision layer and the integration slot, plus
   fixture-folder end-to-end CLI runs (config precedence, suggestion review
-  queue, D-10 authorization), packaging metadata, and benchmark scoring
+  queue, D-10 authorization, edited-mask precedence), the review session
+  and its HTTP surface, mask-drawing pixel tests, packaging metadata, and
+  benchmark scoring
   (no network beyond 127.0.0.1, no model, no GPU).
 - [config.example.json](config.example.json) — illustrative two-endpoint
   setup; loads through `--config` (flat CLI keys and these blocks both work).
-- [pyproject.toml](pyproject.toml) — `pip install .` → `redraw` +
-  `redraw-slot` console scripts; Pillow-only, Python ≥3.11.
+- [pyproject.toml](pyproject.toml) — `pip install .` → `redraw`,
+  `redraw-slot`, and `redraw-review` console scripts; Pillow-only,
+  Python ≥3.11.
 - `requirements.txt` — sole dependency: `Pillow>=10.0` (decision D-1).
 - `.github/workflows/redraw-harness.yml` — CI (P-2): fresh-env pip install
   + the full suite + entry-point smoke test on Python 3.11/3.12/3.13.
@@ -92,7 +99,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-Install as a tool (gives the `redraw` and `redraw-slot` commands):
+Install as a tool (gives the `redraw`, `redraw-slot`, and `redraw-review`
+commands):
 
 ```sh
 cd workbench/projects/redraw-harness
@@ -123,6 +131,39 @@ Accepted shapes (both may appear in one file; flat keys win over blocks):
   `endpoints.vision.{url,model}`, `execution.{timeout_seconds,retries}`,
   `preservation.{context_px,margin_px,feather_px}`, and for the server the
   `slot.{host,port,token}` block (D-6)
+
+## Review app
+
+After a batch (or before one), open the local review app — compare each
+result with its original **one page at a time**, flag what's wrong, and
+**draw the fix directly on the mask**:
+
+```sh
+redraw-review <in_dir> -o <out_dir> \
+  --url http://127.0.0.1:5001 [--vision-url http://127.0.0.1:5001/v1]
+# then open http://127.0.0.1:5011/ (opened automatically; --no-browser to skip)
+```
+
+Tools in the browser (nothing leaves your machine — stdlib server, D-11):
+
+- **compare**: ◀ ▶ or arrow keys, `o` peeks the original, "result" toggle,
+  a page strip colored by status with ✓/✗ **flags** (saved to
+  `review.json`)
+- **draw the mask**: 🖍 brush with a **size slider** (drag to paint),
+  eraser, **lasso +/−** (click points, double-click to close), `ctrl+z`
+  undo, reset — exactly the area being masked is what you edit
+- **✨ auto-mask**: vision suggests regions for the page (your click is the
+  approval, D-10); adjust, then save
+- **▶ run page**: repairs the current page with the mask on screen and an
+  optional **prompt**; the mask is persisted to
+  `out_dir/edited_masks/` and `report.json` updated (verified, same
+  contract)
+- **▶▶ run all**: the full batch CLI with the app's settings, progress in
+  the status bar
+
+Masks saved by the app win on later CLI runs (**edited > sidecar >
+vision-authorized**, D-12), so `redraw …` re-runs reproduce what you saw.
+The review app is standalone: the nh-dw slot API is unchanged.
 
 ## Preservation contract
 

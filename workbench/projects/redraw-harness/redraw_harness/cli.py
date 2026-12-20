@@ -82,9 +82,19 @@ def _discover_images(in_dir: Path) -> list[Path]:
     )
 
 
-def _find_mask(image: Path) -> Path | None:
-    """Sidecar lookup: ``<stem>.mask.<ext>`` → ``<stem>_mask.<ext>`` →
-    ``masks/<name>`` → ``masks/<stem>.png``."""
+def _find_mask(image: Path, out_dir: Path | None = None) -> Path | None:
+    """Mask lookup, in order (CP-7): **edited** (review app, under
+    ``out_dir/edited_masks/``) → sidecar ``<stem>.mask.<ext>`` →
+    ``<stem>_mask.<ext>`` → ``masks/<name>`` → ``masks/<stem>.png``.
+
+    Edited masks win because they carry the latest human intent from the
+    review app; a later sidecar edit still wins by being copied over the
+    edited file (or deleting it).
+    """
+    if out_dir is not None:
+        edited = out_dir / "edited_masks" / f"{image.stem}.mask.png"
+        if edited.is_file():
+            return edited
     parent, stem = image.parent, image.stem
     candidates: list[Path] = []
     for ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
@@ -96,6 +106,12 @@ def _find_mask(image: Path) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def _mask_source_of(mask_file: Path, out_dir: Path) -> str:
+    """``edited`` when the mask lives under the output folder's
+    ``edited_masks/``, else ``sidecar``."""
+    return "edited" if mask_file.is_relative_to(out_dir) else "sidecar"
 
 
 def _mask_path_str(mask_file: Path, in_dir: Path, out_dir: Path) -> str:
@@ -232,7 +248,7 @@ def _can_skip(
 # argument parsing / setup
 # --------------------------------------------------------------------------
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(*, add_help: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m redraw_harness.cli",
         description=(
@@ -240,6 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
             "PNGs plus report.json to a separate output folder. Sources are "
             "never modified."
         ),
+        add_help=add_help,
     )
     parser.add_argument("in_dir", type=Path, help="folder of source images")
     parser.add_argument(
@@ -259,7 +276,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--image-node", help="LoadImage node id (comfy)")
     parser.add_argument("--output-node", help="SaveImage node id (comfy)")
     parser.add_argument("--prompt-node", help="text prompt node id (comfy)")
-    parser.add_argument("--prompt", help="prompt text to inject (comfy)")
+    parser.add_argument("--prompt",
+                        help="prompt text (comfy: injected into prompt-node; "
+                             "kobold: top-level img2img prompt, adapter "
+                             "default when omitted)")
     parser.add_argument(
         "--mode", choices=("bar", "mosaic", "blur", "manual"),
         default="manual",
@@ -327,6 +347,9 @@ def _build_endpoint(args, parser: argparse.ArgumentParser):
             prompt=args.prompt,
             timeout_s=args.timeout,
         )
+    if args.prompt:  # A1111 img2img accepts a top-level prompt field
+        return KoboldCppInpaint(args.url, timeout_s=args.timeout,
+                                prompt=args.prompt)
     return KoboldCppInpaint(args.url, timeout_s=args.timeout)
 
 
@@ -334,24 +357,72 @@ def _build_endpoint(args, parser: argparse.ArgumentParser):
 # main
 # --------------------------------------------------------------------------
 
+def configured_parser(
+    argv: list[str],
+    parser: argparse.ArgumentParser | None = None,
+) -> tuple[argparse.ArgumentParser, int | None]:
+    """Apply the ``--config`` layer (B-4/D-8) to ``parser`` (default:
+    :func:`build_parser`) and return it plus an exit code when config
+    loading failed (the caller should return that code).
+
+    The config file is applied as argparse defaults BEFORE parsing, so
+    any flag the user actually typed still wins (flag > file > default).
+    """
+    parser = parser if parser is not None else build_parser()
+    if any(a in ("-h", "--help") for a in argv):
+        return parser, None
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", type=Path, default=None)
+    try:
+        pre_args, _ = pre.parse_known_args(argv)
+    except SystemExit as exc:  # --config without a value
+        return parser, int(exc.code or 2)
+    if pre_args.config is not None:
+        try:
+            parser.set_defaults(**load_cli_defaults(pre_args.config))
+        except ConfigError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return parser, 2
+    return parser, None
+
+
+def argv_from_args(args: argparse.Namespace,
+                   parser: argparse.ArgumentParser) -> list[str]:
+    """Reconstruct a CLI argv from a parsed namespace (config-applied).
+
+    Used by the review app's "Run all" so the batch runs with exactly the
+    settings the app parsed — flags whose value differs from the parser
+    default are emitted explicitly (values that came from a config file
+    are therefore forwarded too).
+    """
+    flags_str = ("endpoint", "url", "workflow", "image_node", "output_node",
+                 "prompt_node", "prompt", "mode", "vision_url",
+                 "vision_model")
+    flags_num = ("timeout", "retries", "context_px", "margin_px",
+                 "feather_px", "vision_timeout", "min_suggestion_confidence")
+    flags_bool = ("force", "suggest_masks", "authorize_suggested_masks")
+    argv = [str(args.in_dir), "-o", str(args.out_dir)]
+    for name in flags_str:
+        value = getattr(args, name, None)
+        if value is not None and value != parser.get_default(name):
+            argv += [f"--{name.replace('_', '-')}", str(value)]
+    for name in flags_num:
+        value = getattr(args, name, None)
+        if value is not None and value != parser.get_default(name):
+            argv += [f"--{name.replace('_', '-')}", str(value)]
+    for name in flags_bool:
+        if getattr(args, name, False) and not parser.get_default(name):
+            argv.append(f"--{name.replace('_', '-')}")
+    if getattr(args, "config", None) is not None:
+        argv += ["--config", str(args.config)]
+    return argv
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = build_parser()
-    # Config layer (B-4): applied as argparse defaults BEFORE parsing, so
-    # any flag the user actually typed still wins (flag > file > default).
-    if not any(a in ("-h", "--help") for a in argv):
-        pre = argparse.ArgumentParser(add_help=False)
-        pre.add_argument("--config", type=Path, default=None)
-        try:
-            pre_args, _ = pre.parse_known_args(argv)
-        except SystemExit as exc:  # --config without a value
-            return int(exc.code or 2)
-        if pre_args.config is not None:
-            try:
-                parser.set_defaults(**load_cli_defaults(pre_args.config))
-            except ConfigError as exc:
-                print(f"error: {exc}", file=sys.stderr)
-                return 2
+    parser, config_error = configured_parser(argv)
+    if config_error is not None:
+        return config_error
     args = parser.parse_args(argv)
     try:
         return _run(args, parser)
@@ -441,8 +512,9 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     mask_sources: dict[str, str | None] = {}
     for image in images:
         out_name = f"{image.stem}.png"
-        mask_file = _find_mask(image)
-        mask_source = "sidecar" if mask_file is not None else None
+        mask_file = _find_mask(image, out_dir)
+        mask_source = (None if mask_file is None
+                       else _mask_source_of(mask_file, out_dir))
         suggestion = vision_error = suggestion_obj = None
         exported = None
         dropped_by_floor = False
@@ -591,6 +663,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         "version": REPORT_VERSION,
         "mode": args.mode,
         "endpoint": endpoint_name,
+        "url": args.url,
         "config": None if args.config is None else str(args.config),
         "vision": vision_info,
         "in_dir": str(in_dir),

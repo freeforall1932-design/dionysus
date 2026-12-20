@@ -18,6 +18,10 @@ dependencies = ["Pillow>=10.0"]
 [project.scripts]
 redraw = "redraw_harness.cli:main"
 redraw-slot = "redraw_harness.server:main"
+redraw-review = "redraw_harness.app:main"
 
 [tool.setuptools]
 packages = ["redraw_harness"]
+
+[tool.setuptools.package-data]
+redraw_harness = ["review.html"]

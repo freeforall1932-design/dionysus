@@ -46,15 +46,33 @@ class TestPackaging(unittest.TestCase):
         self.assertEqual(scripts, {
             "redraw": "redraw_harness.cli:main",
             "redraw-slot": "redraw_harness.server:main",
+            "redraw-review": "redraw_harness.app:main",
         })
+        import redraw_harness.app as app
+        modules = {"redraw_harness.cli": cli,
+                   "redraw_harness.server": server,
+                   "redraw_harness.app": app}
         for target in scripts.values():
             module_name, attr = target.split(":")
-            module = {"redraw_harness.cli": cli,
-                      "redraw_harness.server": server}[module_name]
-            func = getattr(module, attr)
+            func = getattr(modules[module_name], attr)
             self.assertTrue(callable(func))
             params = inspect.signature(func).parameters
             self.assertIn("argv", params)  # main(argv) → int exit code
+
+    def test_review_html_is_packaged(self):
+        # The app serves review.html from the installed package — if the
+        # package-data declaration drifts, `pip install .` ships a broken
+        # app, so assert the declaration and the file both exist.
+        package_data = self.meta.get("tool", {}).get("setuptools", {}) \
+            .get("package-data", {})
+        self.assertIn("redraw_harness", package_data)
+        self.assertIn("review.html", package_data["redraw_harness"])
+        html = (PROJECT / "redraw_harness" / "review.html")
+        self.assertTrue(html.is_file())
+        body = html.read_text(encoding="utf-8")
+        for marker in ("redraw review", "/api/state", "/api/mask/op",
+                       "auto-mask", "run all"):
+            self.assertIn(marker, body)
 
     def test_requires_python_covers_tomllib(self):
         # tests/test_packaging.py imports tomllib → floor is 3.11.

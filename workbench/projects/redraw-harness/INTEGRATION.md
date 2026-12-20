@@ -81,8 +81,9 @@ default; unknown config keys exit 2 (B-4/D-8).
 | `OPTIONS` any `/api/*` | CORS preflight | `204` |
 
 The slot **always requires an explicit `mask` part** — batch suggestion
-authorization (D-10, `--authorize-suggested-masks`) is a CLI-only feature
-and does not change this API; callers here own their masks.
+authorization (D-10, `--authorize-suggested-masks`) and the local review
+app (D-11, `redraw-review` on port 5011) are standalone CLI features and
+do not change this API; callers here own their masks.
 
 **Auth** (only when started with `--token`): every `/api/*` request needs
 `X-Redraw-Token: <secret>` (or `?token=<secret>`) → else `401 {"error":…}`.
@@ -175,17 +176,18 @@ user approval**, and a dead vision URL never blocks inpaint.
 
 | Path | What |
 |---|---|
-| [PLAN.md](PLAN.md) | checkpoint table CP-0…CP-6, gates, decision log D-1…D-9 |
-| [BACKLOG.md](BACKLOG.md) | task IDs B-1…B-6, I-1…I-3, V-1…V-3, P-1…P-2 with statuses |
+| [PLAN.md](PLAN.md) | checkpoint table CP-0…CP-7, gates, decision log D-1…D-12 |
+| [BACKLOG.md](BACKLOG.md) | task IDs B-1…B-9, I-1…I-3, V-1…V-3, P-1…P-2 with statuses |
 | `redraw_harness/server.py` | the nh-dw-facing slot (this contract, implemented) |
 | `redraw_harness/adapters.py` | KoboldCpp + ComfyUI backends (the koboldcpp-facing contract, implemented) |
 | `redraw_harness/vision.py` | optional suggestion layer |
 | `redraw_harness/cli.py` | batch folder tool (standalone use) |
 | `redraw_harness/config.py` | `--config` loader for cli + slot (B-4) |
+| `redraw_harness/masktools.py`, `review.py`, `app.py`, `review.html` | local review app (D-11/D-12): compare, flag, draw mask, auto-mask, re-run |
 | `redraw_harness/fixtures.py`, `benchmark.py` | CP-5 benchmark (prepared; needs owner GPU) |
-| `pyproject.toml` | `pip install .` → `redraw` / `redraw-slot` (B-5) |
-| `.github/workflows/redraw-harness.yml` (repo root) | CI: pip install + 159 tests on Py 3.11–3.13 (P-2) |
-| `tests/` | 159 tests, all against fake local servers |
+| `pyproject.toml` | `pip install .` → `redraw` / `redraw-slot` / `redraw-review` (B-5) |
+| `.github/workflows/redraw-harness.yml` (repo root) | CI: pip install + 209 tests on Py 3.11–3.13 (P-2) |
+| `tests/` | 209 tests, all against fake local servers |
 
 Verify any time:
 

@@ -606,5 +606,100 @@ class TestAuthorizeSuggestedMasks(unittest.TestCase):
         self.assertEqual(entry["mask_source"], "vision-suggestion")
 
 
+class TestEditedMasksAndPrompt(unittest.TestCase):
+    """CP-7: masks saved by the review app (out_dir/edited_masks/) win
+    over sidecars, --prompt reaches the Kobold payload, and report.json
+    records the endpoint URL."""
+
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.in_dir = self.root / "in"
+        self.out_dir = self.root / "out"
+        _save_png(self.in_dir / "a.png", GREEN)
+        _save_mask(self.in_dir / "a.mask.png", rect=(20, 20, 40, 40))
+        self.counter: dict = {}
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _read_report(self) -> dict:
+        return json.loads((self.out_dir / "report.json").read_text())
+
+    def test_edited_mask_wins_over_sidecar_and_is_recorded(self):
+        # first pass: sidecar repairs the (20,20)-(40,40) region
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        self.assertEqual(report["results"][0]["mask_source"], "sidecar")
+
+        # the review app saves an edited mask over a DIFFERENT region
+        edited = self.out_dir / "edited_masks" / "a.mask.png"
+        _save_mask(edited, rect=(2, 2, 18, 18))
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            code = _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url,
+                            "--force")
+        self.assertEqual(code, 0)
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["mask_source"], "edited")
+        self.assertEqual(entry["mask"], "edited_masks/a.mask.png")
+
+        # pixels follow the EDITED region: blue at (8,8), green at (30,30)
+        out = Image.open(self.out_dir / "a.png").convert("RGBA")
+        self.assertEqual(out.getpixel((8, 8)), BLUE)
+        self.assertEqual(out.getpixel((30, 30)), GREEN)
+
+    def test_edited_mask_enables_skip_on_verified_rerun(self):
+        edited = self.out_dir / "edited_masks" / "a.mask.png"
+        _save_mask(edited, rect=(2, 2, 18, 18))
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+        # second run skipped the verified output: exactly one request
+        self.assertEqual(self.counter["requests"], 1)
+        self.assertEqual(self._read_report()["results"][0]["status"],
+                         "skipped")
+
+    def test_prompt_reaches_kobold_payload(self):
+        seen: list = []
+
+        def handler(method, path, body, headers):
+            import base64
+            payload = json.loads(body)
+            seen.append(payload)
+            buf = io.BytesIO()
+            Image.new("RGB", (payload["width"], payload["height"]),
+                      (0, 0, 255)).save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            return 200, "application/json", \
+                json.dumps({"images": [b64]}).encode()
+
+        from redraw_harness.adapters import KoboldCppInpaint
+        with FakeServer(handler) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url,
+                     "--prompt", "repair the bar, clean linework")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["prompt"], "repair the bar, clean linework")
+
+        # without --prompt the adapter default is sent untouched
+        # (--force: the first run's verified output would be skipped)
+        seen.clear()
+        with FakeServer(handler) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url,
+                     "--force")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["prompt"],
+                         KoboldCppInpaint("http://x").prompt)
+
+    def test_report_records_url(self):
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+        report = self._read_report()
+        self.assertEqual(report["url"], srv.base_url)
+        self.assertIn("config", report)
+
+
 if __name__ == "__main__":
     unittest.main()
