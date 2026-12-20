@@ -1,0 +1,5 @@
+# The sound library holds captured/hand-dropped audio and its index —
+# personal material, never committed.
+library/
+# The per-machine pad config (copy pad.example.json instead).
+pad.json

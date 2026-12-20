@@ -1,0 +1,8 @@
+# Windows-only pad dependencies (P1). Install on the Windows machine:
+#   pip install -r requirements-windows.txt
+# The extraction tool (extract.py / library.py) needs no third-party packages.
+sounddevice>=0.4.6      # WASAPI output into VB-Cable + duplex mic capture
+soundfile>=0.12.1       # MP3/OGG decode (bundles libsndfile with mp3 support)
+numpy>=1.26             # block mixing and resampling
+pynput>=1.7.6           # global hotkeys
+PySide6>=6.6            # frameless always-on-top overlay pad
