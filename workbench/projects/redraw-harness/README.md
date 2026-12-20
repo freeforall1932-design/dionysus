@@ -1,9 +1,10 @@
 # Redraw Harness — localized 2D image repair
 
-**Status:** foundation + adapters + batch CLI implemented (`redraw_harness`
-package: KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, folder CLI
-with skip-if-verified re-runs; 84 unit tests green against fake local HTTP
-servers); no live model call, installer, or GPU benchmark yet.
+**Status:** foundation + adapters + batch CLI + advisory vision implemented
+(`redraw_harness` package: KoboldCpp/ComfyUI endpoint adapters, sequential
+scheduler, folder CLI with skip-if-verified re-runs, suggestions-only vision
+layer; 101 unit tests green against fake local HTTP servers); no live model
+call, installer, or GPU benchmark yet.
 Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
 
 **Date:** 2026-12-16
@@ -43,11 +44,14 @@ the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARC
   `adapters` (`KoboldCppInpaint` A1111 img2img, `ComfyUIInpaint` workflow client),
   `scheduler` (`SequentialScheduler`: timeout, cancel, retry-once, continue-on-error),
   `cli` (`python -m redraw_harness.cli <in_dir> -o <out_dir>`: sidecar masks →
-  verified PNGs + `report.json`, skip-if-verified re-runs, `--mode` per run).
-- `tests/` — 84 unit tests: the hostile-endpoint proof that outside-mask
+  verified PNGs + `report.json`, skip-if-verified re-runs, `--mode` per run,
+  optional `--vision-url` suggestions), `vision` (OpenAI-compatible
+  suggester; suggestions are inert until explicitly approved — `to_mask` is
+  the approval-gated step, and vision failures never block inpaint).
+- `tests/` — 101 unit tests: the hostile-endpoint proof that outside-mask
   pixels stay byte-identical, scripted fake-HTTP-server coverage of both
-  adapters and the scheduler, and fixture-folder end-to-end CLI runs
-  (no network beyond 127.0.0.1, no model).
+  adapters, the scheduler and the vision layer, and fixture-folder
+  end-to-end CLI runs (no network beyond 127.0.0.1, no model).
 - [config.example.json](config.example.json) — illustrative two-endpoint setup;
   there is no config parser yet.
 - `requirements.txt` — sole dependency: `Pillow>=10.0` (decision D-1).
@@ -113,19 +117,21 @@ integration and VRAM usage are not verified here.
 
 ## Next proof of concept
 
-Foundation (CP-0), endpoint adapters + scheduler (CP-1), and the batch folder
-CLI (CP-2) are **done**: the mask/crop/composite core proves unmasked pixels
-have identical decoded values, both adapters run their full request/poll/parse
-cycles against local fake HTTP servers, and the CLI processes fixture folders
-end-to-end with skip-if-verified re-runs — see PLAN CP-0…CP-2 and `tests/`.
-Remaining, in order:
+Foundation (CP-0), endpoint adapters + scheduler (CP-1), the batch folder CLI
+(CP-2), and the advisory vision layer (CP-4) are **done**: the mask/crop/
+composite core proves unmasked pixels have identical decoded values, both
+adapters run their full request/poll/parse cycles against local fake HTTP
+servers, the CLI processes fixture folders end-to-end with skip-if-verified
+re-runs, and `--vision-url` only ever records suggestions — see PLAN
+CP-0…CP-4 and `tests/`. Remaining, in order:
 
-1. **CP-5/CP-6** — benchmark Aletheia Lens as an existing automatic-batch
+1. **CP-3** — integration HTTP slot (owner confirms slot/port; the API
+   itself is prepared and tested locally).
+2. **CP-5/CP-6** — benchmark Aletheia Lens as an existing automatic-batch
    baseline, then compare the selected checkpoint on synthetic black bars,
    blur, and mosaic, including irregular masks, at realistic image sizes and
-   on the target GPU (first live KoboldCpp/ComfyUI call happens here).
-2. **CP-3/CP-4** — integration HTTP slot (owner breakpoint first) and the
-   optional vision/planner layer.
+   on the target GPU (first live KoboldCpp/ComfyUI call happens here;
+   fixtures and runner prepared, VRAM measurement needs the GPU).
 
 Batch usage once an endpoint is up:
 

@@ -37,6 +37,7 @@ from .mask import (
 )
 from .pipeline import PipelineError, RepairReport, repair_file, repair_image
 from .scheduler import Job, JobResult, SequentialScheduler
+from .vision import Region, VisionSuggestion, VisionSuggester
 
 __version__ = "0.1.0"
 
@@ -58,10 +59,13 @@ __all__ = [
     "NoopEndpoint",
     "PipelineError",
     "PreservationError",
+    "Region",
     "RepairReport",
     "RogueEndpoint",
     "SequentialScheduler",
     "Verification",
+    "VisionSuggester",
+    "VisionSuggestion",
     "apply",
     "binary",
     "crop_with_context",

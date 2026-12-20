@@ -33,8 +33,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from PIL import Image
+
 from .adapters import ComfyUIInpaint, KoboldCppInpaint
 from .scheduler import Job, SequentialScheduler
+from .vision import VisionSuggester
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 REPORT_NAME = "report.json"
@@ -172,6 +175,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="edge feather, inside the approved mask only (default: %(default)s)")
     parser.add_argument("--force", action="store_true",
                         help="reprocess even when a verified output would be skipped")
+    vision = parser.add_argument_group(
+        "vision (optional, suggestions only — never applied automatically)")
+    vision.add_argument("--vision-url",
+                        help="OpenAI-compatible vision endpoint base URL; when "
+                             "set, each processed image gets a recorded "
+                             "suggestion (never used as a mask)")
+    vision.add_argument("--vision-model", default="vision",
+                        help="vision model name (default: %(default)s)")
+    vision.add_argument("--vision-timeout", type=float, default=30.0,
+                        help="vision request seconds (default: %(default)s)")
     return parser
 
 
@@ -250,9 +263,46 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     endpoint_name = endpoint.name
     started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    # Optional vision layer: advisory only. It is deliberately NOT imported
+    # by the pipeline, and every failure is recorded and swallowed here, so
+    # an unreachable vision URL cannot block inpaint (CP-4 contract).
+    suggester = (
+        VisionSuggester(
+            args.vision_url,
+            model=args.vision_model,
+            timeout_s=args.vision_timeout,
+        )
+        if args.vision_url else None
+    )
+    vision_info = (
+        None if suggester is None
+        else {"url": args.vision_url, "model": args.vision_model}
+    )
+
+    def _inspect(image_path: Path) -> tuple[dict | None, str | None]:
+        """Record a suggestion (or its failure) — never a mask."""
+        if suggester is None:
+            return None, None
+        try:
+            with Image.open(image_path) as im:
+                im.load()
+                suggestion = suggester.suggest(im)
+            return {
+                "regions": [
+                    {"x": r.x, "y": r.y, "w": r.w, "h": r.h,
+                     "kind": r.kind, "confidence": r.confidence}
+                    for r in suggestion.regions
+                ],
+                "prompt": suggestion.prompt,
+                "notes": suggestion.notes,
+            }, None
+        except Exception as exc:  # advisory layer: record, never crash/blocked
+            return None, f"{type(exc).__name__}: {exc}"
+
     # build jobs + immediate skips/no-mask entries
     results: list[dict] = []
     jobs: list[Job] = []
+    pending: dict[str, tuple[dict | None, str | None]] = {}
     for image in images:
         out_name = f"{image.stem}.png"
         mask_file = _find_mask(image)
@@ -263,6 +313,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             "output": out_name,
         }
         if mask_file is None:
+            suggestion, vision_error = _inspect(image)
             results.append({
                 **base_entry, "status": "no_mask", "ok": False,
                 "verified": False, "attempts": 0, "elapsed_s": 0.0,
@@ -270,11 +321,12 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 "output_hash": None, "changed_outside": None,
                 "changed_inside": None, "error": "no sidecar mask found",
                 "error_type": "no_mask", "cancelled": False,
+                "suggestion": suggestion, "vision_error": vision_error,
             })
             continue
         output = out_dir / out_name
         if _can_skip(previous.get(image.name), image, mask_file, output,
-                     force=args.force):
+                     force=args.force):  # skips also skip the vision call
             results.append({
                 **base_entry, "status": "skipped", "ok": True,
                 "verified": True, "attempts": 0, "elapsed_s": 0.0,
@@ -283,8 +335,10 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 "changed_outside": 0,
                 "changed_inside": previous[image.name].get("changed_inside"),
                 "error": None, "error_type": None, "cancelled": False,
+                "suggestion": None, "vision_error": None,
             })
             continue
+        pending[image.name] = _inspect(image)  # advisory; never a mask
         jobs.append(Job(
             label=image.name,
             context_px=args.context_px,
@@ -309,6 +363,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     for job in jobs:
         result = by_label.get(job.label)
         mask_rel = job.mask_file.relative_to(in_dir).as_posix()
+        suggestion, vision_error = pending.get(job.source.name, (None, None))
         entry = {
             "source": job.source.name,
             "mask": mask_rel,
@@ -319,6 +374,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             "output_hash": None,
             "changed_outside": None, "changed_inside": None,
             "error": None, "error_type": None, "cancelled": False,
+            "suggestion": suggestion, "vision_error": vision_error,
         }
         if result is None or not result.ok:
             status = "failed"
@@ -351,6 +407,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         "version": REPORT_VERSION,
         "mode": args.mode,
         "endpoint": endpoint_name,
+        "vision": vision_info,
         "in_dir": str(in_dir),
         "out_dir": str(out_dir),
         "started": started_at,

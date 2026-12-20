@@ -34,7 +34,7 @@ Every item not shipped. House format: **IDs**, a **status legend**, and a
 | **E-2** | ComfyUI adapter (queue/poll workflow, image + mask inputs) | **done** | CP-0 | `ComfyUIInpaint`: single RGBA upload (alpha = 255 − mask, LoadImage `1 − alpha`), `/prompt` → history poll → `/view`; accepts any API-format workflow via `image_node_id` |
 | **E-3** | Sequential scheduler: one job at a time, timeout, cancel, retry-once | **done** | E-1 or E-2 | `SequentialScheduler` + `Job`/`JobResult`; wall-clock timeout per attempt, terminal `cancel()`, retry transient (`Unavailable`/`Timeout`) only, continue-on-error |
 | **E-4** | Fake-HTTP-server tests: down endpoint, timeout, malformed JSON, oversize image | **done** | E-3 | `tests/fake_server.py` (stdlib `ThreadingHTTPServer`) + `test_adapters`/`test_scheduler`; full error taxonomy incl. 413/500/`detail`/`node_errors`/poll deadline/cancel; no network, no model |
-| **E-5** | Optional vision adapter (OpenAI-compatible suggestions-only) | **none** | E-1/E-2 | CP-4 layer; suggestions never auto-apply; unavailable vision must not block inpaint |
+| **E-5** | Optional vision adapter (OpenAI-compatible suggestions-only) | **done** | E-1/E-2 | `VisionSuggester` + `VisionSuggestion.to_mask` (approval-gated); CLI `--vision-url` records only; taxonomy errors; dead vision proven non-blocking |
 
 ## C. Batch UX (CP-2)
 

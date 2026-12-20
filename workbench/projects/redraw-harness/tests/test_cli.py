@@ -211,5 +211,98 @@ class TestBatchCli(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
+def _completion(content: str) -> bytes:
+    return json.dumps({
+        "choices": [{"message": {"role": "assistant", "content": content}}],
+    }).encode()
+
+
+class TestCliVisionIsAdvisory(unittest.TestCase):
+    """CP-4: a vision URL only adds recorded suggestions; it never changes
+    masks, outputs, or the exit code — and being down never blocks inpaint."""
+
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.in_dir = self.root / "in"
+        self.out_dir = self.root / "out"
+        _save_png(self.in_dir / "a.png", GREEN)
+        _save_mask(self.in_dir / "a.mask.png", rect=(20, 20, 40, 40))
+        self.counter: dict = {}
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _read_report(self) -> dict:
+        return json.loads((self.out_dir / "report.json").read_text())
+
+    def test_dead_vision_url_does_not_block_inpaint(self):
+        from tests.fake_server import closed_port
+
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            code = _run_cli(
+                self.in_dir, self.out_dir, "--url", srv.base_url,
+                "--vision-url", f"http://127.0.0.1:{closed_port()}",
+            )
+        self.assertEqual(code, 0)  # exit code unaffected by vision
+        self.assertEqual(self.counter["requests"], 1)  # inpaint still ran
+
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "ok")
+        self.assertTrue(entry["verified"])
+        self.assertIsNone(entry["suggestion"])
+        self.assertIn("EndpointUnavailable", entry["vision_error"])
+        self.assertIn("vision", report)
+        # output still comes from the sidecar mask, untouched by vision
+        out = Image.open(self.out_dir / "a.png").convert("RGBA")
+        self.assertEqual(out.getpixel((30, 30)), BLUE)   # inside mask
+        self.assertEqual(out.getpixel((2, 2)), GREEN)    # outside mask
+
+    def test_live_vision_records_suggestion_but_never_applies_it(self):
+        def vision_handler(method, path, body, headers):
+            self.assertEqual(path, "/v1/chat/completions")
+            payload = json.loads(body)
+            self.assertEqual(payload["model"], "vision")
+            content = (
+                '{"regions":[{"x":0,"y":0,"w":10,"h":10,'
+                '"kind":"bar","confidence":0.8}],"prompt":"top bar",'
+                '"notes":"suggested only"}'
+            )
+            return 200, "application/json", _completion(content)
+
+        with FakeServer(_kobold_handler(self.counter)) as inpaint, \
+                FakeServer(vision_handler) as vision:
+            code = _run_cli(
+                self.in_dir, self.out_dir, "--url", inpaint.base_url,
+                "--vision-url", vision.base_url,
+            )
+        self.assertEqual(code, 0)
+
+        report = self._read_report()
+        entry = report["results"][0]
+        self.assertEqual(entry["status"], "ok")
+        self.assertIsNone(entry["vision_error"])
+        self.assertEqual(report["vision"]["url"], vision.base_url)
+        # suggestion recorded…
+        regions = entry["suggestion"]["regions"]
+        self.assertEqual(regions[0]["kind"], "bar")
+        self.assertEqual(entry["suggestion"]["prompt"], "top bar")
+        # …but NOT applied: suggested region (0,0)-(10,10) lies outside the
+        # approved sidecar mask (20,20)-(40,40), so it must stay original.
+        out = Image.open(self.out_dir / "a.png").convert("RGBA")
+        self.assertEqual(out.getpixel((5, 5)), GREEN)    # suggestion area
+        self.assertEqual(out.getpixel((30, 30)), BLUE)   # approved mask area
+
+    def test_vision_not_configured_leaves_null_fields(self):
+        with FakeServer(_kobold_handler(self.counter)) as srv:
+            _run_cli(self.in_dir, self.out_dir, "--url", srv.base_url)
+        report = self._read_report()
+        self.assertIsNone(report["vision"])
+        entry = report["results"][0]
+        self.assertIsNone(entry["suggestion"])
+        self.assertIsNone(entry["vision_error"])
+
+
 if __name__ == "__main__":
     unittest.main()
