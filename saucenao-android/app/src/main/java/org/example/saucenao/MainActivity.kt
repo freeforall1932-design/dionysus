@@ -10,6 +10,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.webkit.WebSettings
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.View
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var vpnConnect: Button
     private lateinit var vpnDisconnect: Button
     private lateinit var shareButton: Button
+    private lateinit var googleButton: Button
     private lateinit var searchButton: Button
     private lateinit var cancelButton: Button
     private lateinit var progress: ProgressBar
@@ -62,6 +64,7 @@ class MainActivity : Activity() {
     private var isCropped = false
     private var isLoadingImage = false
     private var isSearching = false
+    private var activeSearchName = ""
     private var operationVersion = 0L
     private var activeTask: Future<*>? = null
     private var activeCancellation: SearchCancellation? = null
@@ -223,6 +226,13 @@ class MainActivity : Activity() {
         }
         content.addView(keyHelp, match())
 
+        content.addView(TextView(this).apply {
+            text = "Google search uploads the resized preview directly to Google and opens its results here. This unofficial web flow may stop working. Google's cookies and privacy terms apply."
+            textSize = 12f
+            setTextColor(0xFF625B70.toInt())
+        }, match())
+        googleButton = button("Search Google Lens") { submitGoogleSearch() }
+        content.addView(googleButton, match())
         searchButton = button("Search ${SearchProvider.SAUCENAO.displayName}") { submitSearch() }
         content.addView(searchButton, match())
         cancelButton = button("Cancel search") { cancelSearch() }.apply {
@@ -509,6 +519,7 @@ class MainActivity : Activity() {
         activeCancellation = cancellation
         isSearching = true
         clearResults()
+        activeSearchName = provider.displayName
         status.text = "Preparing a resized JPEG and sending it directly to ${provider.displayName}…"
         updateControls()
 
@@ -547,6 +558,49 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun submitGoogleSearch() {
+        val bitmap = selectedBitmap ?: return
+        if (isSearching || isLoadingImage) return
+        val width = bitmap.width
+        val height = bitmap.height
+        val userAgent = WebSettings.getDefaultUserAgent(this)
+        val cancellation = SearchCancellation()
+        activeCancellation = cancellation
+        val version = ++operationVersion
+        activeSearchName = "Google Lens"
+        isSearching = true
+        status.text = "Preparing and sending the image directly to Google Lens…"
+        updateControls()
+        activeTask = executor.submit {
+            try {
+                val jpeg = ImagePipeline.encodeJpeg(bitmap)
+                cancellation.throwIfCancelled()
+                val result = GoogleLensClient.upload(jpeg, width, height, userAgent, cancellation)
+                runOnUiThread {
+                    if (version != operationVersion || isFinishing || isDestroyed) return@runOnUiThread
+                    isSearching = false
+                    activeTask = null
+                    activeCancellation = null
+                    status.text = "Google Lens upload complete. Results open in the app."
+                    updateControls()
+                    startActivity(Intent(this, GoogleLensActivity::class.java).apply {
+                        putExtra(GoogleLensActivity.EXTRA_URL, result.url)
+                        putStringArrayListExtra(GoogleLensActivity.EXTRA_COOKIES, result.cookies)
+                    })
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (version != operationVersion || isFinishing || isDestroyed) return@runOnUiThread
+                    isSearching = false
+                    activeTask = null
+                    activeCancellation = null
+                    status.text = e.message?.take(240) ?: "Google Lens search failed."
+                    updateControls()
+                }
+            }
+        }
+    }
+
     private fun cancelSearch() {
         if (!isSearching) return
         operationVersion += 1
@@ -555,7 +609,7 @@ class MainActivity : Activity() {
         activeTask?.cancel(true)
         activeTask = null
         isSearching = false
-        status.text = "Search cancelled. If upload had already started, ${selectedProvider.displayName} may have received the image."
+        status.text = "Search cancelled. If upload had already started, ${activeSearchName.ifBlank { selectedProvider.displayName }} may have received the image."
         updateControls()
     }
 
@@ -691,6 +745,7 @@ class MainActivity : Activity() {
         keyInput.isEnabled = !busy
         cropButton.isEnabled = !busy && hasImage && !isCropped && selectedBitmap?.width != selectedBitmap?.height
         clearButton.isEnabled = !busy && (hasImage || selectedUri != null)
+        googleButton.isEnabled = !busy && hasImage
         searchButton.isEnabled = !busy && hasImage
         shareButton.isEnabled = !busy && hasImage && selectedUri != null
         cancelButton.visibility = if (isSearching) View.VISIBLE else View.GONE

@@ -34,6 +34,9 @@ class MainActivityTest {
         )
 
         assertFalse(searchButton.isEnabled)
+        val googleViews = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(googleViews, "Search Google Lens", View.FIND_VIEWS_WITH_TEXT)
+        assertFalse(googleViews.filterIsInstance<Button>().single().isEnabled)
         assertTrue(statusViews.isNotEmpty())
         controller.pause().stop().destroy()
     }

@@ -22,7 +22,9 @@
 - Advertising signals are concrete: the manifest has the advertising-ID permission, the main layout contains a Google Mobile Ads banner, and `MainActivity` initializes/loads Mobile Ads. Firebase Analytics/Measurement and Crashlytics-related code/configuration, plus install-referrer components, are also present. Their inclusion indicates third-party SDK capability; it does not by itself establish the exact events, identifiers, or data that reached a server.
 - `allowBackup=true`, legacy storage permissions, WorkManager components, and the exposed image-sharing activity are additional review points. The declared components and permissions do not alone prove background work or broad storage access is exercised.
 
-## Current multi-provider demo implementation
+## Earlier multi-provider demo implementation
+
+This section describes the demo at the time of the archive review and predates the embedded WireGuard service and Google Lens WebView. See README.md for the current behavior and privacy disclosures.
 
 - Manifest declares only `android.permission.INTERNET`; no advertising ID, location, contacts, camera, broad storage, or notification permission. It declares no service, receiver, provider, scheduled job, analytics SDK, ad SDK, or crash SDK. `allowBackup=false` and cleartext traffic is disabled.
 - The screen and image preview are local-only. One radio-selected provider receives the image only after the explicit **Search [provider]** action: SauceNAO (`https://saucenao.com/search.php`), trace.moe (`https://api.trace.moe/search?anilistInfo`), or AnimeTrace (`https://api.animetrace.com/v1/search`). No request is sent to unselected providers. The app does not route uploads through `rimg.us`, Lens/Bing/Yandex, or another intermediary. Redirects are disabled.
