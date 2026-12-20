@@ -135,6 +135,7 @@ phone-only playback is a separate research spike (PLAN.md R6).
    soundboard-sounds payload) and parse it into a local `library/` of MP3s
    (CDN URLs) plus a JSON index: name, emoji, volume, source guild. Read-only,
    no client modification, no user-token automation, no bot.
+   **Shipped as P0** — see Files and the walkthrough below.
 2. **The pad (the "add-on").** An always-on-top Windows overlay that mirrors
    the real soundboard — names, emoji, hotkeys — and plays library entries
    **only into the virtual cable**. The exact form (standalone overlay vs
@@ -155,18 +156,76 @@ Not verifiable here: this sandbox has no Windows audio stack and no Discord
 session — device routing, ducking and watchdog behaviour are marked for a live
 acceptance test on the owner's machine (PLAN.md R7).
 
-## Still open — round 2
+## Round 2 outcome (2026-12-19)
 
-- **Q5 — shape of the Windows "add-on":** standalone overlay outside Discord
-  (no client modification, recommended) vs a Vencord/BetterDiscord-style
-  in-client plugin (closest to the real soundboard feel, but a client mod and
-  an account risk) vs both.
-- **Q6 — extraction route:** guided DevTools capture (manual once per server,
-  read-only), plugin-based auto-extraction (only if Q5 chooses a mod), or the
-  owner hand-drops original MP3s into the library.
+Owner's answers: **Q5 — build both UI shapes, easiest/most feasible first even
+if it carries personal-use risk; Q6 — research all three extraction routes,
+build the most feasible/easy one first, archive the rest.**
+
+### Research results — all routes
+
+| Route | Findings | Verdict |
+|---|---|---|
+| **Extraction 1 — guided DevTools capture** | The client lists sounds over the gateway: opcode 31 (`Request Soundboard Sounds`) → one `SOUNDBOARD_SOUNDS` dispatch per guild; the files come from the public CDN at `https://cdn.discordapp.com/soundboard-sounds/{sound_id}`. Copying that frame out of DevTools is read-only observation — no client modification, no token, no bot. | **Chosen first (P0) — shipped** in this folder: tolerant parser + downloader + offline fixture tests. |
+| **Extraction 2 — hand-drop MP3s** | Zero-risk fallback: drop files in a folder, the indexer records them (name from filename, sha256 content key, guild tag); the same content dropped twice never duplicates. | **Supported from day one** — shipped with P0 (`library.py handdrop`). |
+| **Extraction 3 — plugin auto-extract** | Reads the same soundboard store the official UI reads, but requires the in-client plugin (route below) to exist first. | **Archived** until the plugin milestone. |
+| **UI 1 — standalone overlay** | Frameless always-on-top pad outside Discord: Python + PySide6 (repo precedent: the foreign-dub prototype), global hotkeys via pynput, playback pinned to VB-Cable through WASAPI (sounddevice). No Discord internals → survives updates, zero ToS exposure, logic testable offline. | **Chosen first (P1) — next to build.** |
+| **UI 2 — in-client plugin (Vencord / BetterDiscord)** | Prior art ExternalSoundboard proves the concept works on Windows — but it is a client mod (ToS), needs a Node + Vencord build this sandbox cannot run or test, breaks whenever Discord updates, and **still needs the same VB-Cable plumbing**: its own docs route the sound out as microphone input. Mobile is impossible outright — the official apps cannot be pointed at a loopback input. | **Archived** (phase-later): it would reuse this library and the same cable. |
+| Shortcut — install ExternalSoundboard as-is | Exists today, author-tested on Windows. Not our code; its quick-start Stereo Mix setup leaks system audio (their own docs warn) unless VB-Cable is configured. | Documented as a zero-build option, not adopted. |
+
+### Archive — explicitly not being built now
+
+1. **In-client plugin UI** (Q5's second shape) — after P1, only if the overlay
+   does not feel right; the owner has acknowledged the personal-use ToS risk.
+2. **Plugin auto-extract** (Q6 route 3) — depends on 1.
+3. **A2 endpoint helper / A3 client-mod playback** — superseded: even the
+   plugin route plays through the cable, so nothing here needs the send
+   endpoint.
+4. **Android standalone injection** (P5) — research R6 first; client mods
+   cannot run on mobile at all and the mobile apps cannot select inputs.
+
+### Capture walkthrough (P0, route 1)
+
+1. Open Discord in a browser (`discord.com/app` works everywhere; the desktop
+   app's DevTools availability depends on the build).
+2. `F12` → **Network** tab → filter **WS** → click the `gateway.discord.gg`
+   socket → **Messages** tab.
+3. Open the source server's Soundboard (soundboard button in a voice channel,
+   or Server Settings → Soundboard). If no frame appears, switch voice
+   channels once — the client re-requests sounds per guild (opcode 31).
+4. Find an incoming frame containing `SOUNDBOARD_SOUNDS`, right-click →
+   **Copy value**, paste into `capture.json`.
+5. From `workbench/projects/soundboard-porter`, dry-run then fetch:
+
+   ```sh
+   python3 -m soundboard_porter.extract capture.json --library library --dry-run
+   python3 -m soundboard_porter.extract capture.json --library library
+   ```
+
+6. Sounds land in `library/sounds/<guild_id>/`, index at `library/index.json`
+   (the `library/` folder is git-ignored — personal material stays local).
+   Already have files? Index them with:
+
+   ```sh
+   python3 -m soundboard_porter.library handdrop sound.mp3 --library library --guild <guild_id>
+   ```
+
+### First build order (decided)
+
+1. **P0 — extraction + library: shipped 2026-12-19** (parser, downloader,
+   hand-drop indexer; 25 offline tests wired into skills-gate).
+2. **P1 — standalone overlay + VB-Cable + PTT mixer: next.**
+3. Plugin UI + plugin auto-extract: archived, revisit after P1.
 
 ## Files
 
-- `projects/soundboard-porter/README.md` — this feasibility write-up.
+- `projects/soundboard-porter/README.md` — this document (feasibility,
+  decisions, research, walkthrough).
 - `projects/soundboard-porter/PLAN.md` — decision gates, research checklist
-  (R1–R4) and build phases.
+  (R1–R7) and build phases.
+- `projects/soundboard-porter/soundboard_porter/extract.py` — capture parser
+  + CDN downloader (P0).
+- `projects/soundboard-porter/soundboard_porter/library.py` — library index,
+  capture merge, hand-drop indexer (P0).
+- `projects/soundboard-porter/tests/` — offline unit tests with a recorded
+  capture fixture; run by skills-gate.

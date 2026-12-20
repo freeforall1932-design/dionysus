@@ -9,13 +9,17 @@ sources). Created 2026-12-19, planning stage, no code yet.
    Windows-first (Android second, as a remote pad), no bot available (A1 copy
    tool dropped), extract/cache the real soundboard into a Windows
    add-on-style surface, PTT = sound-only.
-2. **Round 2 — owner answers Q5/Q6** (add-on shape: standalone overlay vs
-   in-client plugin; extraction: DevTools capture vs plugin vs hand-dropped
-   files). This picks the extraction tool and the player shell — the only
-   remaining blocker before P0.
-3. **R1 live test** — demoted to optional: it only matters if round 2 keeps an
-   A2-style endpoint helper on the table, which the chosen direction
-   currently does not.
+2. ~~Round 2 — owner answers Q5/Q6~~ — **answered 2026-12-19**: both UI
+   shapes but easiest first (→ standalone overlay), all three extraction
+   routes researched with the easiest first (→ DevTools capture; hand-drop
+   supported in parallel), remainder archived. Research table and archive
+   list live in the README ("Round 2 outcome").
+3. **First real capture (owner's machine):** run the README walkthrough,
+   confirm the live frame matches the fixture and adjust the parser if
+   Discord's shape differs (R4), then P1 starts.
+4. **R1 live test** — demoted to optional: it only matters if someone later
+   revives an A2-style endpoint helper, which the chosen direction does not
+   build.
 
 ## Research checklist
 
@@ -29,9 +33,11 @@ sources). Created 2026-12-19, planning stage, no code yet.
 - [ ] **R3** — is USE_EXTERNAL_SOUNDS alone sufficient for cross-guild
       playback, or is a Nitro entitlement checked after the permission? (Same
       test as R1, second run with the permission toggled.)
-- [ ] **R4** — acquisition: confirm `GET /guilds/{guild_id}/soundboard-sounds`
-      returns usable CDN URLs for a bot present in the guild, and that the CDN
-      fetch works without special auth. (Feeds both A1 and B.)
+- [ ] **R4** — first live capture: confirm the real `SOUNDBOARD_SOUNDS`
+      frame matches the fixture's shape, and that the CDN fetch works from
+      the owner's machine without auth (docs say public; unreachable from
+      this sandbox). A1's bot REST list endpoint became irrelevant once bot
+      access was ruled out.
 - [ ] **R5** — limits audit for the copy path: exact per-guild slot count in
       the owner's servers, and whether re-upload preserves volume/emoji.
       (Low priority: A1 is dropped unless bot access appears.)
@@ -50,9 +56,10 @@ this repository, results to be recorded back into this file with a date.
 
 ## Build phases (Windows-first; start after round 2)
 
-- **P0 — extraction + library** (Q6): a capture walkthrough plus a parser that
-  turns a recorded soundboard-sounds gateway payload into library MP3s and an
-  index JSON; one recorded capture kept as a fixture so tests run offline.
+- **P0 — extraction + library** ✅ **shipped 2026-12-19**: capture walkthrough
+  (README), tolerant gateway-payload parser, CDN downloader with injectable
+  fetch, hand-drop indexer, fixture-based offline tests registered in
+  skills-gate. Awaiting the first real capture from the owner's machine (R4).
 - **P1 — pad + mixer (Windows):** overlay listing the library with hotkeys,
   output pinned to the virtual cable; mixer with mic ducking, watchdog
   restore, cable-test mode — the Q4 guarantees.
