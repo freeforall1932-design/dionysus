@@ -1,0 +1,73 @@
+# PLAN — redraw-harness
+
+**Status:** CP-0 + CP-1 done (foundation core, KoboldCpp/ComfyUI adapters, sequential scheduler, fake-HTTP tests); **Next:** CP-2 · **Worklist:** [BACKLOG.md](BACKLOG.md) · **Research:** [RESEARCH.md](RESEARCH.md)
+
+**Date checked:** 2026-12-16 · **Owner of execution:** Arena agent session · **This repo role:** in-repo companion under `workbench/projects/redraw-harness/`
+
+Checkpoint states are `todo`, `doing`, `done`, `blocked` or `human` (human = needs
+the owner's sign-off before the box can be ticked). A checkpoint's gate must pass
+before the next one may start.
+
+| CP | Checkpoint | Owner | Depends on | State | Gate (pass = next CP may start) |
+|---|---|---|---|---|---|
+| CP-0 | Foundation bootstrap | Agent | — | done | `redraw_harness` package imports; 45 unit tests green (`python -m unittest discover -s tests -t .`); repo gates green; PLAN/BACKLOG committed |
+| CP-1 | Real endpoint adapters + sequential scheduler | Agent | CP-0 | done | KoboldCpp and ComfyUI adapters implement `InpaintEndpoint` against their documented local APIs; fake-server tests cover unavailable endpoint, timeout, bad payload, cancellation; no live model claim — **evidence:** 75/75 tests incl. `tests/fake_server.py` scripted HTTP; contracts pinned from `koboldcpp.py` @ `47d41564` (`sd_build_gen_payload` L3310, response `{"images":[…]}` L9569) and ComfyUI `server.py`/`nodes.py` @ `3c786618` (`/upload/image` L538, `/prompt` L1166, LoadImage `mask = 1 − alpha` L1797); live call still unverified |
+| CP-2 | Batch folder CLI (feed folder → get folder) | Agent | CP-1 | todo | `python -m redraw_harness.cli <in_dir> -o <out_dir>` processes a folder of images + masks, writes per-file reports, skips verified outputs on re-run, never writes sources; end-to-end test on a fixture folder |
+| CP-3 | Integration surface for nh-dw-2.0 / KoboldCpp | Human + Agent | CP-2 | todo | A local HTTP API shaped like the existing Translator-slot pattern (`/api/extra/version` health, optional token, CORS for extension origins) so the extension can call redraw like it calls translation; owner confirms slot/port before any wiring |
+| CP-4 | Optional vision/planner layer | Agent | CP-1 | todo | Vision URL only *suggests* masks/prompts; suggestions never auto-apply (README preservation contract §2); unavailable vision must not block inpaint |
+| CP-5 | Real benchmark: bars / blur / mosaic quality | Human + Agent | CP-1 | blocked | Needs the owner's GPU + checkpoints: synthetic damage fixtures, plausible-redraw scoring, measured peak VRAM against the <15 GB target |
+| CP-6 | Aletheia Lens baseline comparison | Human | CP-5 | blocked | Run the packaged Windows tool on the same fixture folder; compare coverage/quality/preservation — not runnable in this Linux sandbox |
+
+## Architecture (frozen for CP-0/CP-1)
+
+```text
+approved mask (user) ──► expand(margin) ──► feather(inside-only)
+original ──► canonicalize (EXIF→RGBA) ──► crop(mask bbox + context, read-only)
+                                              │
+                                     InpaintEndpoint.generate(crop)
+                                              │
+full-size canvas ◄── paste generated at box (context discarded)
+        │
+apply(base, canvas, editable-mask)   # Image.composite: outside = original bytes
+        │
+verify(base, result, approved)       # zero decoded-pixel diffs outside → else raise
+        │
+lossless PNG (separate path; source never opened for write)
+```
+
+Key invariants, each pinned by a test in `tests/`:
+
+1. **Outside-mask pixels are byte-identical after decode** — proven against a
+   deliberately hostile `RogueEndpoint` that scribbles the entire crop.
+2. **Margin is explicit** — `margin_px=0` by default; widening requires passing
+   the parameter (test: pixel 2px outside mask unchanged at 0, changed at 3).
+3. **Feather can only shrink** — `feather_inside` = blur ∩ original mask,
+   asserted elementwise `<= mask` for several radii.
+4. **Verification gates output** — `PreservationError` before any file write;
+   `repair_file` refuses same-path output and re-verifies pre-write.
+5. **Empty/wrong-size masks and wrong-size endpoint payloads fail loudly.**
+
+## Decision log
+
+| ID | Decision | Date | Rationale |
+|---|---|---|---|
+| D-1 | **Pillow-only dependency** (Python 3.11 stdlib otherwise; no numpy) | 2026-12-16 | Owner delegated the pick with criteria: most versatile, compatible with KoboldCpp + nh-dw integration, standalone *and* embeddable, feasible/easy to implement, test, maintain. Pillow covers PNG/JPEG/WebP/BMP decode + lossless PNG export in one battle-tested wheel; endpoints exchange images over HTTP (JSON/base64 or multipart) where numpy buys nothing; pixel-diff runs on `ImageChops` C loops. numpy can be added later behind the same functions if CP-5 profiling needs it. |
+| D-2 | Local-first: default endpoints are `127.0.0.1`; remote is opt-in and disclosed | 2026-12-16 | `config.example.json`; privacy contract in README §Two endpoint roles. |
+| D-3 | Output format is PNG only, separate path, source immutable | 2026-12-16 | Preservation guarantee is about decoded pixels; JPEG re-encode would silently move every byte. |
+| D-4 | `InpaintEndpoint` is a structural protocol (duck-typed), not a base class | 2026-12-16 | Adapters in CP-1 stay independent; fakes prove the contract without inheritance coupling. |
+
+## What changed from the original brief
+
+The brief's earlier handoff favored ComfyUI + Blink Universal Workflow + NoobAI
+Inpainting ControlNet up front. This plan defers that to CP-1/CP-5: the
+preservation contract and batch UX must be provable *before* any model is
+downloaded, and the adapter interface keeps the model choice swappable. The
+handoff stack remains the CP-5 candidate, not a CP-0 requirement.
+
+## Not verifiable here
+
+- Live KoboldCpp/ComfyUI calls, model quality, and peak VRAM (no GPU, no
+  weights in this sandbox) — CP-1 tests use fake HTTP servers only.
+- Aletheia Lens runs (Windows GUI package) — CP-6.
+- Whether the owner wants a separate HTTP port/slot for CP-3 — open owner
+  question, logged as `human` state above; no wiring happens before it.

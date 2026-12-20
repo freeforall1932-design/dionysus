@@ -1,0 +1,126 @@
+# Redraw Harness — localized 2D image repair
+
+**Status:** foundation + CP-1 adapters implemented (`redraw_harness` package,
+KoboldCpp/ComfyUI endpoint adapters, sequential scheduler, 75 unit tests green
+against fake local HTTP servers); no live model call, installer, or GPU
+benchmark yet. Plan: [PLAN.md](PLAN.md) · Worklist: [BACKLOG.md](BACKLOG.md).
+
+**Date:** 2026-12-16
+
+**Scope:** standalone tool that can also be called by a larger project.
+
+## Goal
+
+Repair **black bars, blur, and pixelated/mosaic regions** in 2D manga/anime art.
+Exact recovery of hidden pixels is not required. The hard requirement is that
+**untouched pixels stay untouched**: the model may inspect a wider context crop,
+but it may write only inside the user's approved mask.
+
+The project should support **two independent API URLs**, with different models
+or jobs. Offline/local-first operation and a target of **under 15 GB VRAM** are
+requirements to validate, not measurements made here.
+
+**Automatic folder input/output tools do exist.** The closest packaged Windows
+candidate is [Aletheia Lens](https://github.com/Cec1c/Aletheia-Lens/blob/v1.3.0/README.en.md):
+choose a folder and output location, then select automatic bar or mosaic mode.
+It includes a CPU package and models in its releases; the UI is Chinese. No
+separate LLM or API is needed for this tool. It does not document a dedicated
+Gaussian-blur mode, and we have not verified its automatic batch results against
+the strict outside-mask pixel guarantee. See [the batch-tool comparison](RESEARCH.md#automatic-folder-inoutput-tools).
+
+## Files
+
+- [PLAN.md](PLAN.md) — checkpoint table (CP-0…CP-6), architecture, decision log.
+- [BACKLOG.md](BACKLOG.md) — task IDs with status/depends-on columns.
+- [RESEARCH.md](RESEARCH.md) — GitHub references, model roles, limitations, and
+  evidence reviewed on 2026-12-16.
+- `redraw_harness/` — the package: `mask` (approved masks, margin, feather),
+  `composite` (context crop, apply, outside-mask pixel-diff verify),
+  `endpoints` (`InpaintEndpoint` protocol + fake/rogue endpoints),
+  `pipeline` (`repair_image`/`repair_file`, pre-write verification),
+  `errors` (endpoint failure taxonomy: unavailable/timeout/rejected/protocol/cancelled),
+  `adapters` (`KoboldCppInpaint` A1111 img2img, `ComfyUIInpaint` workflow client),
+  `scheduler` (`SequentialScheduler`: timeout, cancel, retry-once, continue-on-error).
+- `tests/` — 75 unit tests: the hostile-endpoint proof that outside-mask
+  pixels stay byte-identical, plus scripted fake-HTTP-server coverage of both
+  adapters and the scheduler (no network beyond 127.0.0.1, no model).
+- [config.example.json](config.example.json) — illustrative two-endpoint setup;
+  there is no config parser yet.
+- `requirements.txt` — sole dependency: `Pillow>=10.0` (decision D-1).
+- `.gitignore` — keeps `.venv`, model weights, private artwork, and outputs out
+  of Git.
+
+Run the tests (no network, no model):
+
+```sh
+cd workbench/projects/redraw-harness
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m unittest discover -s tests -t . -v
+```
+
+## Preservation contract
+
+1. Keep the original image immutable; export to a separate file.
+2. The user approves an editable mask: rectangle, brush, polygon, or irregular
+   selection. Automatic suggestions are optional and never auto-apply without
+   explicit authorization; a batch policy could authorize detected masks, but
+   that policy is not assumed here.
+3. Send a crop with surrounding context to the model if useful. That context is
+   **read-only**; it is not permission to edit a larger area.
+4. Composite the generated result back at the original resolution, only where
+   the approved mask allows it. Any feather/blend remains inside that mask; to
+   widen it, the user must explicitly expand the mask.
+5. Export lossless PNG for the preservation guarantee. Compare decoded pixels
+   outside the mask to the original: the required result is **zero differences**.
+   If the input is JPEG, keep it untouched and do not promise identical JPEG
+   file bytes after export.
+6. A large mask can cover more than 1% of an image; “99% untouched” is a
+   consequence of the mask size, not a global guarantee. The guarantee is that
+   all pixels outside the approved mask remain unchanged.
+
+## Two endpoint roles
+
+| Role | Suggested endpoint | Job |
+|---|---|---|
+| **Vision/planner — optional** | KoboldCpp or another OpenAI-compatible endpoint, e.g. Qwen3-VL 4B/8B Instruct | Suggest a region, describe linework/style, or review a result; returns structured suggestions, not edited pixels |
+| **Inpaint — required** | ComfyUI or a verified KoboldCpp image backend; NoobAI-XL / Illustrious-XL are candidates | Redraw only the approved mask; return an image that the harness composites locally |
+
+A second **image** endpoint is also possible: for example, LaMa for flat
+backgrounds and an anime diffusion model for detailed art. That is a different
+routing choice from using a VLM; it does not require adding a third endpoint.
+
+The endpoints are independent URLs. They can run on separate machines or on
+one GPU sequentially; concurrent models may exceed a 15 GB budget. Local URLs
+are the default in the example. Remote/hosted endpoints are opt-in: if enabled,
+the user must know that image data leaves the machine.
+
+## Integration boundary
+
+The harness owns the mask, crop coordinates, compositing, pixel-difference check,
+and output file. Backend adapters own transport and model-specific parameters.
+The larger project can call the harness through a future CLI or local API; it
+need not depend on the harness UI or modify KoboldCpp itself.
+
+The existing [KoboldCpp fork](https://github.com/freeforall1932-design/koboldcpp)
+exposes image-edit endpoints and mask input. The Dionysus Colab notebook under
+`projects/kobold-cli/` deliberately removed upstream image generation, so it is
+not an inpaint backend as shipped. The exact NoobAI Inpainting ControlNet
+integration and VRAM usage are not verified here.
+
+## Next proof of concept
+
+Foundation (CP-0) and endpoint adapters + scheduler (CP-1) are **done**: the
+mask/crop/composite core proves unmasked pixels have identical decoded values,
+and both adapters run their full request/poll/parse cycles against local fake
+HTTP servers — see PLAN CP-0/CP-1 and `tests/`. Remaining, in order:
+
+1. **CP-2** — batch folder CLI: feed a folder of images + masks, get a folder
+   of verified PNGs + `report.json`.
+2. **CP-5/CP-6** — benchmark Aletheia Lens as an existing automatic-batch
+   baseline, then compare the selected checkpoint on synthetic black bars,
+   blur, and mosaic, including irregular masks, at realistic image sizes and
+   on the target GPU (first live KoboldCpp/ComfyUI call happens here).
+3. **CP-3/CP-4** — integration HTTP slot (owner breakpoint first) and the
+   optional vision/planner layer.
+
+No project code or model weights were copied from external repositories.

@@ -1,0 +1,10 @@
+# Keep private artwork, generated outputs, and model weights out of Git.
+.env
+.venv/
+__pycache__/
+models/
+outputs/
+fixtures/private/
+*.safetensors
+*.gguf
+*.ckpt

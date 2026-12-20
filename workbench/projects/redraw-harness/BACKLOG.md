@@ -1,0 +1,68 @@
+# BACKLOG — redraw-harness
+
+Every item not shipped. House format: **IDs**, a **status legend**, and a
+**depends-on** column, so "queued" never quietly means "forgotten".
+
+**Status legend**
+
+| Status | Means |
+|---|---|
+| `done` | Shipped on this branch and tested |
+| `partial` | Exists, incomplete or unproven |
+| `scaffold` | Structure/interface only, no real behaviour |
+| `none` | Not started |
+| `blocked` | Waiting on the owner or on evidence |
+| `review` | Written, awaiting owner sign-off |
+
+---
+
+## A. Foundation (CP-0)
+
+| ID | Item | Status | Depends on | Notes |
+|---|---|---|---|---|
+| **F-1** | `redraw_harness.mask` — rect/alpha/file masks, `expand(margin)`, `feather_inside` | **done** | — | 13 tests incl. feather `<= mask` property |
+| **F-2** | `redraw_harness.composite` — context crop, `apply`, `verify`/`require_preserved` pixel-diff | **done** | F-1 | Byte-exact outside-mask assertions |
+| **F-3** | `redraw_harness.endpoints` — `InpaintEndpoint` protocol + `FakeEndpoint`/`NoopEndpoint`/`RogueEndpoint` | **done** | — | Rogue endpoint is the hostile-input proof |
+| **F-4** | `redraw_harness.pipeline` — `repair_image`/`repair_file`, pre-write verification, source immutability | **done** | F-1–F-3 | 45/45 tests green |
+| **F-5** | PLAN/BACKLOG/README registration + repo gates | **done** | F-1–F-4 | This commit |
+
+## B. Endpoints + scheduling (CP-1)
+
+| ID | Item | Status | Depends on | Notes |
+|---|---|---|---|---|
+| **E-1** | KoboldCpp adapter (mask-edit API, base64 PNG in/out) | **done** | CP-0 | `KoboldCppInpaint` → `POST /sdapi/v1/img2img`, contract pinned from fork source @ `47d41564`; live call still unverified |
+| **E-2** | ComfyUI adapter (queue/poll workflow, image + mask inputs) | **done** | CP-0 | `ComfyUIInpaint`: single RGBA upload (alpha = 255 − mask, LoadImage `1 − alpha`), `/prompt` → history poll → `/view`; accepts any API-format workflow via `image_node_id` |
+| **E-3** | Sequential scheduler: one job at a time, timeout, cancel, retry-once | **done** | E-1 or E-2 | `SequentialScheduler` + `Job`/`JobResult`; wall-clock timeout per attempt, terminal `cancel()`, retry transient (`Unavailable`/`Timeout`) only, continue-on-error |
+| **E-4** | Fake-HTTP-server tests: down endpoint, timeout, malformed JSON, oversize image | **done** | E-3 | `tests/fake_server.py` (stdlib `ThreadingHTTPServer`) + `test_adapters`/`test_scheduler`; full error taxonomy incl. 413/500/`detail`/`node_errors`/poll deadline/cancel; no network, no model |
+| **E-5** | Optional vision adapter (OpenAI-compatible suggestions-only) | **none** | E-1/E-2 | CP-4 layer; suggestions never auto-apply; unavailable vision must not block inpaint |
+
+## C. Batch UX (CP-2)
+
+| ID | Item | Status | Depends on | Notes |
+|---|---|---|---|---|
+| **B-1** | Folder CLI: images + sidecar masks → output folder + `report.json` | **none** | E-3 | The "feed folder, get results" UX the owner asked about |
+| **B-2** | Skip-if-verified re-run (hash of inputs + report) | **none** | B-1 | Batch-safe like `translate.py`'s skip-existing |
+| **B-3** | Mixed-damage policy: one mode per run, explicit `--mode bar|mosaic|blur` | **none** | B-1 | Aletheia/Camelia lesson: no silent auto-routing of mixed damage |
+
+## D. Integration (CP-3) — owner breakpoint first
+
+| ID | Item | Status | Depends on | Notes |
+|---|---|---|---|---|
+| **I-1** | Owner decides: separate slot/port vs reuse Translator port for redraw API | **blocked** | owner | Mirrors nh-dw's Translator/Librarian two-slot pattern |
+| **I-2** | HTTP API: `POST /api/redraw`, `GET /api/extra/version` health, optional token, CORS | **none** | I-1, B-1 | Pattern copied from KoboldCpp manga-translator README contract |
+| **I-3** | nh-dw-2.0 call site (extension invokes local redraw like it invokes translation) | **none** | I-2 | Lives in the *other* repo; only the contract lands here |
+
+## E. Evidence (CP-5 / CP-6)
+
+| ID | Item | Status | Depends on | Notes |
+|---|---|---|---|---|
+| **V-1** | Synthetic damage fixtures: bars, blur, mosaic (incl. irregular masks) | **none** | — | Generator can start before GPU exists |
+| **V-2** | GPU benchmark: quality + peak VRAM vs <15 GB target | **blocked** | CP-1, owner GPU | No weights/sandbox GPU here |
+| **V-3** | Aletheia Lens baseline run on the same fixtures | **blocked** | V-1, Windows | CP-6 |
+
+## F. Process
+
+| ID | Item | Status | Depends on | Notes |
+|---|---|---|---|---|
+| **P-1** | `.venv` + `requirements.txt` documented in README | **done** | — | `Pillow>=10.0`, venv git-ignored |
+| **P-2** | CI job running the project's own tests | **none** | — | Optional; root skills-gate already runs repo-wide checks |

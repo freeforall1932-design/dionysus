@@ -53,10 +53,21 @@
       "layer": "project",
       "stack": "KoboldCpp on Google Colab (adapted official notebook; replacement not yet owner-run on Colab)",
       "entry": "projects/kobold-cli/README.md",
-      "read_when": "the task involves running KoboldCpp on Colab as a pooled API endpoint for the AI team, the test notebook, or its direct Colab link",
+      "read_when": "the task involves running KoboldCpp on Colab as a pooled endpoint for the AI team, the test notebook, or its direct Colab link",
       "skip_when": "any other project; do not treat the endpoint as relied-on infrastructure until W-021 terms evidence exists",
       "session_added": "2026-10-18",
       "last_verified": "2026-10-18"
+    },
+    {
+      "id": "projects/redraw-harness",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Python 3.11 + Pillow-only; foundation core (mask/composite/pipeline) + KoboldCpp/ComfyUI stdlib-HTTP adapters + sequential scheduler, 75 tests vs fake local servers; CLI and live model/GPU not built yet",
+      "entry": "projects/redraw-harness/README.md",
+      "read_when": "the task is localized 2D manga/anime redraw, mask preservation, dual model API endpoints, or offline inpainting feasibility",
+      "skip_when": "any other project; do not treat a model, ControlNet, GPU budget, or installer as verified before a real benchmark",
+      "session_added": "2026-12-16",
+      "last_verified": "2026-12-16"
     },
     {
       "id": "research/modding-engines-2026-10-14.md",
