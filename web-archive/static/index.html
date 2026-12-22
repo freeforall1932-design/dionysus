@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Portable Web Archive</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a23;
+      --panel-2: #1f2430;
+      --border: #2a3040;
+      --text: #e8ecf4;
+      --muted: #98a2b3;
+      --accent: #4f8cff;
+      --accent-hover: #3b7bff;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 230px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+      padding: 4px 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand span {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    nav button {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    nav button:hover, nav button.active {
+      background: var(--panel-2);
+      color: var(--text);
+    }
+    .status-box {
+      margin-top: auto;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    main {
+      flex: 1;
+      padding: 28px 34px;
+      max-width: 1060px;
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .subtitle { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .url-row { display: flex; gap: 10px; }
+    input[type="url"], input[type="text"], input[type="number"], select, textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .url-row input { flex: 1; font-size: 15px; }
+    textarea { width: 100%; min-height: 130px; resize: vertical; }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.secondary:hover { border-color: var(--accent); }
+    button.danger {
+      background: transparent;
+      color: var(--err);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .options-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+      align-items: center;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .field input, .field select { width: 100%; }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge.running { background: rgba(79, 140, 255, 0.2); color: #7fb0ff; }
+    .badge.paused { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge.completed { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
+    .badge.cancelled, .badge.failed { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+    .tag {
+      display: inline-block;
+      background: rgba(79, 140, 255, 0.14);
+      color: #93c5fd;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 11px;
+      margin-right: 4px;
+    }
+    .job-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .job-item:last-child { border-bottom: none; }
+    .job-meta { min-width: 0; }
+    .job-title {
+      font-weight: 600;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .job-sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 3px;
+      word-break: break-all;
+    }
+    .job-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .stat .val { font-size: 20px; font-weight: 700; }
+    .stat .lbl { font-size: 11px; color: var(--muted); }
+    .log-box {
+      background: #090b10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+    .log-error { color: #f87171; }
+    .log-warn { color: #fbbf24; }
+    .page-list { max-height: 240px; overflow-y: auto; font-size: 13px; }
+    .page-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(42, 48, 64, 0.5);
+    }
+    .page-row a { color: var(--accent); text-decoration: none; }
+    .page-row a:hover { text-decoration: underline; }
+    .search-bar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .search-bar input { flex: 1; min-width: 180px; }
+    .snippet { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .hidden { display: none; }
+    .toast { margin-top: 10px; font-size: 13px; color: var(--ok); }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span></span>Web Archive</div>
+    <nav>
+      <button id="nav-crawl" class="active" onclick="showTab('crawl')">New Crawl</button>
+      <button id="nav-archives" onclick="showTab('archives')">Archives &amp; Search</button>
+      <button id="nav-import" onclick="showTab('import')">Bulk / RSS Import</button>
+      <button id="nav-tools" onclick="showTab('tools')">yt-dlp &amp; Tools</button>
+    </nav>
+    <div class="status-box" id="sidebar-status">
+      Checking status...
+    </div>
+  </aside>
+
+  <main>
+    <!-- NEW CRAWL TAB -->
+    <section id="tab-crawl">
+      <h1>Archive a Website</h1>
+      <p class="subtitle">Paste a link and recursively save the page, linked pages, assets, and optional media.</p>
+
+      <div class="card">
+        <form id="crawl-form" onsubmit="startCrawl(event)">
+          <div class="url-row">
+            <input id="seed-url" type="text" placeholder="https://example.com" required />
+            <button type="submit" class="primary">Start Archiving</button>
+          </div>
+          <div class="options-grid">
+            <div class="field">
+              <label for="opt-engine">Crawler engine</label>
+              <select id="opt-engine">
+                <option value="python">Built-in Recursive (Python)</option>
+                <option value="wget">wget Mirror Mode</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="opt-depth">Link depth (0 = single page)</label>
+              <input id="opt-depth" type="number" min="0" max="10" value="2" />
+            </div>
+            <div class="field">
+              <label for="opt-max-pages">Max pages (Python mode)</label>
+              <input id="opt-max-pages" type="number" min="1" max="500" value="25" />
+            </div>
+            <div class="field">
+              <label for="opt-tags">Tags (comma separated)</label>
+              <input id="opt-tags" type="text" placeholder="docs, research" />
+            </div>
+            <div class="field">
+              <label for="opt-include">Include URL contains</label>
+              <input id="opt-include" type="text" placeholder="/docs/, /blog/" />
+            </div>
+            <div class="field">
+              <label for="opt-exclude">Exclude URL contains</label>
+              <input id="opt-exclude" type="text" placeholder="login, logout, .zip" />
+            </div>
+          </div>
+          <div class="options-grid" style="margin-top:12px;">
+            <label class="check">
+              <input id="opt-same-domain" type="checkbox" checked />
+              Same domain only
+            </label>
+            <label class="check">
+              <input id="opt-assets" type="checkbox" checked />
+              Save images, CSS &amp; JS
+            </label>
+            <label class="check">
+              <input id="opt-ytdlp" type="checkbox" />
+              Save media with yt-dlp
+            </label>
+          </div>
+        </form>
+        <div id="crawl-msg" class="toast hidden"></div>
+      </div>
+
+      <div id="active-job-card" class="card hidden"></div>
+    </section>
+
+    <!-- ARCHIVES & SEARCH TAB -->
+    <section id="tab-archives" class="hidden">
+      <h1>Archives &amp; Search</h1>
+      <p class="subtitle">Full-text search across saved titles, URLs, and page text. Filter by tag or browse offline.</p>
+      <div class="card">
+        <div class="search-bar">
+          <input id="search-q" type="text" placeholder="Search saved pages, titles, URLs, or text..." onkeydown="if(event.key==='Enter') runSearch()" />
+          <input id="search-tag" type="text" placeholder="Filter by tag..." style="max-width:190px;" onkeydown="if(event.key==='Enter') runSearch()" />
+          <button class="primary" onclick="runSearch()">Search</button>
+          <button class="secondary" onclick="clearSearch()">Clear</button>
+        </div>
+        <div id="archives-list">Loading...</div>
+      </div>
+      <div class="card hidden" id="search-pages-card"></div>
+      <div class="card hidden" id="detail-card"></div>
+    </section>
+
+    <!-- BULK / RSS / BOOKMARKS IMPORT TAB -->
+    <section id="tab-import" class="hidden">
+      <h1>Bulk, RSS &amp; Bookmarks Import</h1>
+      <p class="subtitle">Paste a list of URLs, Netscape bookmarks HTML, RSS XML, or enter an RSS feed URL to archive in bulk.</p>
+      <div class="card">
+        <form onsubmit="runImport(event)">
+          <div class="field" style="margin-bottom:14px;">
+            <label for="import-rss">RSS / Atom feed URL (optional)</label>
+            <input id="import-rss" type="text" placeholder="https://example.com/feed.xml" />
+          </div>
+          <div class="field" style="margin-bottom:14px;">
+            <label for="import-text">Or paste URLs, bookmarks.html, or RSS XML</label>
+            <textarea id="import-text" placeholder="https://example.com/page-1&#10;https://example.com/page-2"></textarea>
+          </div>
+          <div class="options-grid" style="margin-top:0;margin-bottom:14px;">
+            <div class="field">
+              <label for="import-tags">Tag imported archives</label>
+              <input id="import-tags" type="text" value="import" />
+            </div>
+            <div class="field">
+              <label for="import-limit">Max URLs to import</label>
+              <input id="import-limit" type="number" min="1" max="50" value="10" />
+            </div>
+            <div class="field">
+              <label for="import-depth">Link depth per URL</label>
+              <input id="import-depth" type="number" min="0" max="3" value="0" />
+            </div>
+          </div>
+          <button type="submit" class="primary">Import &amp; Archive</button>
+        </form>
+        <div id="import-msg" class="toast hidden"></div>
+      </div>
+    </section>
+
+    <!-- TOOLS TAB -->
+    <section id="tab-tools" class="hidden">
+      <h1>yt-dlp &amp; Portable Tools</h1>
+      <p class="subtitle">Everything stays inside the local <code>web-archive/</code> folder so you can move it anywhere.</p>
+      <div class="card" id="tools-card">Loading...</div>
+    </section>
+  </main>
+
+  <script>
+    let currentJobId = null;
+    let pollTimer = null;
+
+    function fmtBytes(b) {
+      if (!b) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      let i = 0;
+      while (b >= 1024 && i < units.length - 1) { b /= 1024; i++; }
+      return b.toFixed(i === 0 ? 0 : 1) + " " + units[i];
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, c => (
+        {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]
+      ));
+    }
+
+    function renderTags(tagsStr) {
+      if (!tagsStr) return "";
+      return tagsStr.split(",").map(t => t.trim()).filter(Boolean)
+        .map(t => `<span class="tag">${esc(t)}</span>`).join("");
+    }
+
+    function showTab(tab) {
+      ["crawl", "archives", "import", "tools"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+        document.getElementById("nav-" + t).classList.toggle("active", t === tab);
+      });
+      if (tab === "archives") runSearch();
+      if (tab === "tools") loadStatus();
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const s = await res.json();
+        document.getElementById("sidebar-status").innerHTML = `
+          <div><span class="dot ${s.ytdlp_ready ? "ok" : "warn"}"></span>yt-dlp: ${s.ytdlp_ready ? esc(s.ytdlp_version || "Ready") : "Not installed"}</div>
+          <div><span class="dot ${s.wget_ready ? "ok" : "warn"}"></span>wget: ${s.wget_ready ? "Ready" : "Missing"}</div>
+          <div>Storage: ${fmtBytes(s.storage_bytes)}</div>
+        `;
+        document.getElementById("tools-card").innerHTML = `
+          <p><strong>yt-dlp:</strong> ${s.ytdlp_ready ? "✅ Ready (" + esc(s.ytdlp_version) + ") at <code>" + esc(s.ytdlp_path) + "</code>" : "⚠️ Not installed yet"}</p>
+          <p><strong>wget Mirror Mode:</strong> ${s.wget_ready ? "✅ Ready" : "⚠️ Not installed"}</p>
+          <p><strong>Python:</strong> ${esc(s.python_version)} (zero external server packages needed)</p>
+          <p><strong>Archives folder:</strong> <code>${esc(s.archives_dir)}</code> (${fmtBytes(s.storage_bytes)})</p>
+          ${s.ytdlp_ready ? "" : `<button class="primary" onclick="installYtdlp()">Install yt-dlp now</button><div id="ytdlp-out" class="subtitle" style="margin-top:10px;"></div>`}
+        `;
+      } catch (e) {
+        document.getElementById("sidebar-status").textContent = "Server offline";
+      }
+    }
+
+    async function installYtdlp() {
+      const out = document.getElementById("ytdlp-out");
+      if (out) out.textContent = "Installing yt-dlp...";
+      const res = await fetch("/api/setup/ytdlp", { method: "POST" });
+      const data = await res.json();
+      if (out) out.textContent = data.ok ? "yt-dlp installed!" : ("Error: " + (data.error || data.output));
+      loadStatus();
+    }
+
+    async function startCrawl(e) {
+      e.preventDefault();
+      const url = document.getElementById("seed-url").value.trim();
+      if (!url) return;
+      const body = {
+        url,
+        engine: document.getElementById("opt-engine").value,
+        max_depth: parseInt(document.getElementById("opt-depth").value || "2", 10),
+        max_pages: parseInt(document.getElementById("opt-max-pages").value || "25", 10),
+        tags: document.getElementById("opt-tags").value.trim(),
+        include_pattern: document.getElementById("opt-include").value.trim(),
+        exclude_pattern: document.getElementById("opt-exclude").value.trim(),
+        same_domain: document.getElementById("opt-same-domain").checked,
+        save_assets: document.getElementById("opt-assets").checked,
+        dedup: document.getElementById("opt-dedup").checked,
+        use_ytdlp: document.getElementById("opt-ytdlp").checked,
+        mode: document.getElementById("opt-mode").value,
+        min_size_kb: parseInt(document.getElementById("opt-min-size").value || "0", 10),
+        delay_ms: parseInt(document.getElementById("opt-delay").value || "0", 10),
+        cookie_text: document.getElementById("opt-cookie").value.trim()
+      };
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Failed to start crawl");
+        return;
+      }
+      currentJobId = data.id;
+      const msg = document.getElementById("crawl-msg");
+      msg.textContent = `Crawl started (${body.engine} mode)! Tracking live progress below.`;
+      msg.classList.remove("hidden");
+      pollJob(currentJobId, "active-job-card");
+    }
+
+    async function runImport(e) {
+      e.preventDefault();
+      const msg = document.getElementById("import-msg");
+      const body = {
+        rss_url: document.getElementById("import-rss").value.trim(),
+        text: document.getElementById("import-text").value.trim(),
+        tags: document.getElementById("import-tags").value.trim(),
+        limit: parseInt(document.getElementById("import-limit").value || "10", 10),
+        max_depth: parseInt(document.getElementById("import-depth").value || "0", 10),
+      };
+      const res = await fetch("/api/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Import failed");
+        return;
+      }
+      msg.textContent = `Started ${data.count} archive job(s)! Check Archives & Search to monitor them.`;
+      msg.classList.remove("hidden");
+    }
+
+    async function pauseJob(id) {
+      await fetch(`/api/jobs/${id}/pause`, { method: "POST" });
+    }
+
+    async function resumeJob(id) {
+      await fetch(`/api/jobs/${id}/resume`, { method: "POST" });
+    }
+
+    async function cancelJob(id) {
+      await fetch(`/api/jobs/${id}/cancel`, { method: "POST" });
+    }
+
+    async function deleteJob(id) {
+      if (!confirm("Delete this archive and its files?")) return;
+      await fetch(`/api/jobs/${id}`, { method: "DELETE" });
+      if (currentJobId === id) {
+        currentJobId = null;
+        document.getElementById("active-job-card").classList.add("hidden");
+      }
+      document.getElementById("detail-card").classList.add("hidden");
+      runSearch();
+      loadStatus();
+    }
+
+    async function editTags(id, currentTags) {
+      const next = prompt("Edit tags (comma separated):", currentTags || "");
+      if (next === null) return;
+      await fetch(`/api/jobs/${id}/tags`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tags: next })
+      });
+      runSearch();
+    }
+
+    function renderJobDetail(data, containerId) {
+      const el = document.getElementById(containerId);
+      el.classList.remove("hidden");
+      const j = data.job;
+      const openUrl = data.entry_point ? `/view/${j.id}/${data.entry_point}` : "";
+      const logsHtml = (data.logs || []).map(l =>
+        `<div class="log-${esc(l.level)}">[${esc(l.level)}] ${esc(l.message)}</div>`
+      ).join("") || "<div>No logs yet...</div>";
+      const pagesHtml = (data.pages || []).map(p =>
+        `<div class="page-row">
+          <a href="/view/${j.id}/${esc(p.local_path)}" target="_blank">${esc(p.title || p.url)}</a>
+          <span style="color:var(--muted);flex-shrink:0;">d=${p.depth} · ${fmtBytes(p.size_bytes)}</span>
+        </div>`
+      ).join("") || "<div style='color:var(--muted)'>Waiting for first page...</div>";
+
+      el.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span class="badge ${esc(j.status)}">${esc(j.status)}</span>
+            <span class="tag" style="margin-left:6px;">${esc(j.engine || "python")}</span>
+            <strong style="margin-left:6px;">${esc(j.title || j.seed_url)}</strong>
+          </div>
+          <div class="job-actions">
+            ${j.status === "running" ? `<button class="secondary" onclick="pauseJob('${j.id}')">Pause</button>` : ""}
+            ${j.status === "paused" ? `<button class="primary" onclick="resumeJob('${j.id}')">Resume</button>` : ""}
+            ${(j.status === "running" || j.status === "paused") ? `<button class="danger" onclick="cancelJob('${j.id}')">Stop</button>` : ""}
+            ${openUrl ? `<a href="${openUrl}" target="_blank"><button class="primary" type="button">Open Offline</button></a>` : ""}
+            <a href="/api/jobs/${j.id}/export"><button class="secondary" type="button">Download ZIP</button></a>
+          </div>
+        </div>
+        <div class="stats-row">
+          <div class="stat"><div class="val">${j.pages_saved}</div><div class="lbl">Pages</div></div>
+          <div class="stat"><div class="val">${j.assets_saved}</div><div class="lbl">Assets</div></div>
+          <div class="stat"><div class="val">${j.media_saved}</div><div class="lbl">Media (yt-dlp)</div></div>
+          <div class="stat"><div class="val">${j.queued}</div><div class="lbl">Queued</div></div>
+          <div class="stat"><div class="val">${j.errors}</div><div class="lbl">Errors</div></div>
+          <div class="stat"><div class="val">${fmtBytes(j.bytes_saved)}</div><div class="lbl">Size</div></div>
+        </div>
+        <h3 style="margin:12px 0 8px;font-size:14px;">Saved Pages</h3>
+        <div class="page-list">${pagesHtml}</div>
+        ${(data.external_links && data.external_links.length > 0) ? `
+          <h3 style="margin:14px 0 8px;font-size:14px;">External Links Found (${data.external_links.length})</h3>
+          <div class="page-list">${data.external_links.map(u => `<div class="page-row"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join("")}</div>
+        ` : ""}
+        <h3 style="margin:14px 0 8px;font-size:14px;">Live Log</h3>
+        <div class="log-box">${logsHtml}</div>
+      `;
+    }
+
+    async function pollJob(id, containerId) {
+      if (pollTimer) clearTimeout(pollTimer);
+      try {
+        const res = await fetch(`/api/jobs/${id}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        renderJobDetail(data, containerId);
+        if (data.job.status === "running" || data.job.status === "paused") {
+          pollTimer = setTimeout(() => pollJob(id, containerId), 1200);
+        } else {
+          loadStatus();
+        }
+      } catch (e) {}
+    }
+
+    function clearSearch() {
+      document.getElementById("search-q").value = "";
+      document.getElementById("search-tag").value = "";
+      runSearch();
+    }
+
+    async function runSearch() {
+      const q = document.getElementById("search-q").value.trim();
+      const tag = document.getElementById("search-tag").value.trim();
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (tag) params.set("tag", tag);
+      const res = await fetch("/api/search?" + params.toString());
+      const data = await res.json();
+
+      const box = document.getElementById("archives-list");
+      if (!data.jobs || data.jobs.length === 0) {
+        box.innerHTML = "<div style='color:var(--muted)'>No matching archives found.</div>";
+      } else {
+        box.innerHTML = data.jobs.map(j => `
+          <div class="job-item">
+            <div class="job-meta">
+              <div class="job-title">
+                <span class="badge ${esc(j.status)}" style="margin-right:6px;">${esc(j.status)}</span>
+                ${esc(j.title || j.seed_url)}
+              </div>
+              <div class="job-sub">${esc(j.seed_url)} · ${esc(j.engine || "python")} · ${j.pages_saved} pages · ${j.assets_saved} assets · ${fmtBytes(j.bytes_saved)}</div>
+              <div style="margin-top:4px;">${renderTags(j.tags)}</div>
+            </div>
+            <div class="job-actions">
+              <button class="secondary" onclick="editTags('${j.id}', '${esc(j.tags)}')">Tags</button>
+              <button class="secondary" onclick="viewJobDetail('${j.id}')">Inspect</button>
+              <a href="/api/jobs/${j.id}/export"><button class="secondary" type="button">ZIP</button></a>
+              <button class="danger" onclick="deleteJob('${j.id}')">Delete</button>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      const pagesCard = document.getElementById("search-pages-card");
+      if (q && data.pages && data.pages.length > 0) {
+        pagesCard.classList.remove("hidden");
+        pagesCard.innerHTML = `
+          <h3 style="margin:0 0 10px;font-size:15px;">Matching Page Text (${data.pages.length})</h3>
+          <div class="page-list">
+            ${data.pages.map(p => `
+              <div style="padding:8px 0;border-bottom:1px solid rgba(42,48,64,0.5);">
+                <a href="/view/${p.job_id}/${esc(p.local_path)}" target="_blank" style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(p.title || p.url)}</a>
+                <div class="snippet">${esc(p.snippet)}...</div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        pagesCard.classList.add("hidden");
+      }
+    }
+
+    async function viewJobDetail(id) {
+      pollJob(id, "detail-card");
+    }
+
+    loadStatus();
+  </script>
+</body>
+</html>
