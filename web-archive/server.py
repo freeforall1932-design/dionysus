@@ -210,6 +210,18 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                     (job_id,),
                 )
                 external_links = [r["target_url"] for r in ext_rows]
+                remaining_queue_count = 0
+                session_path = ARCHIVES_DIR / job_id / "session.json"
+                if session_path.is_file():
+                    try:
+                        sdata = json.loads(session_path.read_text(encoding="utf-8"))
+                        remaining_queue_count = len(sdata.get("remaining_queue") or [])
+                    except Exception:
+                        pass
+                can_resume_session = (
+                    job.get("status") not in ("running", "paused")
+                    and remaining_queue_count > 0
+                )
                 self._send_json(
                     {
                         "job": job,
@@ -218,6 +230,8 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                         "logs": logs,
                         "media_files": media_files,
                         "external_links": external_links,
+                        "can_resume_session": can_resume_session,
+                        "remaining_queue_count": remaining_queue_count,
                     }
                 )
                 return
@@ -355,6 +369,26 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             if len(parts) == 4:
                 ok = manager.resume_job(parts[2])
                 self._send_json({"ok": ok})
+                return
+
+        if path.startswith("/api/jobs/") and path.endswith("/resume-session"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 4:
+                resumed = manager.resume_from_session(parts[2])
+                if not resumed:
+                    self._send_json({"ok": False, "error": "No saved queue to resume."}, status=400)
+                    return
+                self._send_json({"ok": True, "id": resumed})
+                return
+
+        if path.startswith("/api/jobs/") and path.endswith("/retry-failed"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 4:
+                retried = manager.retry_failed(parts[2])
+                if not retried:
+                    self._send_json({"ok": False, "error": "No failed URLs found to retry."}, status=400)
+                    return
+                self._send_json({"ok": True, "id": retried})
                 return
 
         if path.startswith("/api/jobs/") and path.endswith("/cancel"):

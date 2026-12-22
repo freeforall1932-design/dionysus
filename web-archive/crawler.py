@@ -452,6 +452,96 @@ class CrawlManager:
                 return True
         return False
 
+    def resume_from_session(self, job_id: str) -> str | None:
+        """Resume an interrupted Python crawl from archives/<job_id>/session.json."""
+        session_path = ARCHIVES_DIR / job_id / "session.json"
+        if not session_path.is_file():
+            return None
+        try:
+            session = json.loads(session_path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        remaining = session.get("remaining_queue") or []
+        if not remaining:
+            return None
+        rows = db_query("SELECT seed_url, options_json FROM jobs WHERE id=?", (job_id,))
+        if not rows:
+            return None
+        seed_url = rows[0]["seed_url"]
+        options = json.loads(rows[0]["options_json"] or "{}")
+        initial_queue = [(u, int(d)) for u, d in remaining]
+        initial_visited = set(session.get("processed_urls") or [])
+        # Remove queued URLs from visited so they actually get fetched
+        for u, _ in initial_queue:
+            initial_visited.discard(u)
+
+        cancel_event = threading.Event()
+        pause_event = threading.Event()
+        db_exec("UPDATE jobs SET status='running', finished_at=NULL WHERE id=?", (job_id,))
+        add_log(job_id, "info", f"Resuming session with {len(initial_queue)} queued URL(s).")
+        future = self._executor.submit(
+            self._run_crawl,
+            job_id,
+            seed_url,
+            options,
+            cancel_event,
+            pause_event,
+            initial_queue,
+            initial_visited,
+        )
+        with self._lock:
+            self._cancel_flags[job_id] = cancel_event
+            self._pause_flags[job_id] = pause_event
+            self._futures[job_id] = future
+        return job_id
+
+    def retry_failed(self, job_id: str) -> str | None:
+        """Re-queue URLs that previously failed in this job."""
+        rows = db_query("SELECT seed_url, options_json FROM jobs WHERE id=?", (job_id,))
+        if not rows:
+            return None
+        err_logs = db_query(
+            "SELECT message FROM logs WHERE job_id=? AND level='error' AND message LIKE 'Failed %'",
+            (job_id,),
+        )
+        failed_urls: list[str] = []
+        seen: set[str] = set()
+        for r in err_logs:
+            m = re.match(r"Failed\s+(https?://\S+):", r["message"])
+            if m:
+                u = m.group(1)
+                if u not in seen:
+                    seen.add(u)
+                    failed_urls.append(u)
+        if not failed_urls:
+            return None
+
+        seed_url = rows[0]["seed_url"]
+        options = json.loads(rows[0]["options_json"] or "{}")
+        retry_options = dict(options)
+        retry_options["max_depth"] = 0
+        retry_options["max_pages"] = max(len(failed_urls), int(options.get("max_pages", 30)))
+
+        cancel_event = threading.Event()
+        pause_event = threading.Event()
+        db_exec("UPDATE jobs SET status='running', finished_at=NULL WHERE id=?", (job_id,))
+        add_log(job_id, "info", f"Retrying {len(failed_urls)} failed URL(s).")
+        future = self._executor.submit(
+            self._run_crawl,
+            job_id,
+            seed_url,
+            retry_options,
+            cancel_event,
+            pause_event,
+            [(u, 0) for u in failed_urls],
+            set(),
+        )
+        with self._lock:
+            self._cancel_flags[job_id] = cancel_event
+            self._pause_flags[job_id] = pause_event
+            self._futures[job_id] = future
+        return job_id
+
     def cancel_job(self, job_id: str) -> bool:
         with self._lock:
             ev = self._cancel_flags.get(job_id)
@@ -697,8 +787,10 @@ class CrawlManager:
         files_dir = job_dir / "files"
         media_dir = job_dir / "media"
 
-        queue: collections.deque[tuple[str, int]] = collections.deque([(seed_url, 0)])
-        visited: set[str] = set()
+        queue: collections.deque[tuple[str, int]] = collections.deque(
+            initial_queue if initial_queue is not None else [(seed_url, 0)]
+        )
+        visited: set[str] = set(initial_visited) if initial_visited is not None else set()
         url_to_local: dict[str, str] = {}
         html_files_to_rewrite: list[tuple[str, str, Path]] = []
 

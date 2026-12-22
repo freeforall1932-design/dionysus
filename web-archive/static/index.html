@@ -528,6 +528,20 @@
       await fetch(`/api/jobs/${id}/resume`, { method: "POST" });
     }
 
+    async function resumeSession(id, containerId) {
+      const res = await fetch(`/api/jobs/${id}/resume-session`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || "Cannot resume session"); return; }
+      pollJob(id, containerId);
+    }
+
+    async function retryFailed(id, containerId) {
+      const res = await fetch(`/api/jobs/${id}/retry-failed`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || "No failed URLs to retry"); return; }
+      pollJob(id, containerId);
+    }
+
     async function cancelJob(id) {
       await fetch(`/api/jobs/${id}/cancel`, { method: "POST" });
     }
@@ -580,6 +594,8 @@
           <div class="job-actions">
             ${j.status === "running" ? `<button class="secondary" onclick="pauseJob('${j.id}')">Pause</button>` : ""}
             ${j.status === "paused" ? `<button class="primary" onclick="resumeJob('${j.id}')">Resume</button>` : ""}
+            ${data.can_resume_session ? `<button class="primary" onclick="resumeSession('${j.id}', '${containerId}')">Resume Session (${data.remaining_queue_count})</button>` : ""}
+            ${(j.status !== "running" && j.status !== "paused" && j.errors > 0) ? `<button class="secondary" onclick="retryFailed('${j.id}', '${containerId}')">Retry Failed</button>` : ""}
             ${(j.status === "running" || j.status === "paused") ? `<button class="danger" onclick="cancelJob('${j.id}')">Stop</button>` : ""}
             ${openUrl ? `<a href="${openUrl}" target="_blank"><button class="primary" type="button">Open Offline</button></a>` : ""}
             <a href="/api/jobs/${j.id}/export"><button class="secondary" type="button">Download ZIP</button></a>
