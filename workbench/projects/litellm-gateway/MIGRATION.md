@@ -1,7 +1,13 @@
 # Migration — litellm-gateway
 
 Staged in Dionysus at `workbench/projects/litellm-gateway/` for later
-migration. Do **not** push to the destination repository in this session.
+migration.
+
+> **Status 2026-12-25: the change for `odysseus-fork-but-api-dev` is now written and
+> verified** — see `workbench/projects/litellm-gateway/odysseus/` for the ready-to-apply
+> patch, the apply steps, and the issue opened on the target repo. The branch could not
+> be pushed from this sandbox (the GitHub App installation has `contents:write` on
+> `dionysus` only).
 
 ## Source (Google Drive)
 

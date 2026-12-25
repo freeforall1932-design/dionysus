@@ -1,0 +1,215 @@
+# Which repositories need or can benefit from the three Drive markdowns?
+
+**Question.** The owner supplied three Google Drive markdowns — a REAL-Video-Enhancer
+Colab/Kaggle runbook, an Oracle A1 LiteLLM + Redis + Postgres configuration, and a
+consolidated agent handoff report — and asked which of the repositories in
+`freeforall1932-design` need or can benefit from them.
+
+**Method.** All **62** repositories under the owner were enumerated and read: each
+repository's full file tree was fetched, then the trees were screened for the three
+signals (LLM gateway/proxy/Postgres/Redis; video/FFmpeg/upscaling/interpolation and
+Colab/Kaggle; and the specific model families — RIFE, Real-ESRGAN, AnimeJaNai, GMFSS,
+GIMMVFI). Shortlisted repositories were then read at source level, not by filename:
+the LiteLLM pin research, the generated router config, Kazusa's provider layer,
+VoiceStudio's retime service, the SD.cpp upscaler tree, and the commit authorship of
+every repository.
+
+**Date:** 2026-12-25 · **Surveyed:** 62 repositories · **Outcome:** 2 repositories get a
+prepared change, 4 more have a real but unclaimed fit, 56 have no fit.
+
+---
+
+## 1. Headline
+
+| | Repositories | Fit |
+|---|---|---|
+| **Change prepared and verified** | `odysseus-fork-but-api-dev`, `koboldcpp` | Real and verified from source |
+| **Real fit, but not the owner's work** | `kazusa-fork`, `VoiceStudio`, `chatbox`, `universal-modder` | Technically real; the owner has no commits there |
+| **No fit** | the other 56 | Checked and dismissed, with the reason |
+
+The decisive filter was **commit authorship**. A fork with zero owner commits is an
+upstream mirror: putting the owner's material there is a pull request to someone
+else's project, not a home for it. That is what separates `koboldcpp` (which has the
+owner's `redraw-harness/`, `library-app/` and `manga-translator/` folders, and the
+owner's commits from 15–21 December) from `universal-modder` (also a fork, also with
+video tooling, zero owner commits).
+
+## 2. Change prepared and verified
+
+### `odysseus-fork-but-api-dev` ← the LiteLLM gateway + the handoff constraints
+
+**Why it fits.** This is the AI-team / API-dev repo, and it already holds the pieces
+the gateway config completes: `docs/LITELLM_PIN_RESEARCH.md` (the LiteLLM version
+audit), `docs/KEY_POOL.md`, and the generated `config/hermes_models.yaml` router
+config that uses the same `LITELLM_MASTER_KEY` pattern. The owner's active work here
+is *already* about keys and limits — Track B rotates pooled keys, B12 adds a
+ciphertext-keyed fingerprint cache, Track E1 ships `enforce_model_rate_limits` — so
+the gateway's virtual-key/budget/rate-limit model is the missing deployment half of
+work already in flight. It is the owner's most active repository (commits on
+2026-12-25).
+
+**What it adds.** `docs/ORACLE_A1_LITELLM_GATEWAY.md`, plus Track F in `WORKLIST.md`,
+plus a pointer from `docs/LITELLM_PIN_RESEARCH.md` and a README nav link.
+
+**What the change had to get right** — both were found by reading the repo, not the
+markdown:
+
+1. **The pin conflicts.** The captured image tag `v1.108.35` sits **above** this
+   repo's enforced floor (`1.100.4`) but **below** its tested/target version
+   (`1.113.4`), and was never audited here. A config that pins an unaudited version
+   of the same package is a regression against a repo that already reasons about
+   advisories — so the decision (bump, or audit and pin it) is recorded as a
+   blocking task, F1.
+2. **The two LiteLLMs must not be merged.** `config/hermes_models.yaml` is generated
+   from `.env` by `src/hermes_models.py`; the gateway's `litellm_config.yaml` is
+   hand-maintained on another host. Conflating them is the obvious mistake, so the
+   boundary is documented in both the doc and a guard task (F5).
+
+**Prepared change:** `workbench/projects/litellm-gateway/odysseus/` — patch plus the
+apply steps. Verified to apply cleanly to `main` (`683ddbc`) and reproduce all four
+files byte-identically. **Issue #36** was opened on the repo; the branch could not be
+pushed (see §5).
+
+### `koboldcpp` ← the video runbook, because of a verified gap
+
+**Why it fits.** The repo already upscales video locally: SD.cpp ships five
+upscalers under `otherarch/sdcpp/src/model/upscaler/` — `esrgan.hpp` (Real-ESRGAN
+class), `flash_vsr.hpp` (video upscaler), `h3_latent_upscaler.hpp`,
+`ltx_latent_upscaler.hpp`, `mosr.hpp` — with the pipeline at
+`otherarch/sdcpp/src/pipeline/video_upscale.cpp`.
+
+It has **no frame interpolation**. A source-wide search across the tree for RIFE,
+GMFSS, GIMMVFI or any frame-interpolation path returns nothing; every "interpolate"
+hit is tensor/positional math (`ggml_interpolate`, context-length extrapolation,
+latent upsampling), never optical-flow frame synthesis. The repo can make a
+low-resolution clip bigger but cannot make a 24 fps clip *smooth* — no slow motion,
+no frame-rate conversion, no judder removal. The plan fills exactly that gap, on
+Colab T4 / Kaggle GPU T4 ×2.
+
+Two further connections are specific to this repo rather than generic:
+
+- The anime weights (**AnimeJaNai**, ModernSpanimation, SPAN/Nomos, BHI) are trained
+  for 2D anime material, which is what this repo's own art-side projects deal with
+  (`redraw-harness/` repairs black bars, blur and mosaic regions in 2D art;
+  `manga-translator/` translates it). SD.cpp's generic ESRGAN is not.
+- The repo already establishes the pattern this would follow: a top-level project
+  folder (`redraw-harness/`, `manga-translator/`, `library-app/`) with `README.md`,
+  `PLAN.md`, `BACKLOG.md`, `RESEARCH.md`, a `config.example.json`, and a CI workflow.
+
+**Prepared change:** `workbench/projects/real-video-enhancer/koboldcpp/` — patch plus
+the apply steps. Verified to apply cleanly to `concedo` (`1c314e9`) and reproduce all
+three files byte-identically.
+
+## 3. Real fit, but not the owner's work
+
+Each of these is a **technical** fit that the three markdowns genuinely support. None
+has a single owner-authored commit, so each would be a pull request to an upstream
+project rather than a home for the material. They are listed so the decision is the
+owner's, not omitted.
+
+| Repository | Fit | Evidence | Blocker |
+|---|---|---|---|
+| `kazusa-fork` | **The gateway's own second workload.** The handoff report names a "400-entity NPC/world sim" served by the gateway; this is the world simulator. Kazusa's provider layer (`apps/kazusa/plugins/kazusa/src/providers/custom.ts`) stores a custom provider's **address**, models and key on the key's auth profile — exactly the shape an OpenAI-compatible gateway address takes, and its `gateway-config.ts` is about the *OpenClaw agent gateway*, not an LLM proxy, so the two must not be conflated | read at source | 0 owner commits; the owner's Kazusa work lives in `projects/kazusa/` here and in a pinned submodule |
+| `VoiceStudio` | **The retime problem.** `backend/services/video_retime.py` fits dub audio to video by stretching the video with ffmpeg `setpts` — which judders. RIFE-style frame interpolation is the correct way to re-time without judder. It also has `video_context.py`, `media_tools.py` and a bundled pinned-FFmpeg policy (`ffmpeg_utils.py`) that a runbook would need to respect | read at source | 0 owner commits; upstream is `debpalash/VoiceStudio` |
+| `chatbox` | **An OpenAI-compatible consumer.** `src/shared/models/openai-compatible.ts` accepts a custom base URL, and this repo's Track D is the Chatbox work — the gateway is a natural stable endpoint for it | read at source | 6 owner commits, all binary uploads and a merge; the client needs no change, so the value is the gateway, not a patch here |
+| `universal-modder` | **A showcase-video pipeline.** `examples/minecraft-gta5-passthrough/video/` (record, cut, cut_segments, director) plus a `showcase-video` skill; frame interpolation would help slow-motion capture | tree + skill read | 0 owner commits; upstream is `rehan-remade/universal-modder` |
+
+Two further repos are **marginal** and were deliberately left alone: `ScreenToGif-fork`
+(screen capture → animated GIF/video; interpolation is a different problem from GIF
+encoding) and `Hentai-Park-fork` (a video *player*).
+
+## 4. The other 56 — checked and dismissed
+
+Grouped by why, with the check that decided it.
+
+**Video-adjacent but not video-enhancement (6).** `gifscythe` and `Gem` (the same
+Gifscythe tree) encode GIF/APNG/WebP and hand MP4 to FFmpeg — animated *image*
+formats, not frame sequences to interpolate. `twitter-batch-download` looks video-heavy
+(71 tree hits) but every hit is in `reference/scrapyard/rank-a-video-downloader/`; the
+owner's own extension encodes APNG/GIF/WebP. `multi-site-archive-pawchive-booru-downloader`
+has 26 video hits, all inside `reference/Droidbooru_2_0_9_apk/src_decompiled/` —
+decompiled reference code, not the app. `ScreenToGif-fork` and `Hentai-Park-fork` are
+covered in §3.
+
+**LLM-adjacent but no gateway need (12).** `mem0-fork-` (5 LiteLLM mentions, upstream
+memory layer), `Decepticon-fork-` (7 — and per odysseus Track E7 the owner already
+decided the Decepticon gateway is a *separate add-on product*), `SillyTavern`,
+`ChatDev`, `LMArena-fork`, `chatbox` (in §3), `I-ll-do-it-myself` (its only LLM trace
+is a mock `ollama.json`), `dionysus`'s own `projects/kobold-cli`, `Gem`, `skills-repo`
+(a skills catalogue, not an infra survey), `universal-modder` (in §3), and
+`awesome-freellm-apis` — already tracked in odysseus Track E7, and the gateway's
+provider set (Gemini, OpenAI) is paid, not in the free-tier catalogue.
+
+**Game / RE / tooling (24).** `shotgun-king-anew`, `universal-modder` (§3),
+`Skip_Wait_-_Bypass_Timers_-_Countdowns`, `secret-mashiro-fork`, `ai-game-modding-guides`,
+`ida-mcp`, `ghidra-mcp`, `rea-fork`, `strix-fork`, `SkillOpt-fork`, `archify-fork`,
+`Cpp2IL`, `ILSpy`, `AiPS5`/`AnyPS5`, `PortPS5`, `black-pc`, `SkyCraft-fork`,
+`PukeyCheatMenu`, `project-churro`, `ai-trading-contest`, `home-equestria-fork`,
+`Decepticon-fork-`, `sonarqube-fork`, `extensions-for-mihon`.
+
+**Media / app forks with no owner work (8).** `KemonoDownloader`,
+`Kemono-Downloader`, `gallery-dl`, `PixivBatchDownloader`, `nhentai-downloader`,
+`Hitomi-Downloader`, `fork-hitomi-downloader-better`, `rule34video`,
+`all-comic-doujin-website-archiver-for-offline-reading-GUI-Last`,
+`twitter-batch-download`, `dsh-Go-fork`, `langcore-live2d-studio-fork`,
+`RyzaChatAI-Assets-fork`, `ryza-ai-revive-fork`, `DiscordChatExporter`.
+
+**Skills / other (6).** `skills`, `skills-repo`, `anti-slop-fork`, `no-ai-slop-fork`,
+`Vaild` (not a repository), `odysseus-fork-but-api` — the *other* Odysseus fork, which
+is the upstream mirror; the active one is `odysseus-fork-but-api-dev`, and adding the
+same material to both would fork the fork.
+
+**Duplicate Odysseus fork (1).** `odysseus-fork-but-api` — same upstream, no owner
+commits on it, and `odysseus-fork-but-api-dev` already carries the team kit,
+`docs/LITELLM_PIN_RESEARCH.md` and the active work. The gateway change belongs on
+the `-dev` fork only.
+
+**Verified non-fit for the *handoff report* specifically (all 62).** The report's
+content is a dated architecture survey with hard constraints, a Colab-vs-Kaggle
+comparison, Oracle Always Free specs, a two-account IP-separation rule, and a
+refinement backlog. Its value is as a decision record, not as a procedure, so it
+belongs in a dated research page (this repository) rather than in any of the 62
+application repositories. The two constraints that *do* travel are the account
+separation — Colab is the commercial account, Kaggle is the personal one and its free
+tier is non-commercial per the Terms of Use (22 June 2025) — and the "never `:latest`"
+supply-chain rule, and both are carried into the two prepared changes.
+
+## 5. What blocked the push, and the workaround
+
+The sandbox's GitHub App installation has **`contents:write` on `dionysus` only**.
+Every other repository returns `403 Resource not accessible by integration` for a
+branch write — verified individually for `odysseus-fork-but-api-dev`, `koboldcpp`,
+`nh-dw-2.0`, `gifscythe` and `skills-repo`. Issue writes *are* permitted, so
+**issue #36** was opened on `odysseus-fork-but-api-dev` with the full design and the
+open decisions. `koboldcpp` has **issues disabled**, so its change is recorded as the
+patch plus README only.
+
+Both changes are therefore staged here, ready to apply with one `git apply`:
+
+- `workbench/projects/litellm-gateway/odysseus/` — patch + apply steps
+- `workbench/projects/real-video-enhancer/koboldcpp/` — patch + apply steps
+
+## 6. Not verified here
+
+- **No push was performed** to any repository other than this one, for the token
+  reason in §5. The two patches were verified to apply cleanly to fresh upstream
+  clones and to reproduce every file byte-identically, but they have **not** been
+  reviewed by CI on those repositories.
+- **No repository was run.** The odysseus change is documentation and worklist only,
+  so no app/runtime validation was performed; the change states that gap explicitly.
+  The koboldcpp change adds markdown only.
+- **No Colab session, Kaggle session, Oracle instance, Docker daemon or provider key
+  was available**, so the gateway stack has never been started and the video plan has
+  never been executed. Both prepared documents carry that gap in their own text.
+- **Vendor-side facts in the markdowns are dated, not verified**: the model slugs
+  (`gemini/gemini-3.5-flash-lite`, `openai/gpt-4.1-mini`), the deprecation of
+  `gemini-2.5-flash` (1 Dec 2026), the advisory counts for `v1.108.35`, the scope of
+  the 21 Oct 2026 LiteLLM incident, and Kaggle's queue and phone-verification
+  behaviour. Each needs re-checking on the deploy date; the prepared documents say
+  so rather than asserting them.
+- **The "0 owner commits" count** is from `gh api …/commits?per_page=100 --paginate`
+  over the full history, matching commit-author names against
+  `freeforall1932-design` / `free for all` / `arena*`. A repository with owner work
+  under a different author spelling would be misclassified; none of the four §3
+  repositories showed any owner commit under any of those spellings, and their
+  recent commit lists are entirely upstream authors.
