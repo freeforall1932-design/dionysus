@@ -59,6 +59,28 @@
       "last_verified": "2026-10-18"
     },
     {
+      "id": "projects/real-video-enhancer",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Google Colab T4 and Kaggle GPU T4 x2; REAL-Video-Enhancer (RIFE/GMFSS/GIMMVFI interpolation + SPAN/AnimeJaNai/Real-ESRGAN upscaling), FFmpeg/NVENC encode; staged plan only, no runnable code",
+      "entry": "projects/real-video-enhancer/README.md",
+      "read_when": "the cloud video-enhancement runbook for TNTwise/REAL-Video-Enhancer-Colab — Colab T4 setup, the port to Kaggle GPU T4 x2, encoder preset enums, PyTorch vs TensorRT backend, two-GPU chunk-parallel render, the failure-mode table, checking a render plan with the linter in projects/real-video-enhancer/tools/, or picking up the prepared KoboldCpp drop-in (HANDOFF/PLAN/BACKLOG/RESEARCH) as a fresh agent session",
+      "skip_when": "any other project; not rendered — no GPU, Colab or Kaggle session, FFmpeg binary, model download or rve-backend.py run happened here, a clean linter run is not a successful render, and Kaggle's free tier is non-commercial per its Terms of Use; the KoboldCpp drop-in is a cloud companion only — local SD.cpp upscaling stays local and frame interpolation is cloud-only",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "projects/litellm-gateway",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Docker Compose on Oracle Cloud VM.Standard.A1.Flex (2 ARM OCPU / 12 GB, linux/arm64); LiteLLM proxy pinned to ghcr.io/berriai/litellm-database:v1.108.35; PostgreSQL 16; split Redis (cache allkeys-lru + rate-limit state noeviction)",
+      "entry": "projects/litellm-gateway/README.md",
+      "read_when": "the production LLM gateway behind the customer-service backend and the 400-entity NPC/world simulation — LiteLLM proxy with PostgreSQL virtual keys and budgets, split Redis cache vs rate-limit state, the two capped key tiers, the Oracle Always Free A1 Flex deployment, checking the deploy bundle against the owner's constraints with the linter in projects/litellm-gateway/tools/, or picking up the prepared Odysseus drop-in via GATEWAY_HANDOFF.md and WORKLIST.md Track F",
+      "skip_when": "any other project; not deployed — no Oracle VM, Docker daemon, LiteLLM process, provider key or live quota check happened here, and the v1.108.35 image pin sits above the Odysseus floor 1.100.4 but below its tested 1.113.4 — resolve the pin before deploying",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
+    },
+    {
       "id": "projects/gdrive-pdf-rescue",
       "kind": "project",
       "layer": "project",
@@ -169,13 +191,24 @@
       "last_verified": "2026-12-24"
     },
     {
-      "id": "research/trading-vision-harness-2026-12-25.md",
+      "id": "research/cloud-video-llm-gateway-handoff-2026-12-25.md",
       "kind": "research",
       "layer": "reference",
-      "stack": "GitHub trading, Pine/chart, vision, and agent-harness source audit",
-      "entry": "research/trading-vision-harness-2026-12-25.md",
-      "read_when": "the task evaluates trading data, charts, indicator-shape vision, agent coordination, Vibe-Trading, PineTS, DegenView, Odysseus Hermes, dsh-Go, AI-Supertrend, or NeuraLib",
-      "skip_when": "the task does not involve this trading/vision harness survey; follow the project-specific research instead",
+      "stack": "Google Colab / Kaggle / Oracle Cloud Always Free; multi-account IP separation; LiteLLM + PostgreSQL + Redis",
+      "entry": "research/cloud-video-llm-gateway-handoff-2026-12-25.md",
+      "read_when": "the task is the consolidated cloud architecture decision behind the video-enhancement work and the LLM gateway: Colab vs Kaggle free-tier comparison, Oracle Always Free A1 specs, the two-account IP separation rule, the hard constraints and rejected paths, or the next-agent refinement backlog (section 5 — now traced to F1/F3 in Odysseus and V-0/CP-0 in KoboldCpp)",
+      "skip_when": "the task is unrelated to cloud GPU video work or the LiteLLM gateway; it is a dated survey, so re-verify every vendor claim, model slug and quota before relying on it; it is deliberately retained as provenance — no application repository owns it and it is not a pending implementation task",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "research/repo-benefit-audit-2026-12-25.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "62-repository survey of freeforall1932-design; commit-authorship filter; LiteLLM pin and gateway boundaries; SD.cpp upscaling vs frame interpolation",
+      "entry": "research/repo-benefit-audit-2026-12-25.md",
+      "read_when": "the task asks which of the owner's repositories need or can benefit from the Google Drive markdowns (the REAL-Video-Enhancer runbook, the Oracle A1 LiteLLM gateway config, the consolidated handoff report), or needs the 62-repository survey, the commit-authorship filter behind it, the two prepared changes, or the token-scope blocker",
+      "skip_when": "the task is inside one of the repositories and does not ask which repository should hold the material; the prepared changes live in projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/ and projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/",
       "session_added": "2026-12-25",
       "last_verified": "2026-12-25"
     },
@@ -244,6 +277,17 @@
       "skip_when": "any other project; do not treat cross-guild soundboard playback without Nitro as verified (R1 is untested here), and do not build user-token automation or client mods without the owner's explicit ToS-risk acceptance",
       "session_added": "2026-12-19",
       "last_verified": "2026-12-19"
+    },
+    {
+      "id": "research/trading-vision-harness-2026-12-25.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "GitHub trading, Pine/chart, vision, and agent-harness source audit",
+      "entry": "research/trading-vision-harness-2026-12-25.md",
+      "read_when": "the task evaluates trading data, charts, indicator-shape vision, agent coordination, Vibe-Trading, PineTS, DegenView, Odysseus Hermes, dsh-Go, AI-Supertrend, or NeuraLib",
+      "skip_when": "the task does not involve this trading/vision harness survey; follow the project-specific research instead",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
     }
   ]
 }

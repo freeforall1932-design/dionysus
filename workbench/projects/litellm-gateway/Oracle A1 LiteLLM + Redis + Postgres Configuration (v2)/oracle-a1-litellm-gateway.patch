@@ -1,0 +1,626 @@
+From 58e44243501fd83e9f7855dc89cc0aab5a8e5a88 Mon Sep 17 00:00:00 2001
+From: freeforall1932-design <freeforall1932-design@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 15:47:27 +0000
+Subject: [PATCH] The owner captured an audited LiteLLM-proxy configuration for
+ an Oracle Cloud Always Free instance (2 ARM OCPU / 12 GB), serving a
+ customer-service backend and a 400-entity NPC/world simulation from two
+ budgeted virtual keys, with Postgres for virtual keys/budgets and split Redis
+ (allkeys-lru cache / noeviction rate-limit state).
+
+This is a *second* LiteLLM, separate from the one embedded in this repo, so
+the doc leads with the isolation boundary rather than assuming shared state:
+
+- The embedded router's config/hermes_models.yaml is generated from .env by
+  src/hermes_models.py; the gateway's litellm_config.yaml is hand-maintained
+  on another host. The two must never be merged.
+- The gateway runs LiteLLM with nothing in front of it, so there is no pacer:
+  enforce_model_rate_limits is load-bearing there, where in this repo it is
+  belt-and-braces next to src/llm_pacing.py.
+
+Pin reconciliation against docs/LITELLM_PIN_RESEARCH.md (the authority here):
+the captured image tag v1.108.35 sits *above* the enforced floor 1.100.4 but
+*below* the tested 1.113.4, and was never audited in this repo. Track F1
+records the decision (bump to 1.113.4, or audit v1.108.35 in
+tests/test_litellm_pin_advisories.py) and the cosign verification that the
+Oct 21, 2026 incident makes mandatory.
+
+Also recorded: the split-Redis invariant, the fact that a rate limiter is not
+a job queue (the 400-entity simulation needs an async worker queue in front),
+the salt-key/backup requirements, and the consumers (customer service, Chatbox,
+Kazusa's custom-provider address field, Decepticon explicitly out of scope).
+
+GATEWAY_HANDOFF.md is the pickup brief for the next agent session in this
+repo: what was prepared, what was not done, what to do next, and what must
+not be claimed as verified. It is linked from the README nav and is the first
+line of WORKLIST.md Track F, so it is reachable from both entry points. The
+track work itself is unchanged -- the brief adds no new task, it sequences
+the existing F1-F5 items and states the acceptance line for each.
+
+Nothing is deployed: no Oracle instance, no Docker, no provider key, and no
+LiteLLM process ran while writing this. The model slugs, the advisory counts
+for v1.108.35, and the incident scope all need re-checking on the deploy date.
+
+Refs #36
+---
+ GATEWAY_HANDOFF.md                | 232 ++++++++++++++++++++++++++++
+ README.md                         |   2 +
+ WORKLIST.md                       |  38 +++++
+ docs/LITELLM_PIN_RESEARCH.md      |   8 +
+ docs/ORACLE_A1_LITELLM_GATEWAY.md | 248 ++++++++++++++++++++++++++++++
+ 5 files changed, 528 insertions(+)
+ create mode 100644 GATEWAY_HANDOFF.md
+ create mode 100644 docs/ORACLE_A1_LITELLM_GATEWAY.md
+
+diff --git a/GATEWAY_HANDOFF.md b/GATEWAY_HANDOFF.md
+new file mode 100644
+index 0000000..a6943b6
+--- /dev/null
++++ b/GATEWAY_HANDOFF.md
+@@ -0,0 +1,232 @@
++# Gateway handoff — the standalone Oracle A1 LiteLLM gateway
++
++**Read this before you start.** This is a work brief handed to the next agent
++session in this repository. It says what was prepared, what has not been done,
++and exactly what to do next. Nothing here has been built or run.
++
++**Date:** 2026-12-25 · **Prepared by:** an Arena agent session in
++`freeforall1932-design/dionysus` · **Status:** *documented, not built*
++
++---
++
++## 0. Where this came from, and why it is here
++
++The owner captured an audited LiteLLM-proxy configuration for an Oracle Cloud
++Always Free instance (`VM.Standard.A1.Flex`, 2 ARM OCPUs / 12 GB), serving two
++workloads: a **customer-service backend** (production traffic, single server)
++and a **400-entity NPC/world simulation** (300 characters + 100 NPCs, a side
++project).
++
++That configuration is now in this repository as **`docs/ORACLE_A1_LITELLM_GATEWAY.md`**,
++with the pin question in `docs/LITELLM_PIN_RESEARCH.md` and the work items in
++`WORKLIST.md` **Track F**.
++
++It is in *this* repository because this repository already owns the LiteLLM
++story: the key pool (`docs/KEY_POOL.md`), the pacer (`src/hermes_pacer.py`), the
++in-process router (`src/hermes_router.py`), and the generated router config
++(`config/hermes_models.yaml`). A second LiteLLM is a decision this repo's
++maintainers should make, not one to make elsewhere.
++
++**Do not merge the two LiteLLMs.** `config/hermes_models.yaml` is *generated*
++from `.env` by `src/hermes_models.py`. The gateway's `litellm_config.yaml` is
++hand-maintained and lives on a different host. Merging them is the easy mistake
++and it is forbidden. See `WORKLIST.md` task **F5**.
++
++---
++
++## 1. What exists and what does not
++
++| | |
++|---|---|
++| **Exists** | this handoff, the deployment design document, the pin analysis, the work items (F1–F5), two README nav links |
++| **Does not exist** | the deployed stack, the running proxy, the virtual keys, the worker queue, any consumer wiring, any test |
++| **Changed** | **five markdown files.** No runtime code, no configuration, no dependency, no test. The embedded router, key pool, pacer and council are untouched. |
++
++Files that changed, and how:
++
++| Path | State | Change |
++|---|---|---|
++| `docs/ORACLE_A1_LITELLM_GATEWAY.md` | **new** | the deployment design: isolation boundary, split Redis, pin reconciliation, queueing and ops, the captured `litellm_config.yaml`, consumers, pre-deploy checklist |
++| `GATEWAY_HANDOFF.md` | **new** | **this file** — the pickup brief: what was prepared, what was not done, what to do next |
++| `docs/LITELLM_PIN_RESEARCH.md` | **replaced** | one added paragraph pointing at the second LiteLLM and explaining why the limit-handling layering inverts there |
++| `WORKLIST.md` | **replaced** | adds **Track F** (F1 pin, F2 deploy, F3 worker queue, F4 consumers, F5 the no-merge guard), pointing at this handoff as the entry point |
++| `README.md` | **replaced** | two added nav links: the gateway design doc and this handoff |
++
++`SESSION_HANDOFF.md` is deliberately **not** modified. It is a living document,
++rewritten every session, so replacing it wholesale would risk discarding newer
++work. Reach this brief through the README nav or the Track F line in
++`WORKLIST.md` instead.
++
++---
++
++## 2. The two findings that shaped this
++
++Both came from reading *this* repository, not from the configuration document.
++
++### 2.1 The pinned image conflicts with this repo's own pin research
++
++The captured compose pins `ghcr.io/berriai/litellm-database:v1.108.35`. In this
++repository:
++
++- the **enforced floor** is `1.100.4` (`tests/test_litellm_pin_advisories.py`),
++- the **tested/target** version is `1.113.4` (the live router test runs
++  against that),
++- `v1.108.35` sits **between** them — above the floor, below what is tested,
++  and never audited here.
++
++So the captured tag is not automatically safe just because it is pinned. **This
++is task F1 and it blocks everything else.** Resolve it one of two ways:
++
++- bump the gateway to `v1.113.4`, the version already exercised by
++  `tests/test_hermes_router_e2e.py`; **or**
++- extend the advisory audit to cover `v1.108.35` and pin it in
++  `tests/test_litellm_pin_advisories.py`.
++
++The Oct 21, 2026 supply-chain incident is why `cosign` verification of the
++exact digest is on the pre-deploy checklist. Never `:latest`, `:main-latest`,
++`:main-stable`.
++
++### 2.2 The two LiteLLMs must never be merged
++
++| | Embedded router | Oracle gateway |
++|---|---|---|
++| Config | `config/hermes_models.yaml` — **generated** from `.env` | `litellm_config.yaml` — **hand-maintained** |
++| Host | this app's own container | a separate Oracle VM |
++| Keys | NVIDIA NIM / OpenRouter pools | one tiered Gemini project + one direct OpenAI key |
++| Traffic | this app's chat, agents, council | the customer-service backend and the NPC simulation |
++
++The gateway is a **second** deployment, not a replacement for the embedded
++router. Task F5 is a standing guard.
++
++---
++
++## 3. Do this next
++
++Work the tasks in `WORKLIST.md` **Track F** in order. Each is sized S or M and
++has its own acceptance line.
++
++**F1 — Resolve the image pin** *(do this first; it blocks F2)*
++- Decide `v1.113.4` vs auditing `v1.108.35`.
++- Re-check the advisory counts and the Oct 21, 2026 incident scope **on the
++  deploy date**. These are vendor-side facts and they go stale.
++- Verify the image signature on the exact digest with `cosign` before pulling.
++
++**F2 — Deploy the gateway stack**
++- Provision `VM.Standard.A1.Flex` and confirm the pinned tag has an `arm64`
++  build — the host is ARM, and an image without an `arm64` manifest will not
++  start.
++- Bring up Postgres 16 + **split Redis** + the proxy:
++  `redis-cache` uses `allkeys-lru` (regenerable prompt cache only);
++  `redis-state` uses `noeviction` + `appendonly yes` (rate-limit counters and
++  cooldowns must never be silently evicted). All ports bind `127.0.0.1`.
++- Wait for `/health/readiness` — it validates DB connectivity; `/health/liveliness`
++  does not.
++- Create the two virtual keys, then exercise one call per key and confirm the
++  caps reject the expected call.
++- Daily off-VM `pg_dump`; back up `LITELLM_SALT_KEY` **off-host** — losing it
++  makes the encrypted Postgres credentials unreadable.
++
++**F3 — Put an async worker queue in front of the NPC simulation**
++- The 400-entity simulation must not call the gateway directly. LiteLLM answers
++  `429` at the rpm cap, and **a rate limiter is not a job queue**. Needs an
++  async worker queue (RQ / Celery / `asyncio`+Redis) with exponential backoff
++  and jitter, plus Batch API dispatch so the 300 characters + 100 NPCs are
++  amortised instead of sent one request at a time.
++- Confirm the two key RPM caps (45 + 15 = 60) stay inside the shared Gemini
++  project tier under load.
++
++**F4 — Wire the consumers**
++- Customer-service backend → OpenAI-compatible `/v1` with the
++  `customer-service-prod` key.
++- Chatbox AI → accepts an OpenAI-compatible base URL
++  (`src/shared/models/openai-compatible.ts`); pair with Track D and decide
++  whether the gateway or the app's own provider pool serves Chatbox.
++- Kazusa (`freeforall1932-design/kazusa-fork`) → its provider layer stores a
++  custom provider's **address** + models + key on the key's auth profile
++  (`apps/kazusa/plugins/kazusa/src/providers/custom.ts`), which is exactly the
++  shape an OpenAI-compatible gateway address takes. That fork has **no owner
++  commits yet** — this needs an owner decision on whether to open a PR there.
++- Decepticon stays out of scope: per E7 the owner decided the gateway + MCP
++  server are a separate add-on product (`docs/DECEPTICON_ADDON_PLAN.md`).
++
++**F5 — Keep the gateway out of this repo's generated config** *(standing guard)*
++- No merge of the two LiteLLMs, ever.
++
++---
++
++## 4. The owner's hard constraints — do not re-propose these
++
++These came from the owner's own consolidated architecture report. They are
++decisions, not suggestions.
++
++- **Video compute is cloud-only.** Routing encodes through the local RTX 3050 Ti
++  Mobile is excluded by owner requirement, not by capability.
++- **Two accounts, kept separate.** One personal, one business. The risk being
++  managed is an account ban and the loss of prepaid balance or data, not
++  throughput. The commercial customer-service workload goes on the Oracle host;
++  the personal side stays on a residential IP.
++- **Official org constructs.** Gemini/OpenAI project-scoped keys; the Gemini key
++  restricted to `generativelanguage.googleapis.com`.
++- **Fall back to a different provider on `429`** — never to a duplicate account
++  and never to a Google-hosted OpenRouter mirror. The captured
++  `fallback-model` is `openai/gpt-4.1-mini` on a direct OpenAI key, deliberately
++  not Google via OpenRouter.
++- **Never a floating image tag.**
++- **Active model slugs only.** `gemini/gemini-3.5-flash-lite` and
++  `openai/gpt-4.1-mini`. `gemini-2.5-flash` is deprecated and must not be
++  resurrected.
++- **Off-VM backups** — daily `pg_dump`, and the salt key.
++
++Rejected architectures, with reasons, are in
++`docs/ORACLE_A1_LITELLM_GATEWAY.md` and in the source report. Do not re-propose
++local-GPU encoding, Oracle/GitHub-Actions CPU paired with a cloud GPU,
++GitHub Actions free runners for encoding, or a datacenter VPN/rotating-IP proxy
++for multi-key evasion.
++
++---
++
++## 5. Verify before you claim anything
++
++- `python3 -m unittest -v tests.test_litellm_pin_advisories` — the pin floor
++  and requirements/doc pins must stay green.
++- `tests/test_hermes_router_e2e.py` — the live router path against a stub at
++  litellm `1.113.4`.
++- The repo's doc guard (`tests/test_frontend_architecture_doc_links.py`) only
++  scans `docs/frontend-architecture/`, so the new document is outside its scope.
++  The orphan-asset guard (`tests/test_docs_no_orphan_images.py`) covers
++  `website/` and `assets/branding/`, and the new document contains no images.
++- **Public PRs target `dev`, not `main`** (`CONTRIBUTING.md`). Runtime changes
++  require execution evidence, not just a green CI badge. If you build part of
++  this, bring that evidence.
++
++---
++
++## 6. Not verified — do not claim otherwise
++
++- **No app/runtime validation was performed.** The change is documentation and a
++  worklist, and that gap is stated on purpose.
++- **Nothing is deployed.** No Oracle instance, no Docker daemon, no provider key
++  and no LiteLLM process ran. The stack has never been started, so **no claim is
++  made that it boots** or that the virtual-key endpoints behave as documented.
++- **The model slugs, the advisory counts for `v1.108.35` and the Oct 21, 2026
++  incident scope are dated vendor facts.** Re-check them on the deploy date.
++- **The Oracle Always Free specs were not re-verified** — 2 OCPU / 12 GB /
++  200 GB is the figure as captured.
++
++---
++
++## 7. Where the source material came from
++
++The configuration was supplied by the owner as a Google Drive markdown, then
++audited against this repository's source. The audit, the 62-repository survey
++that placed this work here, and the reusable deploy bundle with its constraint
++linter live in the sibling repository:
++
++- `freeforall1932-design/dionysus` → `workbench/projects/litellm-gateway/`
++  — the deploy bundle (`docker-compose.yml`, `litellm_config.yaml`,
++  `.env.example`, `virtual_keys.json`), a linter that checks the bundle against
++  every constraint in §4 above, and the survey
++  `workbench/research/repo-benefit-audit-2026-12-25.md`.
++
++The linter is offline and read-only. It checks the *shape and the rules* of the
++bundle; it never proves the stack runs.
+diff --git a/README.md b/README.md
+index f46fc6d..6ea65a4 100644
+--- a/README.md
++++ b/README.md
+@@ -14,6 +14,8 @@
+   <a href="docs/KEY_POOL.md">Key rotation</a> ·
+   <a href="docs/HERMES_HARNESS.md">Hermes harness</a> ·
+   <a href="docs/AGENT_TEAM.md">Agent team</a> ·
++  <a href="docs/ORACLE_A1_LITELLM_GATEWAY.md">Standalone LiteLLM gateway</a> ·
++  <a href="GATEWAY_HANDOFF.md">Gateway handoff</a> ·
+   <a href="CONTRIBUTING.md">Contributing</a> ·
+   <a href="ROADMAP.md">Roadmap</a>
+ </p>
+diff --git a/WORKLIST.md b/WORKLIST.md
+index 29b9402..8885e0a 100644
+--- a/WORKLIST.md
++++ b/WORKLIST.md
+@@ -331,3 +331,41 @@ sized for one sitting.
+   (c) borrow eco/max/test per-agent tiers + fresh-context-per-objective + tmux prompt detection
+   stays a design-reference idea for later. Never on the host holding API keys; never rebuilt in-app.
+ n-reference idea for later. Never on the host holding API keys; never rebuilt in-app.
++
++---
++
++## Track F — Standalone LiteLLM gateway (Oracle A1) — *documented, not built*
++
++Context: `GATEWAY_HANDOFF.md` (**start here** — the pickup brief for a fresh agent session)
++and `docs/ORACLE_A1_LITELLM_GATEWAY.md` (new, 2026-12-25). The owner captured an audited
++LiteLLM-proxy configuration for an Oracle Cloud Always Free instance, serving a customer-service
++backend and a 400-entity NPC/world simulation from two budgeted virtual keys. This track records
++what still has to be decided and built. **Nothing here is deployed and nothing has been run.**
++
++This is a **second** LiteLLM, separate from the one this repo embeds (`src/hermes_router.py`).
++The embedded router serves this app's own chat/agent/council traffic and is unchanged by any of
++this. See `docs/ORACLE_A1_LITELLM_GATEWAY.md` §2 for the isolation boundary.
++
++**F1 — Resolve the image pin before anything else** · S · `docs/LITELLM_PIN_RESEARCH.md`, `tests/test_litellm_pin_advisories.py`
++- [ ] The captured compose pins `ghcr.io/berriai/litellm-database:v1.108.35`. That is **above** the enforced floor (`1.100.4`) but **below** the tested/target version (`1.113.4`), and it was never audited in this repo. Decision needed: bump to `v1.113.4` (tested here) or extend the advisory audit to cover `v1.108.35` and pin it in `tests/test_litellm_pin_advisories.py`.
++- [ ] Re-check the advisory counts and the Oct 21, 2026 incident scope on the deploy date — these are vendor-side facts that go stale.
++- [ ] Verify the image signature on the exact digest with `cosign` before pulling. Never `:latest` / `:main-latest` / `:main-stable`.
++
++**F2 — Deploy the gateway stack** · M · gateway host
++- [ ] Provision `VM.Standard.A1.Flex` (2 ARM OCPU / 12 GB, `linux/arm64`) and confirm the pinned tag has an `arm64` build.
++- [ ] Bring up Postgres 16 + split Redis (`allkeys-lru` cache / `noeviction` state) + the proxy, per `docs/ORACLE_A1_LITELLM_GATEWAY.md` §7. All ports bind `127.0.0.1`.
++- [ ] `/health/readiness` green (it validates DB connectivity; `/health/liveliness` does not), then create the two virtual keys and exercise one call per key to confirm the caps reject the expected call.
++- [ ] Daily off-VM `pg_dump` cron; back up `LITELLM_SALT_KEY` off-host (losing it makes the encrypted Postgres credentials unreadable).
++
++**F3 — Put the async worker queue in front of the NPC simulation** · M · gateway host + NPC app
++- [ ] The 400-entity simulation must not call the gateway directly: LiteLLM answers `429` at the rpm cap, and a rate limiter is not a job queue. Needs an async worker queue (RQ / Celery / `asyncio`+Redis) with exponential backoff and jitter, plus Batch API dispatch so the 300 characters + 100 NPCs are amortised rather than sent one request at a time.
++- [ ] Confirm the two key RPM caps (45 + 15 = 60) stay inside the shared Gemini project tier when the queue is under load.
++
++**F4 — Wire the consumers** · M each
++- [ ] Customer-service backend → OpenAI-compatible `/v1` with the `customer-service-prod` key.
++- [ ] Chatbox AI → the Chatbox repo accepts an OpenAI-compatible base URL (`src/shared/models/openai-compatible.ts`); pair with Track D and decide whether the gateway or the app's own provider pool serves Chatbox.
++- [ ] Kazusa (`freeforall1932-design/kazusa-fork`) → its provider layer stores a custom provider's **address** + models + key on the key's auth profile (`apps/kazusa/plugins/kazusa/src/providers/custom.ts`), which is exactly the shape an OpenAI-compatible gateway address takes. That fork has no owner commits yet — this needs an owner decision on whether to open a PR there.
++- [ ] Decepticon stays out of scope: per E7 the owner decided the gateway + MCP server are a separate add-on product (`docs/DECEPTICON_ADDON_PLAN.md`).
++
++**F5 — Keep the gateway out of this repo's generated config** · S · `src/hermes_models.py`, `config/hermes_models.yaml`
++- [ ] Guard: `config/hermes_models.yaml` is generated from `.env` by `src/hermes_models.py`; the gateway's `litellm_config.yaml` is a hand-maintained artifact on a separate host. No merge of the two, ever.
+diff --git a/docs/LITELLM_PIN_RESEARCH.md b/docs/LITELLM_PIN_RESEARCH.md
+index 73b3878..0cd1232 100644
+--- a/docs/LITELLM_PIN_RESEARCH.md
++++ b/docs/LITELLM_PIN_RESEARCH.md
+@@ -100,6 +100,14 @@ That split is Track E1 in `WORKLIST.md` — **the first half has shipped**: ever
+ `optional_pre_call_checks=["enforce_model_rate_limits"]` and `num_retries=0`, and
+ `GET /api/hermes/status` reports it under `hard_limits`. The pacer keeps the min-interval.
+ 
++**A second LiteLLM, outside this repo.** The owner is standing up a standalone LiteLLM proxy
++on Oracle Cloud Always Free for a customer-service backend and a 400-entity NPC simulation
++(`docs/ORACLE_A1_LITELLM_GATEWAY.md`, Track F). It runs LiteLLM *without* the app's pacer in
++front of it, so the layering above inverts there: LiteLLM's own limit handling is the only
++thing enforcing the caps, and `enforce_model_rate_limits` becomes load-bearing rather than
++belt-and-braces. Its captured image tag `v1.108.35` sits **above** the `1.100.4` floor but
++**below** the tested `1.113.4` — see Track F1 for the pin decision before it is deployed.
++
+ ---
+ [1–5] The advisory/incident sources are summarised in `docs/REFERENCE_PROJECTS.md` and were
+ read on 2026-12-14: docs.litellm.ai/blog/security-update-march-2026,
+diff --git a/docs/ORACLE_A1_LITELLM_GATEWAY.md b/docs/ORACLE_A1_LITELLM_GATEWAY.md
+new file mode 100644
+index 0000000..f27b65b
+--- /dev/null
++++ b/docs/ORACLE_A1_LITELLM_GATEWAY.md
+@@ -0,0 +1,248 @@
++# Oracle A1 standalone LiteLLM gateway
++
++**Status:** design + configuration captured; **not deployed**. Nothing in this document has
++been run against a live Oracle instance, a live LiteLLM process, or a live provider.
++**Date:** 2026-12-25 · **Source:** owner-side configuration draft ("LiteLLM Proxy + Postgres +
++Split Redis Deployment v2"), reconciled with this repo's pin research and key-pool work.
++
++This is the **second** LiteLLM in the owner's estate. It is *not* the one this repo embeds.
++Read [§2](#2-two-litellms-what-is-actually-isolated) before assuming anything is shared.
++
++---
++
++## 1. What this gateway is for
++
++A separate, self-hosted LiteLLM proxy on an Oracle Cloud Always Free instance, serving
++two workloads that are **not** this app's own chat/agent traffic:
++
++| Workload | Model alias | Virtual key | Budget |
++|---|---|---|---|
++| Live customer-service backend | `cs-primary` | `customer-service-prod` | $100 / 30 days, 45 rpm, 80k tpm |
++| 400-entity NPC / world simulation | `npc-sim` | `npc-world-sim` | $20 / 30 days, 15 rpm, 20k tpm |
++
++Both alias the same Gemini model with different RPM ceilings, and both fall back to a
++genuine cross-provider model (`openai/gpt-4.1-mini`, a *direct* OpenAI key — not Google via
++OpenRouter, so a Google-side incident does not take the fallback down with it).
++
++`cs-primary` (60 rpm) + `npc-sim` (20 rpm) share one `GEMINI_API_KEY` and are deliberately
++sized to the shared Gemini project tier; the virtual-key caps (45 + 15 = 60 rpm) sit inside
++that envelope. **The two keys are the isolation boundary** — that is what makes the caps
++meaningful rather than advisory.
++
++---
++
++## 2. Two LiteLLMs: what is actually isolated
++
++| | This repo's embedded router | The Oracle A1 gateway |
++|---|---|---|
++| Where | In-process, `src/hermes_router.py` + `src/hermes_models.py` | Separate host, own compose stack |
++| Config | `config/hermes_models.yaml`, **generated from `.env`** | `litellm_config.yaml`, hand-maintained |
++| Providers | NVIDIA NIM, OpenRouter `:free` | Gemini, OpenAI |
++| Pacing | `src/llm_pacing.py` — monotonic min-interval (≥1.60 s NIM, ≥3.40 s `:free`), LiteLLM has no equivalent | LiteLLM-native `rpm`/`tpm` + `enforce_model_rate_limits` |
++| Budgets / keys | In-app key pool (`src/key_pool.py`), cooldown + rotation, **no Postgres** | LiteLLM virtual keys in Postgres: `rpm_limit`, `tpm_limit`, `max_budget`, `budget_duration` |
++| Redis | none | split cache + state (see [§4](#4-split-redis-why-two-instances)) |
++| Model list | tiers A/B/C, `hermes-tier-a` … | `cs-primary`, `npc-sim`, `fallback-model` |
++
++**Three consequences.**
++
++1. **Do not merge the two configs.** `config/hermes_models.yaml` is machine-generated by
++   `src/hermes_models.py` from `.env`; hand edits are overwritten on the next generation.
++   The gateway's `litellm_config.yaml` is a separate artifact on a separate host.
++2. **The pacer is not redundant here.** This repo keeps its own monotonic min-interval
++   because LiteLLM has no equivalent (see Track E1 in `WORKLIST.md`). The gateway relies on
++   LiteLLM's own limit handling because it runs LiteLLM standalone, with nothing in front of
++   it — that is the one place where "stop duplicating LiteLLM's limit handling" does not apply.
++3. **The gateway does not replace the embedded router.** The embedded router serves *this
++   app's* chat, agent team, Hermes harness and council. The gateway serves *other* consumers.
++   Running the gateway does not change this repo's routing, key pool, or pacing.
++
++---
++
++## 3. Consumers this gateway is expected to serve
++
++| Consumer | How it attaches | Verified? |
++|---|---|---|
++| Customer-service backend | OpenAI-compatible `/v1` on the gateway, `customer-service-prod` virtual key | config only |
++| 400-entity NPC / world simulation | same, `npc-world-sim` virtual key, **behind an async worker queue** (see [§6](#6-queueing-and-operations)) | config only |
++| Chatbox AI | Chatbox accepts an OpenAI-compatible base URL (`src/shared/models/openai-compatible.ts` in the Chatbox repo); this repo's Track D is the Chatbox work | integration not built |
++| Kazusa world simulator | Kazusa's provider layer stores a custom provider's **address** + models + key on the key's auth profile (`apps/kazusa/plugins/kazusa/src/providers/custom.ts` in `freeforall1932-design/kazusa-fork`) — an OpenAI-compatible gateway address is exactly what that field expects | integration not built; the Kazusa fork has no owner commits yet |
++| Decepticon add-on | Per Track E7, the owner decided the Decepticon gateway + MCP server are a **separate add-on product**, not an Odysseus feature — see `docs/DECEPTICON_ADDON_PLAN.md` | out of scope for this repo |
++
++---
++
++## 4. Split Redis: why two instances
++
++Two Redis containers, not one, and the difference is the whole point:
++
++| Instance | Policy | Holds | Why |
++|---|---|---|---|
++| `redis-cache` | `allkeys-lru`, 256 MB, no persistence | prompt cache (5-minute TTL) | safe to evict under pressure |
++| `redis-state` | `noeviction`, 128 MB, AOF on | rate-limit counters, cooldowns | **must not** silently evict an active limit |
++
++A single Redis with `allkeys-lru` would let memory pressure evict a rate-limit counter and
++silently *raise* a tenant's effective limit. The split makes that failure impossible rather
++than unlikely. This mirrors the same reasoning as this repo's own pacer/cooldown split
++(`src/llm_pacing.py`, `src/key_pool.py`) — different mechanism, same invariant.
++
++---
++
++## 5. Pin reconciliation — read this before deploying
++
++The gateway's compose pins the image:
++
++```
++ghcr.io/berriai/litellm-database:v1.108.35
++```
++
++`docs/LITELLM_PIN_RESEARCH.md` (checked 2026-12-14) is the authority on LiteLLM versions here.
++Against it:
++
++| Version | Open advisories | Status in this repo |
++|---|---|---|
++| `1.100.4` | 0 | **enforced floor** (`LITELLM_MIN_SAFE_VERSION`) |
++| `1.108.35` | not audited in this repo | **above the floor, below the tested version** |
++| `1.113.4` | 0 | **tested / target** — the branch ships it, e2e suite runs on it |
++
++So `v1.108.35` is **not** a known-bad pin — it is simply not a version this repo has audited
++or tested. Two things follow:
++
++1. **Pick deliberately.** Either bump the gateway image to `v1.113.4` (the version this repo
++   actually exercises) or extend the advisory audit to cover `v1.108.35` and add it to
++   `tests/test_litellm_pin_advisories.py`. "It's a different deployment" is not a reason to
++   ship an unaudited version of the same package.
++2. **Two separate supply-chain incidents are in scope here.**
++   - The **Oct 21, 2026** incident affected `v1.107.0`, `latest`, `main-latest` and
++     `main-stable` — the reason this config pins an explicit release tag at all.
++   - The **March 2026** PyPI incident (`1.82.7`/`1.82.8`) is the one
++     `docs/LITELLM_PIN_RESEARCH.md` documents.
++   `v1.107.0` and `v1.108.35` are adjacent tags, and the Oct incident is the reason
++   `cosign` verification is on the checklist. **Verify the signature on the exact digest
++   before pulling**, not on the tag.
++
++Never use `:latest`, `:main-latest` or `:main-stable` for this image.
++
++---
++
++## 6. Queueing and operations
++
++- **A rate limiter is not a job queue.** LiteLLM answers `429` when `rpm_limit` is exceeded.
++  The 400-entity NPC simulation must sit behind a lightweight async worker queue (RQ, Celery,
++  or an `asyncio` + Redis queue with exponential backoff and jitter) rather than calling the
++  gateway directly and treating `429` as an error.
++- **Back up Postgres off-VM.** A daily `pg_dump` cron to off-VM storage — Oracle can reclaim
++  an idle Always Free instance, and a lost database means lost virtual keys and budgets.
++- **The salt key is the database.** `LITELLM_SALT_KEY` encrypts stored provider credentials.
++  Lose it and the encrypted credentials in Postgres are unreadable. Back it up separately
++  from the database dump.
++- **Port binding.** Every port in the compose file binds `127.0.0.1` explicitly, so Docker
++  does not bypass the host firewall. Expose `4000` externally only behind Caddy/Nginx with
++  TLS, and prefer a private network path to a public port.
++
++---
++
++## 7. Configuration (as captured)
++
++Directory layout on the gateway host:
++
++```text
++~/litellm-gateway/
++├── docker-compose.yml
++├── litellm_config.yaml
++└── .env
++```
++
++Container memory limits in the captured compose total ~3.5 GB of the instance's 12 GB,
++leaving the rest for the OS and the backend app. Host is `VM.Standard.A1.Flex`
++(2 ARM OCPUs, 12 GB, `linux/arm64`) — the image must have an `arm64` build.
++
++`litellm_config.yaml` (captured):
++
++```yaml
++model_list:
++  - model_name: cs-primary
++    litellm_params:
++      model: gemini/gemini-3.5-flash-lite
++      api_key: os.environ/GEMINI_API_KEY
++      rpm: 60
++  - model_name: npc-sim
++    litellm_params:
++      model: gemini/gemini-3.5-flash-lite
++      api_key: os.environ/GEMINI_API_KEY
++      rpm: 20
++  - model_name: fallback-model
++    litellm_params:
++      model: openai/gpt-4.1-mini
++      api_key: os.environ/OPENAI_API_KEY
++
++router_settings:
++  routing_strategy: simple-shuffle
++  optional_pre_call_checks:
++    - enforce_model_rate_limits
++  num_retries: 2
++  retry_after: 2
++  allowed_fails: 3
++  cooldown_time: 30
++  redis_host: redis-state
++  redis_port: 6379
++  redis_password: os.environ/REDIS_STATE_PASSWORD
++  fallbacks:
++    - cs-primary: ["fallback-model"]
++    - npc-sim: ["fallback-model"]
++
++litellm_settings:
++  cache: true
++  cache_params:
++    type: redis
++    host: redis-cache
++    port: 6379
++    password: os.environ/REDIS_CACHE_PASSWORD
++    ttl: 300
++  request_timeout: 30
++
++general_settings:
++  master_key: os.environ/LITELLM_MASTER_KEY
++  database_url: os.environ/DATABASE_URL
++  store_model_in_db: true
++```
++
++`enforce_model_rate_limits` is the same mechanism this repo already enables as
++`PRECALL_CHECKS` in `src/hermes_router.py` (Track E1) — it turns `rpm`/`rpd` into hard
++limits enforced *before* dispatch, not routing weights. Consistent by construction.
++
++Virtual keys are created against the running proxy with `POST /key/generate`; the two
++captured payloads are `customer-service-prod` (rpm 45, tpm 80000, budget $100/30d) and
++`npc-world-sim` (rpm 15, tpm 20000, budget $20/30d). **Create them on the live host** — they
++are stored in the gateway's Postgres, not in this repo and not in `.env`.
++
++Readiness — `/health/readiness` validates database connectivity; `/health/liveliness` does not:
++
++```bash
++curl -s http://127.0.0.1:4000/health/readiness
++```
++
++---
++
++## 8. Pre-deploy checklist
++
++- [ ] Resolve the pin per [§5](#5-pin-reconciliation--read-this-before-deploying) — `v1.113.4`
++      or an audited `v1.108.35`.
++- [ ] `cosign` verify the image signature on the **exact digest**.
++- [ ] Confirm the `arm64` build exists for the pinned tag (host is `linux/arm64`).
++- [ ] Confirm the model slugs are still live: `gemini/gemini-3.5-flash-lite` and
++      `openai/gpt-4.1-mini`. `gemini-2.5-flash` was deprecated Dec 1, 2026 — do not resurrect it.
++- [ ] Back up `LITELLM_SALT_KEY` somewhere that is not the gateway host.
++- [ ] Daily `pg_dump` cron to off-VM storage.
++- [ ] Put the async worker queue in front of the NPC simulation.
++- [ ] TLS termination + auth in front of port `4000` if it is reachable off-host.
++- [ ] Run `/health/readiness`, then create both virtual keys, then exercise one call per key
++      and confirm the caps reject the expected call.
++
++## 9. Not verified here
++
++No Oracle instance, no Docker daemon, no Gemini or OpenAI key, and no LiteLLM process ran
++while this document was written. The compose and config are captured as written from the
++owner's draft; they have **not** been started, so no claim is made that this stack boots,
++that the `arm64` image resolves, that the virtual-key endpoints behave as documented, or
++that the rate caps hold under load. The model slugs, the advisory counts for `v1.108.35`,
++and the Oct 21, 2026 incident scope all need re-checking on the deploy date — they are
++vendor-side facts that go stale.
+-- 
+2.39.5
+
