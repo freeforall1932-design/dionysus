@@ -65,10 +65,13 @@ markdown:
    hand-maintained on another host. Conflating them is the obvious mistake, so the
    boundary is documented in both the doc and a guard task (F5).
 
-**Prepared change:** `workbench/projects/litellm-gateway/odysseus/` — patch plus the
-apply steps. Verified to apply cleanly to `main` (`683ddbc`) and reproduce all four
-files byte-identically. **Issue #36** was opened on the repo; the branch could not be
-pushed (see §5).
+**Prepared change:** `workbench/projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/` —
+a folder named after the Drive file it comes from. It holds the `git format-patch`
+(so the commit message survives `git am`), the **final-state tree** of all four
+destination files at their destination paths, `drop-in/APPLY.md`, and
+`drop-in/MANIFEST.sha256`. Verified end-to-end on 2026-12-25: a fresh clone of
+`main` (`683ddbc`) + `git am` of the patch reproduces the stored tree exactly.
+**Issue #36** was opened on the repo; the branch could not be pushed (see §5).
 
 ### `koboldcpp` ← the video runbook, because of a verified gap
 
@@ -96,9 +99,26 @@ Two further connections are specific to this repo rather than generic:
   folder (`redraw-harness/`, `manga-translator/`, `library-app/`) with `README.md`,
   `PLAN.md`, `BACKLOG.md`, `RESEARCH.md`, a `config.example.json`, and a CI workflow.
 
-**Prepared change:** `workbench/projects/real-video-enhancer/koboldcpp/` — patch plus
-the apply steps. Verified to apply cleanly to `concedo` (`1c314e9`) and reproduce all
-three files byte-identically.
+**Prepared change:** `workbench/projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/` —
+a folder named after the Drive file it comes from. It holds the `git format-patch`
+(so the commit message survives `git am`), the **final-state tree** of all three
+destination files at their destination paths, `drop-in/APPLY.md`, and
+`drop-in/MANIFEST.sha256`. Verified end-to-end on 2026-12-25: a fresh clone of
+`concedo` (`1c314e9`) + `git am` of the patch reproduces the stored tree exactly.
+
+### The handoff report ← no repository change, by design
+
+The consolidated report has **no target repository**, and that is a decision rather
+than a gap. It is a dated record of what was decided and what was rejected, so it
+belongs in `research/`, where it can be cited and where its age is visible; putting
+it into an application repository would make it look current when it is not.
+
+What does travel from it is the content that has to travel: the hard constraints, the
+rejected architectures, the account rules, the deprecation watch and the reference
+tables. Those are extracted into
+`workbench/research/cloud-video-llm-gateway-handoff-2026-12-25/` — also a folder named
+after the Drive file — with a table mapping **each constraint to the prepared change
+that implements it**, so no rule is lost and each one is traceable.
 
 ## 3. Real fit, but not the owner's work
 
@@ -181,13 +201,23 @@ Every other repository returns `403 Resource not accessible by integration` for 
 branch write — verified individually for `odysseus-fork-but-api-dev`, `koboldcpp`,
 `nh-dw-2.0`, `gifscythe` and `skills-repo`. Issue writes *are* permitted, so
 **issue #36** was opened on `odysseus-fork-but-api-dev` with the full design and the
-open decisions. `koboldcpp` has **issues disabled**, so its change is recorded as the
-patch plus README only.
+open decisions. `koboldcpp` has **issues disabled**, so there is nowhere to file it
+there — its change is carried by the staged folder below.
 
-Both changes are therefore staged here, ready to apply with one `git apply`:
+Both changes are therefore staged here, each in a folder named after the Drive file it
+comes from, following this workbench's own `research/skills-repo-compat/` convention
+(`drop-in/` tree + `APPLY.md` + `MANIFEST.sha256` + a patch for review):
 
-- `workbench/projects/litellm-gateway/odysseus/` — patch + apply steps
-- `workbench/projects/real-video-enhancer/koboldcpp/` — patch + apply steps
+| Folder | Holds |
+|---|---|
+| `workbench/projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/` | the `git format-patch`, the final-state tree of four destination files, `drop-in/APPLY.md`, `drop-in/MANIFEST.sha256` |
+| `workbench/projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/` | the `git format-patch`, the final-state tree of three destination files, `drop-in/APPLY.md`, `drop-in/MANIFEST.sha256` |
+| `workbench/research/cloud-video-llm-gateway-handoff-2026-12-25/` | the travelling constraints and reference extracts, `drop-in/APPLY.md`, `drop-in/MANIFEST.sha256` — no patch, because this file proposes no repository change |
+
+Each folder holds everything needed to rebuild the change from nothing: a fresh clone,
+one `git am`, and the result is byte-identical to the stored tree. The scratch clones
+the work was done in are ephemeral; **these folders are the durable record**, and the
+`APPLY.md` files carry the rebuild commands.
 
 ## 6. Not verified here
 

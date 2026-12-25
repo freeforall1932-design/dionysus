@@ -208,7 +208,7 @@
       "stack": "62-repository survey of freeforall1932-design; commit-authorship filter; LiteLLM pin and gateway boundaries; SD.cpp upscaling vs frame interpolation",
       "entry": "research/repo-benefit-audit-2026-12-25.md",
       "read_when": "the task asks which of the owner's repositories need or can benefit from the Google Drive markdowns (the REAL-Video-Enhancer runbook, the Oracle A1 LiteLLM gateway config, the consolidated handoff report), or needs the 62-repository survey, the commit-authorship filter behind it, the two prepared changes, or the token-scope blocker",
-      "skip_when": "the task is inside one of the repositories and does not ask which repository should hold the material; the prepared patches live in projects/litellm-gateway/odysseus/ and projects/real-video-enhancer/koboldcpp/",
+      "skip_when": "the task is inside one of the repositories and does not ask which repository should hold the material; the prepared changes live in projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/ and projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/",
       "session_added": "2026-12-25",
       "last_verified": "2026-12-25"
     },

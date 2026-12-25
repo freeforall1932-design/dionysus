@@ -1,3 +1,50 @@
+From 17f718627a2a6fdc9173776f812e78b257f6bd2f Mon Sep 17 00:00:00 2001
+From: freeforall1932-design <freeforall1932-design@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 12:04:05 +0000
+Subject: [PATCH] docs: capture the standalone Oracle A1 LiteLLM gateway (Track
+ F)
+
+The owner captured an audited LiteLLM-proxy configuration for an Oracle
+Cloud Always Free instance (2 ARM OCPU / 12 GB), serving a customer-service
+backend and a 400-entity NPC/world simulation from two budgeted virtual keys,
+with Postgres for virtual keys/budgets and split Redis (allkeys-lru cache /
+noeviction rate-limit state).
+
+This is a *second* LiteLLM, separate from the one embedded in this repo, so
+the doc leads with the isolation boundary rather than assuming shared state:
+
+- The embedded router's config/hermes_models.yaml is generated from .env by
+  src/hermes_models.py; the gateway's litellm_config.yaml is hand-maintained
+  on another host. The two must never be merged.
+- The gateway runs LiteLLM with nothing in front of it, so there is no pacer:
+  enforce_model_rate_limits is load-bearing there, where in this repo it is
+  belt-and-braces next to src/llm_pacing.py.
+
+Pin reconciliation against docs/LITELLM_PIN_RESEARCH.md (the authority here):
+the captured image tag v1.108.35 sits *above* the enforced floor 1.100.4 but
+*below* the tested 1.113.4, and was never audited in this repo. Track F1
+records the decision (bump to 1.113.4, or audit v1.108.35 in
+tests/test_litellm_pin_advisories.py) and the cosign verification that the
+Oct 21, 2026 incident makes mandatory.
+
+Also recorded: the split-Redis invariant, the fact that a rate limiter is not
+a job queue (the 400-entity simulation needs an async worker queue in front),
+the salt-key/backup requirements, and the consumers (customer service, Chatbox,
+Kazusa's custom-provider address field, Decepticon explicitly out of scope).
+
+Nothing is deployed: no Oracle instance, no Docker, no provider key, and no
+LiteLLM process ran while writing this. The model slugs, the advisory counts
+for v1.108.35, and the incident scope all need re-checking on the deploy date.
+
+Refs #36
+---
+ README.md                         |   1 +
+ WORKLIST.md                       |  37 +++++
+ docs/LITELLM_PIN_RESEARCH.md      |   8 +
+ docs/ORACLE_A1_LITELLM_GATEWAY.md | 248 ++++++++++++++++++++++++++++++
+ 4 files changed, 294 insertions(+)
+ create mode 100644 docs/ORACLE_A1_LITELLM_GATEWAY.md
+
 diff --git a/README.md b/README.md
 index f46fc6d..c66292c 100644
 --- a/README.md
@@ -328,3 +375,6 @@ index 0000000..f27b65b
 +that the rate caps hold under load. The model slugs, the advisory counts for `v1.108.35`,
 +and the Oct 21, 2026 incident scope all need re-checking on the deploy date — they are
 +vendor-side facts that go stale.
+-- 
+2.39.5
+

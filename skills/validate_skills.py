@@ -51,6 +51,11 @@ SKIP_CHARS = set("…<>*$ {}|\\\"'")
 
 # Never walked when checking project docs: build output and dependency trees.
 IGNORED_DIRS = {"node_modules", ".git", "__pycache__", ".venv", "dist", "build", ".next", ".turbo"}
+# Foreign trees staged for another repository: a "drop-in" bundle holds the
+# final-state files that will land in some other repo, so its READMEs link to
+# that repo's files. See workbench/research/skills-repo-compat/drop-in/ for the
+# older instance of this pattern.
+FOREIGN_TREE_DIRS = {"drop-in"}
 SHA_RE = re.compile(r"\b[0-9a-f]{64}\b")
 
 results: list[tuple[bool, str]] = []
@@ -272,7 +277,11 @@ def main(argv: list[str]) -> int:
                     continue
                 # Dependency trees are not our documentation: their READMEs link
                 # to files their own packagers omit, and they are git-ignored.
-                dirnames[:] = [d for d in dirnames if d not in IGNORED_DIRS]
+                # A "drop-in" bundle is the same category by a different name: a
+                # foreign tree destined for another repository, whose READMEs
+                # link to files that live in that repository and not here.
+                dirnames[:] = [d for d in dirnames
+                               if d not in IGNORED_DIRS and d not in FOREIGN_TREE_DIRS]
                 for fn in sorted(filenames):
                     if fn.endswith(".md"):
                         check_paths_in(os.path.join(dirpath, fn), root, None)

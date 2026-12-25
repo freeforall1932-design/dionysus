@@ -4,7 +4,7 @@ Staged in Dionysus at `workbench/projects/real-video-enhancer/` for later
 migration.
 
 > **Status 2026-12-25: the change for `koboldcpp` is now written and verified** — see
-> `workbench/projects/real-video-enhancer/koboldcpp/` for the ready-to-apply patch and
+> `workbench/projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/` for the ready-to-apply patch and
 > the apply steps. The branch could not be pushed from this sandbox (the GitHub App
 > installation has `contents:write` on `dionysus` only), and that repo has issues
 > disabled, so the patch is the only record there.

@@ -1,3 +1,61 @@
+From 2a383769984220d75c32651d8c13aebfad270606 Mon Sep 17 00:00:00 2001
+From: freeforall1932-design <freeforall1932-design@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 12:04:10 +0000
+Subject: [PATCH] real-video-enhancer: capture the cloud video interpolation
+ runbook
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+This repo already upscales video locally — SD.cpp ships five upscalers under
+otherarch/sdcpp/src/model/upscaler/ (esrgan.hpp, flash_vsr.hpp, plus three
+latent upscalers) and the video pipeline at
+otherarch/sdcpp/src/pipeline/video_upscale.cpp. It has no frame interpolation
+at all: a source-wide search for RIFE, GMFSS, GIMMVFI or any frame-
+interpolation path returns nothing, and every "interpolate" hit in the tree is
+tensor/positional math, never optical-flow frame synthesis.
+
+So the repo can make a low-resolution clip bigger but cannot make a 24 fps
+clip smooth — no slow motion, no frame-rate conversion, no judder removal.
+This adds the owner's captured runbook for TNTwise/REAL-Video-Enhancer-Colab,
+which fills exactly that gap on Colab T4 / Kaggle GPU T4 x2: RIFE
+4.6/4.7/4.18/4.22/4.25, GMFSS, GMFSS_PRO and GIMMVFI_RAFT for interpolation,
+plus the anime-specific 2x/4x weights (AnimeJaNai, ModernSpanimation,
+SPAN/Nomos, BHI) that SD.cpp's generic ESRGAN does not cover — which matters
+because this repo's own art-side projects are 2D manga/anime (redraw-harness/,
+manga-translator/).
+
+Three files:
+- REAL-Video-Enhancer Colab & Kaggle Execution Plan.md — the full runbook
+  (byte-identical to the staged copy in dionysus), covering the Colab setup,
+  the port to Kaggle GPU T4 x2, encoder presets, PyTorch vs TensorRT, the
+  single- and dual-GPU render, the failure-mode table, and the audit of
+  still-unverified items.
+- RESEARCH.md — the reusable lookup: model inventory, encoder presets, backend
+  rules, platform limits, account rules, failure modes.
+- README.md — what this adds relative to SD.cpp, the scope boundary (the plan
+  is offline and cloud-side; nothing is vendored and no runtime dependency is
+  added), and what is not verified.
+
+Nothing is vendored beyond the three markdown files and the plan; the upstream
+tool and the model weights are fetched at run time.
+
+Not verified: nothing here has been executed — no Colab session, no Kaggle
+session, no GPU, no Google account. Section 6 of the plan is a first-run
+checklist, not a footnote.
+
+Account separation is carried over explicitly: Colab is the commercial
+account, Kaggle is the personal one and its free tier is non-commercial per
+the Terms of Use (22 June 2025).
+---
+ real-video-enhancer/README.md                 |  90 +++
+ ...-Enhancer Colab & Kaggle Execution Plan.md | 552 ++++++++++++++++++
+ real-video-enhancer/RESEARCH.md               | 128 ++++
+ 3 files changed, 770 insertions(+)
+ create mode 100644 real-video-enhancer/README.md
+ create mode 100644 real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan.md
+ create mode 100644 real-video-enhancer/RESEARCH.md
+
 diff --git a/real-video-enhancer/README.md b/real-video-enhancer/README.md
 new file mode 100644
 index 0000000..4b9ef60
@@ -787,3 +845,6 @@ index 0000000..35b9607
 +- `TNTwise/real-video-enhancer-models` — model releases
 +- Kaggle Terms of Use, 22 June 2025 — <https://www.kaggle.com/terms>
 +- Google Colab T4 end-of-support notice — <https://docs.cloud.google.com/compute/docs/eol/t4-eos>
+-- 
+2.39.5
+
