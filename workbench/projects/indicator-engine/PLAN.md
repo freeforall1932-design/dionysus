@@ -123,13 +123,12 @@ self-hosted workspace with local/API model options (AGPL-3.0; its fork also cont
 a Hermes reference). Neither is installed or validated here. dsh-Go's remote-control
 surface is not appropriate for the first harness.
 
-**Owner direction recorded 2026-12-25:** start with a synthetic offline fixture;
-BTC/USDT spot is only a later candidate. Vibe-Trading is the leading candidate for
-later office evaluation, while custom and Odysseus remain options. The model must
-be evaluated for candlestick/indicator capability, and news may be handled by the
-same staff role or a separate event-driven translator. A weeks/months holding
-preference was mentioned while allowing day/short-term trading; horizon and
-Buy/Sell/Hold semantics remain open task `O-3`, not a finalized rule.
+**Owner response noted 2026-12-25:** start with a synthetic offline fixture; any
+live asset/source remains a later owner decision. Office candidates, including
+Vibe-Trading, remain under evaluation alongside custom and Odysseus options. The
+model must be evaluated for candlestick/indicator capability, and news may be
+handled by the same staff role or a separate event-driven translator. The exact
+holding horizon and Buy/Sell/Hold semantics remain open task `O-3`.
 
 For the candlestick requirement, [Kronos](https://github.com/shiyu-coder/Kronos)
 is a candidate quantitative component, not a complete answer. Its README describes
@@ -144,8 +143,8 @@ arrays remain the numeric authority. No specific model has been selected or run.
 ### Start offline
 
 Use a small committed synthetic fixture for the first data contract and chart test
-(BACKLOG `F-1`). BTC/USDT spot is a later candidate only. Do not make a live request
-until the fixture and contract are accepted and the owner confirms `O-1`.
+(BACKLOG `F-1`). Any live asset/source is a later owner decision. Do not make a live
+request until the fixture and contract are accepted and the owner confirms `O-1`.
 
 ### Candidate public sources after `O-1`
 
@@ -180,7 +179,7 @@ credential or unrestricted network access.
    aggregation, related-instrument alignment, and provenance.
 3. `Q-1`: add a small deterministic indicator set and chart/reviewer tests.
 4. `O-1`/`O-3`: only after the offline gate, confirm the live target asset/exchange
-   and holding/signal semantics; BTC/USDT spot remains a candidate until then.
+   and holding/signal semantics; no live source is approved by this plan.
 5. Research `T-2`/`S-2`: add the vision analyst and select a model/harness only
    after the offline slice works; evaluate Kronos/STUMPY for the quantitative
    candlestick/pattern roles rather than assuming a vision LLM can do them.

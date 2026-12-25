@@ -42,8 +42,8 @@ Buy/Sell/Hold performance, and any real-world trading outcome.
 
 Start `F-1`: build the synthetic offline fixture and data/chart contract. The
 latest direction is no live fetch until that fixture and contract are accepted;
-BTC/USDT spot is a later candidate, not an approved live source. The proposed
-office/staff roles and source options are in [PLAN.md](PLAN.md) §§7–9, with the
-ordered worklist in [BACKLOG.md](BACKLOG.md). Vibe-Trading is the leading office
-evaluation candidate, but no harness, exact model, or live source is selected or
-tested; complete `D-1`/`D-2` before choosing a model/harness (`S-2`).
+any live asset/source remains a later owner decision. The proposed office/staff
+roles and source options are in [PLAN.md](PLAN.md) §§7–9, with the ordered worklist
+in [BACKLOG.md](BACKLOG.md). Office candidates remain under evaluation, but no
+harness, exact model, or live source is selected or tested; complete `D-1`/`D-2`
+before choosing a model/harness (`S-2`).

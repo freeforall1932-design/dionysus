@@ -101,7 +101,7 @@ Each analysis artifact should include:
 
 ## 6. Exclusions and open decisions
 
-- The full pasted draft is **not** archived by this file.
+- The full pasted draft is **not** included in this specification or the repository.
 - Holdings, wallet details, account figures, ladders, personal trade history, KOL
   identities, and personal persona patterns are excluded.
 - Owner review is still needed for the generic agent rules and any optional memory

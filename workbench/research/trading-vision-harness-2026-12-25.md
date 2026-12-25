@@ -39,9 +39,9 @@ This keeps the model as one worker in the office instead of making the model res
 ## Owner direction and model split — 2026-12-25
 
 The latest owner direction is **synthetic/offline first**: build the data/chart
-contract before any live fetch. BTC/USDT spot is a later candidate, not an approved
-live source. The owner leans toward **Vibe-Trading** for later office evaluation;
-a thin custom office and Odysseus remain options, with no adoption decision.
+contract before any live fetch. Any live asset/source remains a later owner
+decision. Office candidates, including Vibe-Trading, remain under evaluation
+alongside a thin custom office and Odysseus, with no adoption decision.
 
 The requested model must be evaluated for candlestick/indicator capability. For
 that requirement, [Kronos](https://github.com/shiyu-coder/Kronos) is a candidate
@@ -54,8 +54,8 @@ motif/discord discovery (inspected at `bc093573a647acd6fda00cc3e5d45c118368af7f`
 it still needs past-only causal validation. A vision LLM may explain a chart, but
 raw OHLCV and indicator arrays remain authoritative. News interpretation may be
 the same staff role or a separate event-driven translator; that choice is open.
-The answer also mentions a weeks/months holding preference while allowing day or
-short-term trading; the horizon and Buy/Sell/Hold semantics remain open task `O-3`.
+The holding horizon and Buy/Sell/Hold semantics remain open task `O-3`; no horizon
+or signal rule is finalized by this research.
 
 The detailed staff-role, source-adapter, and ordered-task proposal is recorded in
 [the indicator-engine plan](../projects/indicator-engine/PLAN.md) §§7–9 and
