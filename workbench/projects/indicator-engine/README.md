@@ -37,10 +37,12 @@ The local Markdown copy is the working reference; no further Drive access is req
 
 No adoption decision has been made. The current proposal is a thin deterministic
 office with staff roles for data, charts, quantitative analysis, optional vision,
-news interpretation, and review; see [PLAN.md](PLAN.md) §§7–9. Office candidates,
-including Vibe-Trading, remain under evaluation alongside a custom pipeline and
-Odysseus. Freqtrade + FreqAI also remains a candidate. This is a research proposal,
-not a claim that the proposed system has been built or validated.
+news interpretation, and review; see [PLAN.md](PLAN.md) §§7–9. Vibe-Trading is the
+leading office evaluation candidate, while a custom pipeline and Odysseus remain
+options. The intended automation is direct data acquisition and artifact handoff
+between staff, without manual data transfer. Freqtrade + FreqAI also remains a
+candidate. This is a research proposal, not a claim that the proposed system has
+been built or validated.
 
 ## Current scope and non-goals
 
@@ -49,5 +51,7 @@ execution integration is implemented yet. This project is not a TradingView
 clone, and it does not provide financial advice or authorize live trading.
 
 The next task is `F-1`: build the synthetic offline fixture and data/chart
-contract. The live target asset/exchange (`O-1`) and adoption versus custom build
-(`O-2`) remain open; no live source is approved. See [BACKLOG.md](BACKLOG.md).
+contract. BTC/USDT spot is only a later candidate; the primary evaluation horizon
+is weeks/months, with day/short-term cases also in scope. The live target
+asset/exchange (`O-1`) and adoption versus custom build (`O-2`) remain open; no live
+source is approved. See [BACKLOG.md](BACKLOG.md).

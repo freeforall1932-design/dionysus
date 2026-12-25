@@ -7,14 +7,14 @@ owner decision or evidence; `none` = not started.
 |---|---|---|---|---|
 | H-1 | Import the Google Drive session handoff | **done** | — | Preserved as `SESSION_HANDOFF.md` |
 | H-2 | Repurpose the old TradingView chart project | **done** | — | Old app and dedicated CI removed; new handoff-based documents added |
-| F-1 | Build the synthetic offline fixture and data/chart contract | **none** | — | First implementation task; no live request |
+| F-1 | Build the synthetic offline fixture and data/chart contract | **none** | — | First implementation task; no live request; use the same artifact interface for later automatic staff handoff |
 | S-1 | Document office/staff responsibilities and harness boundary | **done** | — | Proposal recorded in `PLAN.md` §7; no harness or model installed |
 | V2-1 | Compare the V2 draft with the current plan and write a sanitized specification | **done** | — | Review: `V2_PLAN_COMPARISON.md`; sanitized output: `V2_HARNESS_SPEC.md`; full paste excluded |
 | V2-2 | Owner review of sanitized agent rules and optional memory policy | **blocked** | Owner | No live data, credentials, or execution authorized |
-| S-2 | Select the candlestick/indicator model and office/harness | **blocked** | T-2 in the research handoff | Evaluate existing office candidates, including Vibe-Trading; verify model capability, license, image input, hardware, and compatibility; news may be same or separate staff |
-| O-1 | Choose the live target asset and exchange | **blocked** | After the synthetic fixture | Live target deferred; no asset/source approved |
-| O-2 | Choose adoption versus a custom build | **blocked** | O-1 | Compare existing-office, custom, and Odysseus options before adoption |
-| O-3 | Define holding horizon and Buy/Sell/Hold semantics | **blocked** | Owner | Owner to confirm horizon and signal semantics before labels/validation |
+| S-2 | Select the candlestick/indicator model and office/harness | **blocked** | T-2 in the research handoff | Prioritize Vibe-Trading evaluation; compare custom/Odysseus; verify candlestick/indicator and vision capability, license, image input, hardware, compatibility, and automated data handoff; news may be same or separate staff |
+| O-1 | Choose the live target asset and exchange | **blocked** | After the synthetic fixture | BTC/USDT spot is a later candidate only; no live source approved |
+| O-2 | Choose adoption versus a custom build | **blocked** | O-1 | Vibe-Trading is the leading evaluation candidate; compare custom and Odysseus before adoption |
+| O-3 | Define holding horizon and Buy/Sell/Hold semantics | **blocked** | Owner | Primary weeks/months holding horizon; day/short-term cases also in scope; confirm exact semantics before labels/validation |
 | D-1 | Build causal closed-bar multi-timeframe data ingestion | **none** | F-1 | Use the synthetic fixture first; add raw/normalized storage and source metadata |
 | D-2 | Test canonical timeframe aggregation and related-instrument alignment | **none** | D-1 | Cover timezone, closed bars, session calendars, and deduplication |
 | Q-1 | Implement indicator and cross-asset features | **none** | D-2 | Start with a small, testable feature set |

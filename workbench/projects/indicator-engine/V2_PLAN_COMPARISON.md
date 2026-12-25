@@ -12,6 +12,10 @@ Each requirement was classified as **keep**, **adapt**, **exclude**, or **owner
 decision**. The current plan and backlog determine the implementation order; the V2
 draft is treated as a requirements input, not as authorization for live data or trades.
 
+The sanitization boundary applies to the V2 artifact. Project-level evaluation
+preferences remain in the working plan/research; this record and specification
+exclude personal financial state and the full paste.
+
 ## Comparison findings
 
 | Area | Current plan / backlog | V2 requirement | Review decision |

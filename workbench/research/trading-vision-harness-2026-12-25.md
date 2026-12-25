@@ -36,12 +36,21 @@ Data worker -> Chart worker -> Analyst model -> Deterministic reviewer
 
 This keeps the model as one worker in the office instead of making the model responsible for data fetching, chart rendering, and execution.
 
+**Automation acceptance requirement:** the eventual data worker must fetch approved
+data directly and pass artifact references to chart, analyst, and reviewer staff
+through local tools/API. The user must not need to download, upload, paste, or
+manually transfer data between steps. The offline fixture must use the same
+artifact interface so this requirement is tested without live requests.
+
 ## Owner direction and model split — 2026-12-25
 
 The latest owner direction is **synthetic/offline first**: build the data/chart
-contract before any live fetch. Any live asset/source remains a later owner
-decision. Office candidates, including Vibe-Trading, remain under evaluation
-alongside a thin custom office and Odysseus, with no adoption decision.
+contract before any live fetch. BTC/USDT spot is a later candidate, not an approved
+live source. The owner leans toward **Vibe-Trading** for later office evaluation;
+a thin custom office and Odysseus remain options, with no adoption decision. The
+intended holding horizon is primarily **weeks/months**, while day/short-term
+trading remains in scope; exact horizon and Buy/Sell/Hold semantics remain open
+task `O-3`.
 
 The requested model must be evaluated for candlestick/indicator capability. For
 that requirement, [Kronos](https://github.com/shiyu-coder/Kronos) is a candidate
@@ -54,8 +63,26 @@ motif/discord discovery (inspected at `bc093573a647acd6fda00cc3e5d45c118368af7f`
 it still needs past-only causal validation. A vision LLM may explain a chart, but
 raw OHLCV and indicator arrays remain authoritative. News interpretation may be
 the same staff role or a separate event-driven translator; that choice is open.
-The holding horizon and Buy/Sell/Hold semantics remain open task `O-3`; no horizon
-or signal rule is finalized by this research.
+
+## Requirement traceability review — 2026-12-25
+
+Reviewed against the original requests, not just the V2 paste:
+
+| Request | Current handling | Review finding |
+|---|---|---|
+| Repurpose only `indicator-engine`; leave `trading-stack` unchanged | Project scope and local diff | Kept; no `trading-stack` changes |
+| Automate OHLCV acquisition and coordinate tools without manual data handoff | Data, chart, analyst, and reviewer roles in `PLAN.md` §§7–8 | **Gap:** no implemented end-to-end flow or acceptance test; direct acquisition and artifact handoff are now explicit requirements |
+| Read price action/indicator shapes through vision and interpret the numbers | Chart PNG + raw JSON + optional vision analyst + deterministic reviewer | Proposed, not verified; `T-2` remains the gate |
+| Coordinate data/chart tools like an office with optional model staff | Deterministic orchestrator plus specialist staff | Proposed, not installed or selected; `S-2`/`T-4` remain open |
+| Cover 11 timeframes, related instruments, pattern recall, and news | `D-1`/`D-2`, `Q-1`, `R-1`, `N-1`/`N-2` | Planned, not implemented |
+| Synthetic/offline first; no live fetch | `F-1` and `O-1` | Respected; BTC/USDT spot remains a later candidate only |
+| Preserve staff/harness/horizon preferences | Vibe-Trading is the leading evaluation candidate; custom/Odysseus remain; primary weeks/months horizon with day/short-term cases | Retained as evaluation criteria, not final adoption or a trade instruction |
+| Review V2 before sanitizing and exclude personal financial/trading details | Separate comparison and sanitized specification | Recorded separately; full paste excluded |
+
+Overall, the architecture covers the major roles, but it is not yet a proven optimal
+or complete harness. The next acceptance gate is an end-to-end offline slice with
+automatic artifact handoff and deterministic numeric/reviewer checks; live
+acquisition and harness adoption remain behind their existing owner gates.
 
 The detailed staff-role, source-adapter, and ordered-task proposal is recorded in
 [the indicator-engine plan](../projects/indicator-engine/PLAN.md) §§7–9 and
@@ -69,9 +96,9 @@ the live asset/exchange, exact vision model, and harness have not been selected.
 
 ## Candidate findings from GitHub
 
-| Candidate | Verified source facts | Fit and decision |
+| Candidate | Source facts and limits | Fit and decision |
 |---|---|---|
-| [Vibe-Trading](https://github.com/HKUDS/Vibe-Trading) | MIT; FastAPI/React; research teams, runnable backtests, paper portfolios, API/MCP, charts, and an `analyze_image` attachment path are described in the README. Current `main` inspected at `47e1b89f3c5428e65f332a5e3d38603f652bc783`. | Closest existing “office” candidate. It needs a separate audit for the exact 11-timeframe, shape-recall, vision, and leakage requirements. Do not adopt it blindly. |
+| [Vibe-Trading](https://github.com/HKUDS/Vibe-Trading) | MIT; FastAPI/React; research teams, runnable backtests, paper portfolios, API/MCP, charts, and an `analyze_image` attachment path are described in the README at the inspected commit `47e1b89f3c5428e65f332a5e3d38603f652bc783`. These are candidate features, not proof of candlestick/indicator-shape or vision-model capability. | Leading evaluation candidate, not adopted. It needs a separate audit for exact 11-timeframe, shape-recall, vision, and leakage requirements. Do not adopt it blindly. |
 | [Odysseus upstream](https://github.com/odysseus-dev/odysseus) and [owner fork](https://github.com/freeforall1932-design/odysseus-fork-but-api-dev) | AGPL-3.0; self-hosted AI workspace with agents, tools, MCP, files, and local/API models. The fork's `docs/HERMES_HARNESS.md` describes a LiteLLM ReAct loop, bounded tools, pacing, PII handling, and architect/implementer/reviewer roles. Fork `main` inspected at `e5238b9258219f01eaca14bd9b993026892fbabd`. | Useful orchestration reference, not a trading data/vision harness. The fork is not a clean mirror of current upstream. Its key-rotation and rate-limit behavior is not approved for quota evasion; only bounded tool-loop and review ideas should be considered after owner review. |
 | [dsh-Go fork](https://github.com/freeforall1932-design/dsh-Go-fork) | AGPL-3.0; community multi-agent client for mobile/desktop, with SSH/remote control, MCP/plugins, shared model channels, and optional device automation. Fork `main` inspected at `9a2c6fe1f1323c2e1cf013cd44e453a0ef8190f2`. | Too much remote-control and credential surface for the first harness. Do not install or enable it without a dedicated security review. |
 | [PineTS](https://github.com/LuxAlgo/PineTS) | Pine Script v5/v6 runtime for JavaScript/TypeScript; executes indicator plots and supports multi-timeframe `request.security()`. AGPL-3.0 with a commercial-license option. `main` inspected at `607c95113eab4b450cdd329929504fe5f670ff43`. | Useful for running existing Pine indicators locally. It is a runtime, not an agent harness, data pipeline, or vision model. License review is required before reuse. |
@@ -92,8 +119,8 @@ the live asset/exchange, exact vision model, and harness have not been selected.
 | ID | Task | Acceptance gate | State |
 |---|---|---|---|
 | R-0 | Write this research handoff and register it in the workbench indexes. | This file exists; JSON/local-link checks pass; the root README checks pass. | **Done** |
-| T-1 / F-1 | Define the first data contract and offline vertical slice. | Use the synthetic fixture first; closed bars, provenance, raw OHLCV JSON, two or three deterministic indicators, a chart image, and offline tests all work without credentials, live requests, or orders. Live asset/source remains `O-1`. | **Next** |
-| T-2 | Add chart/vision evidence and numeric readout. | The analyst receives the image plus raw JSON and returns structured observations; a deterministic reviewer checks values and timestamps and marks uncertainty. Depends on T-1. | Blocked |
+| T-1 / F-1 | Define the first data contract and offline vertical slice. | Use the synthetic fixture first; closed bars, provenance, raw OHLCV JSON, two or three deterministic indicators, a chart image, and offline tests all work without credentials, live requests, or orders. The fixture uses the same artifact handoff interface as later automatic acquisition; no manual data transfer. Live asset/source remains `O-1`. | **Next** |
+| T-2 | Add chart/vision evidence and numeric readout. | The analyst receives the image plus raw JSON through automated artifact handoff and returns structured observations; a deterministic reviewer checks values and timestamps and marks uncertainty. Depends on T-1. | Blocked |
 | T-3 | Add causal shape recall. | Past-only STUMPY/DTW/FAISS analogs, deduplication, purged walk-forward validation, and fee/slippage-aware labels. Depends on T-2. | Blocked |
 | T-4 | Evaluate a harness integration in isolation. | Compare Vibe-Trading and the Odysseus Hermes pattern using bounded tools, paper mode, logs, and no live credentials. Depends on T-3. | Blocked |
 | T-5 | Evaluate news and paid alternatives. | Official documentation, license, cost, privacy, and data-leakage review before any subscription or API key. Depends on T-4. | Blocked |

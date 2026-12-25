@@ -57,7 +57,7 @@ This table summarizes its decisions:
 ## 3. Office and staff pipeline
 
 ```text
-Approved source
+Approved source adapter (automated acquisition)
   -> immutable raw store
   -> closed-bar normalization and provenance
   -> deterministic indicators
@@ -67,6 +67,8 @@ Approved source
   -> research report or paper ledger
 ```
 
+The data clerk acquires approved input directly and passes artifact references
+through local tools/API; staff do not require manual data upload, paste, or transfer.
 The data clerk, chart clerk, quantitative analyst, optional vision analyst, optional
 news translator, and reviewer have separate inputs and outputs. A model may explain
 or structure evidence; it does not own the data contract, permissions, or execution.
