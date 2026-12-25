@@ -113,7 +113,30 @@ jobs:
         run: cd workbench/projects/soundboard-porter && python3 -m unittest discover -s tests -q
 
       - name: litellm-gateway unit tests (offline; deploy bundle + constraint linter)
-        run: cd workbench/projects/litellm-gateway && python3 -m unittest discover -s tests -q
+        run: |
+          set -e
+          cd workbench/projects/litellm-gateway
+          # The shipped tools are stdlib-only. PyYAML is installed here as a
+          # TEST-ONLY dependency so the stdlib YAML reader can be proven
+          # equivalent to it on the real bundle; without it those two
+          # equivalence tests skip silently.
+          python3 -m pip install --quiet --disable-pip-version-check pyyaml \
+            || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pyyaml
+          python3 -m unittest discover -s tests -q
+          # The stdlib YAML reader is the deliverable; PyYAML is only the
+          # oracle. Fail loudly if the equivalence proof was skipped, so it
+          # can never lapse silently.
+          python3 - <<'PY'
+          import unittest
+          loader = unittest.TestLoader()
+          suite = loader.loadTestsFromName("tests.test_gateway_yaml.TestAgainstRealBundle")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              raise SystemExit("FAIL: the PyYAML equivalence proof was skipped")
+          if not result.wasSuccessful():
+              raise SystemExit("FAIL: the PyYAML equivalence proof failed")
+          print("PyYAML equivalence proof executed, not skipped")
+          PY
 
       - name: litellm-gateway deploy bundle lints clean (the shipped bundle must satisfy every hard rule)
         run: cd workbench/projects/litellm-gateway && python3 tools/lint_gateway.py

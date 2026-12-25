@@ -9,7 +9,7 @@
 >
 > **Status (2026-12-25):** the runbook's verified facts are transcribed into
 > `workbench/projects/real-video-enhancer/tools/runbook.py`, a render-plan linter checks a plan against them, and
-> `tests/` holds 28 tests, all passing offline. **No render ran** — there is no
+> `tests/` holds 37 tests, all passing offline. **No render ran** — there is no
 > GPU, no Colab account, no Kaggle account and no FFmpeg in this sandbox, and
 > the runbook itself was never live-executed.
 
@@ -150,7 +150,7 @@ cd workbench/projects/real-video-enhancer
 python3 -m unittest discover -s tests -q
 ```
 
-28 tests: the enums still match the Markdown, the shipped plans lint clean,
+37 tests: the enums still match the Markdown, the shipped plans lint clean,
 and each rule has a negative test proving it fires. These run in the
 `skills-gate` CI workflow.
 

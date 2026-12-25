@@ -37,11 +37,17 @@ into an existing one:
 
 ```
 real-video-enhancer/
+  HANDOFF.md                                 # the pickup brief: start here
+  PLAN.md                                    # checkpoints CP-0..CP-6, each with a gate
+  BACKLOG.md                                 # every item not shipped, in house format
+  RESEARCH.md                                # model/preset inventory (section 2 of the plan)
   README.md                                  # what this is, how to run it
   REAL-Video-Enhancer Colab & Kaggle Execution Plan.md   # the staged plan
-  RESEARCH.md                                # model/preset inventory (section 2 of the plan)
-  BACKLOG.md                                 # the "audit & still-unverified" items (section 6)
 ```
+
+That is the exact shape of the prepared drop-in, and it matches the
+`library-app/` convention (`HANDOFF.md`, `WORKLIST.md`, `WORKLOG.md`) rather
+than inventing a new one.
 
 `freeforall1932-design/nh-dw-2.0` — secondary, lower fit. That repo is the
 **redraw endpoint**: a browser extension plus an offline site-capture/library
