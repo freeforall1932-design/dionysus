@@ -16,7 +16,7 @@
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,16 +45,22 @@ const TTL_MS = 15_000;
  */
 let syntheticCache = null;
 async function syntheticKlines(interval, limit) {
+  const step = SECONDS[interval];
+  if (!step) throw new Error(`unsupported synthetic interval: ${interval}`);
   if (!syntheticCache) {
     const doc = JSON.parse(await readFile(join(ROOT, "fixtures", "synthetic-btc-like-1h.json"), "utf8"));
     syntheticCache = doc.bars;
   }
-  const step = SECONDS[interval] ?? 3600;
-  const bars = syntheticCache.slice(-limit);
-  // kline shape: [openTime, o, h, l, c, v, closeTime, ...]
-  const out = bars.map((b) => [b.t * 1000, String(b.o), String(b.h), String(b.l), String(b.c), String(b.v), (b.t + (SECONDS["1h"] ?? 3600)) * 1000]);
-  // keep the returned series aligned to the requested interval even if it differs
-  return step === 3600 ? out : out;
+  const count = Math.max(1, Math.min(1000, Math.floor(Number(limit) || 500)));
+  const bars = syntheticCache.slice(-count);
+  const end = bars[bars.length - 1].t;
+  // The committed values are a 1h synthetic fixture. Re-time those explicitly
+  // synthetic values instead of returning 1h timestamps labelled as 5m/1d.
+  return bars.map((b, index) => {
+    const t = end - (bars.length - 1 - index) * step;
+    // kline shape: [openTime, o, h, l, c, v, closeTime, ...]
+    return [t * 1000, String(b.o), String(b.h), String(b.l), String(b.c), String(b.v), (t + step) * 1000];
+  });
 }
 
 async function binanceKlines(symbol, interval, limit) {
@@ -74,7 +80,12 @@ async function klinesWithFallback(symbol, interval, limit) {
     const body = await binanceKlines(symbol, interval, limit);
     return { klines: body, synthetic: false };
   } catch {
-    return { klines: await syntheticKlines(interval, limit), synthetic: true };
+    return {
+      klines: await syntheticKlines(interval, limit),
+      synthetic: true,
+      syntheticInterval: interval,
+      sourceInterval: "1h",
+    };
   }
 }
 
@@ -200,11 +211,15 @@ const server = createServer(async (req, res) => {
   }
 });
 
+export { syntheticKlines, klinesWithFallback };
+
 const PORT = Number(process.env.PORT ?? 4173);
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`indicator-engine UI on http://0.0.0.0:${PORT}`);
-  console.log(`  chart      /`);
-  console.log(`  UDF feed   /udf/config /udf/symbols /udf/search /udf/history /udf/time`);
-  console.log(`  candles    /api/klines?symbol=BTCUSDT&interval=1h&limit=500`);
-  console.log(`  data note  live Binance when reachable, otherwise fixtures/synthetic-btc-like-1h.json (flagged synthetic:true)`);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`indicator-engine UI on http://0.0.0.0:${PORT}`);
+    console.log(`  chart      /`);
+    console.log(`  UDF feed   /udf/config /udf/symbols /udf/search /udf/history /udf/time`);
+    console.log(`  candles    /api/klines?symbol=BTCUSDT&interval=1h&limit=500`);
+    console.log(`  data note  live Binance when reachable, otherwise the 1h synthetic fixture re-timed and flagged`);
+  });
+}

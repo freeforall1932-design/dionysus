@@ -325,9 +325,36 @@
               Save images, CSS &amp; JS
             </label>
             <label class="check">
+              <input id="opt-dedup" type="checkbox" checked />
+              Deduplicate identical files
+            </label>
+            <label class="check">
               <input id="opt-ytdlp" type="checkbox" />
               Save media with yt-dlp
             </label>
+            <div class="field">
+              <label for="opt-mode">Asset filter</label>
+              <select id="opt-mode">
+                <option value="all">All assets</option>
+                <option value="links_only">Links only (no assets)</option>
+                <option value="images">Images</option>
+                <option value="videos">Videos</option>
+                <option value="audio">Audio</option>
+                <option value="archives">Archives</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="opt-min-size">Minimum asset size (KB)</label>
+              <input id="opt-min-size" type="number" min="0" max="1048576" value="0" />
+            </div>
+            <div class="field">
+              <label for="opt-delay">Delay between requests (ms)</label>
+              <input id="opt-delay" type="number" min="0" max="10000" value="150" />
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label for="opt-cookie">Cookie header for the seed host (optional)</label>
+              <textarea id="opt-cookie" style="min-height:60px" placeholder="name=value; other=value"></textarea>
+            </div>
           </div>
         </form>
         <div id="crawl-msg" class="toast hidden"></div>
@@ -396,6 +423,52 @@
   </main>
 
   <script>
+    // Non-loopback deployments use a bearer token. Keep it out of request URLs:
+    // #token=... is read locally, removed from the address bar, and sent only as
+    // an Authorization header by this same-origin fetch wrapper. The server also
+    // sets an HttpOnly SameSite=Strict cookie so ordinary archived-page links work.
+    let archiveToken = "";
+    try {
+      archiveToken = sessionStorage.getItem("web-archive.token") || "";
+      const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+      const supplied = hash.get("token");
+      if (supplied) {
+        archiveToken = supplied;
+        sessionStorage.setItem("web-archive.token", archiveToken);
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    } catch (_) {}
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+      const send = () => {
+        const url = typeof input === "string" ? input : input.url;
+        if (!archiveToken || !url.startsWith("/api/")) return nativeFetch(input, init);
+        const headers = new Headers(init.headers || {});
+        headers.set("Authorization", `Bearer ${archiveToken}`);
+        return nativeFetch(input, { ...init, headers });
+      };
+      let response = await send();
+      if (response.status === 401 && !archiveToken && typeof window.prompt === "function") {
+        const entered = window.prompt("Archive API token:");
+        if (entered) {
+          try { await authenticate(entered); } catch (_) { return response; }
+          response = await send();
+        }
+      }
+      return response;
+    };
+
+    async function authenticate(token) {
+      const response = await nativeFetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!response.ok) throw new Error(`Authentication failed (HTTP ${response.status})`);
+      archiveToken = token;
+      try { sessionStorage.setItem("web-archive.token", archiveToken); } catch (_) {}
+    }
+
     let currentJobId = null;
     let pollTimer = null;
 
@@ -412,6 +485,37 @@
         {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]
       ));
     }
+
+    function viewUrl(id, path = "") {
+      const suffix = String(path || "").split("/").map(encodeURIComponent).join("/");
+      return `/view/${encodeURIComponent(id)}${suffix ? `/${suffix}` : ""}`;
+    }
+
+    function jobApiUrl(id, suffix = "") {
+      return `/api/jobs/${encodeURIComponent(id)}${suffix}`;
+    }
+
+    function safeExternalUrl(value) {
+      try {
+        const url = new URL(value, location.origin);
+        return url.protocol === "http:" || url.protocol === "https:" ? url.href : "#";
+      } catch (_) { return "#"; }
+    }
+
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+      const { action, id, container } = button.dataset;
+      if (action === "install-ytdlp") installYtdlp();
+      else if (action === "pause") pauseJob(id);
+      else if (action === "resume") resumeJob(id);
+      else if (action === "resume-session") resumeSession(id, container);
+      else if (action === "retry-failed") retryFailed(id, container);
+      else if (action === "cancel") cancelJob(id);
+      else if (action === "delete") deleteJob(id);
+      else if (action === "edit-tags") editTags(id, button.dataset.tags || "");
+      else if (action === "view") viewJobDetail(id);
+    });
 
     function renderTags(tagsStr) {
       if (!tagsStr) return "";
@@ -442,7 +546,7 @@
           <p><strong>wget Mirror Mode:</strong> ${s.wget_ready ? "✅ Ready" : "⚠️ Not installed"}</p>
           <p><strong>Python:</strong> ${esc(s.python_version)} (zero external server packages needed)</p>
           <p><strong>Archives folder:</strong> <code>${esc(s.archives_dir)}</code> (${fmtBytes(s.storage_bytes)})</p>
-          ${s.ytdlp_ready ? "" : `<button class="primary" onclick="installYtdlp()">Install yt-dlp now</button><div id="ytdlp-out" class="subtitle" style="margin-top:10px;"></div>`}
+          ${s.ytdlp_ready ? "" : `<button class="primary" data-action="install-ytdlp">Install yt-dlp now</button><div id="ytdlp-out" class="subtitle" style="margin-top:10px;"></div>`}
         `;
       } catch (e) {
         document.getElementById("sidebar-status").textContent = "Server offline";
@@ -573,13 +677,13 @@
       const el = document.getElementById(containerId);
       el.classList.remove("hidden");
       const j = data.job;
-      const openUrl = data.entry_point ? `/view/${j.id}/${data.entry_point}` : "";
+      const openUrl = data.entry_point ? viewUrl(j.id, data.entry_point) : "";
       const logsHtml = (data.logs || []).map(l =>
         `<div class="log-${esc(l.level)}">[${esc(l.level)}] ${esc(l.message)}</div>`
       ).join("") || "<div>No logs yet...</div>";
       const pagesHtml = (data.pages || []).map(p =>
         `<div class="page-row">
-          <a href="/view/${j.id}/${esc(p.local_path)}" target="_blank">${esc(p.title || p.url)}</a>
+          <a href="${esc(viewUrl(j.id, p.local_path))}" target="_blank" rel="noopener">${esc(p.title || p.url)}</a>
           <span style="color:var(--muted);flex-shrink:0;">d=${p.depth} · ${fmtBytes(p.size_bytes)}</span>
         </div>`
       ).join("") || "<div style='color:var(--muted)'>Waiting for first page...</div>";
@@ -592,13 +696,13 @@
             <strong style="margin-left:6px;">${esc(j.title || j.seed_url)}</strong>
           </div>
           <div class="job-actions">
-            ${j.status === "running" ? `<button class="secondary" onclick="pauseJob('${j.id}')">Pause</button>` : ""}
-            ${j.status === "paused" ? `<button class="primary" onclick="resumeJob('${j.id}')">Resume</button>` : ""}
-            ${data.can_resume_session ? `<button class="primary" onclick="resumeSession('${j.id}', '${containerId}')">Resume Session (${data.remaining_queue_count})</button>` : ""}
-            ${(j.status !== "running" && j.status !== "paused" && j.errors > 0) ? `<button class="secondary" onclick="retryFailed('${j.id}', '${containerId}')">Retry Failed</button>` : ""}
-            ${(j.status === "running" || j.status === "paused") ? `<button class="danger" onclick="cancelJob('${j.id}')">Stop</button>` : ""}
-            ${openUrl ? `<a href="${openUrl}" target="_blank"><button class="primary" type="button">Open Offline</button></a>` : ""}
-            <a href="/api/jobs/${j.id}/export"><button class="secondary" type="button">Download ZIP</button></a>
+            ${j.status === "running" ? `<button class="secondary" data-action="pause" data-id="${esc(j.id)}">Pause</button>` : ""}
+            ${j.status === "paused" ? `<button class="primary" data-action="resume" data-id="${esc(j.id)}">Resume</button>` : ""}
+            ${data.can_resume_session ? `<button class="primary" data-action="resume-session" data-id="${esc(j.id)}" data-container="${esc(containerId)}">Resume Session (${data.remaining_queue_count})</button>` : ""}
+            ${(j.status !== "running" && j.status !== "paused" && j.errors > 0) ? `<button class="secondary" data-action="retry-failed" data-id="${esc(j.id)}" data-container="${esc(containerId)}">Retry Failed</button>` : ""}
+            ${(j.status === "running" || j.status === "paused") ? `<button class="danger" data-action="cancel" data-id="${esc(j.id)}">Stop</button>` : ""}
+            ${openUrl ? `<a href="${esc(openUrl)}" target="_blank" rel="noopener"><button class="primary" type="button">Open Offline</button></a>` : ""}
+            <a href="${esc(jobApiUrl(j.id, "/export"))}"><button class="secondary" type="button">Download ZIP</button></a>
           </div>
         </div>
         <div class="stats-row">
@@ -613,7 +717,7 @@
         <div class="page-list">${pagesHtml}</div>
         ${(data.external_links && data.external_links.length > 0) ? `
           <h3 style="margin:14px 0 8px;font-size:14px;">External Links Found (${data.external_links.length})</h3>
-          <div class="page-list">${data.external_links.map(u => `<div class="page-row"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join("")}</div>
+          <div class="page-list">${data.external_links.map(u => `<div class="page-row"><a href="${esc(safeExternalUrl(u))}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join("")}</div>
         ` : ""}
         <h3 style="margin:14px 0 8px;font-size:14px;">Live Log</h3>
         <div class="log-box">${logsHtml}</div>
@@ -665,10 +769,10 @@
               <div style="margin-top:4px;">${renderTags(j.tags)}</div>
             </div>
             <div class="job-actions">
-              <button class="secondary" onclick="editTags('${j.id}', '${esc(j.tags)}')">Tags</button>
-              <button class="secondary" onclick="viewJobDetail('${j.id}')">Inspect</button>
-              <a href="/api/jobs/${j.id}/export"><button class="secondary" type="button">ZIP</button></a>
-              <button class="danger" onclick="deleteJob('${j.id}')">Delete</button>
+              <button class="secondary" data-action="edit-tags" data-id="${esc(j.id)}" data-tags="${esc(j.tags)}">Tags</button>
+              <button class="secondary" data-action="view" data-id="${esc(j.id)}">Inspect</button>
+              <a href="${esc(jobApiUrl(j.id, "/export"))}"><button class="secondary" type="button">ZIP</button></a>
+              <button class="danger" data-action="delete" data-id="${esc(j.id)}">Delete</button>
             </div>
           </div>
         `).join("");
@@ -682,7 +786,7 @@
           <div class="page-list">
             ${data.pages.map(p => `
               <div style="padding:8px 0;border-bottom:1px solid rgba(42,48,64,0.5);">
-                <a href="/view/${p.job_id}/${esc(p.local_path)}" target="_blank" style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(p.title || p.url)}</a>
+                <a href="${esc(viewUrl(p.job_id, p.local_path))}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(p.title || p.url)}</a>
                 <div class="snippet">${esc(p.snippet)}...</div>
               </div>
             `).join("")}
@@ -697,7 +801,16 @@
       pollJob(id, "detail-card");
     }
 
-    loadStatus();
+    (async function bootArchive() {
+      if (archiveToken) {
+        try { await authenticate(archiveToken); }
+        catch (_) {
+          archiveToken = "";
+          try { sessionStorage.removeItem("web-archive.token"); } catch (_) {}
+        }
+      }
+      await loadStatus();
+    })();
   </script>
 </body>
 </html>

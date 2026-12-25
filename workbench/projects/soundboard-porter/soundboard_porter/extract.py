@@ -23,6 +23,8 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from .paths import resolve_under, safe_component
+
 CDN_URL = "https://cdn.discordapp.com/soundboard-sounds/{sound_id}"
 USER_AGENT = "soundboard-porter/0.1 (personal sound library archiver)"
 _MAX_DEPTH = 8
@@ -174,26 +176,29 @@ def download_sounds(
     (downloaded, failed) so one bad sound never aborts the rest.
     """
     fetch = fetcher or http_fetch
-    root = Path(library_dir)
+    root = Path(library_dir).resolve()
     ok: list[LibraryFile] = []
     failed: list[tuple[SoundRef, str]] = []
     for ref in refs:
-        folder = root / "sounds" / (ref.guild_id or "default")
         try:
+            # Validate before constructing a URL or touching the filesystem.
+            sound_id = safe_component(ref.sound_id, "sound_id")
+            guild_id = safe_component(ref.guild_id or "default", "guild_id")
+            folder = resolve_under(root, root / "sounds" / guild_id)
             path: Path | None = None
             if not overwrite:
                 for ext in (".mp3", ".ogg"):
-                    candidate = folder / f"{ref.sound_id}{ext}"
+                    candidate = resolve_under(root, folder / f"{sound_id}{ext}")
                     if candidate.is_file():
                         path = candidate
                         break
             if path is not None:
                 data = path.read_bytes()
             else:
-                data = fetch(ref.cdn_url)
+                data = fetch(CDN_URL.format(sound_id=sound_id))
                 if not data:
-                    raise ExtractError(f"empty response for sound {ref.sound_id}")
-                path = folder / f"{ref.sound_id}{_sniff_ext(data)}"
+                    raise ExtractError(f"empty response for sound {sound_id}")
+                path = resolve_under(root, folder / f"{sound_id}{_sniff_ext(data)}")
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
             ok.append(

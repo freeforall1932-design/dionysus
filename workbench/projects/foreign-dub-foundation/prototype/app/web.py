@@ -5,6 +5,8 @@ No third-party web framework. Open in a browser (or Arena live preview).
 """
 from __future__ import annotations
 
+import hmac
+import ipaddress
 import json
 import time
 import traceback
@@ -53,6 +55,17 @@ MAX_BODY = 8 * 1024 * 1024  # 8 MiB for JSON/text bodies
 MAX_AUDIO = 1024 * 1024 * 1024
 MAX_VIDEO = 0  # 0 = unlimited
 MEDIA_ROOT = Path.home() / ".foreign-dub-foundation" / "media"
+
+
+def is_loopback_host(host: str) -> bool:
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 # keep MAX_MEDIA as alias for audio for older tests
 MAX_MEDIA = MAX_AUDIO
 
@@ -478,7 +491,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             from pathlib import Path as P
 
             if data.get("path"):
-                video = P(str(data["path"]))
+                video = _safe_under_media(str(data["path"]))
             elif data.get("content") is not None:
                 name = str(data.get("name") or "input.mp4")
                 tmp = Path(tempfile.mkdtemp(prefix="vid_")) / P(name).name
@@ -530,7 +543,9 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             # For video: unlimited — only guard absurd Content-Length absence
             if kind == "video":
                 cap = None  # no cap
-            size = _stream_body_to_file(handler, tmp, max_size=cap if cap else None)
+            # Zero is the explicit unlimited-video sentinel; None retains the
+            # helper's audio default for other callers.
+            size = _stream_body_to_file(handler, tmp, max_size=cap if cap else 0)
             # For audio enforce after knowing name-based kind when cap set
             if kind == "audio" and size > MAX_AUDIO:
                 tmp.unlink(missing_ok=True)
@@ -609,7 +624,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             path_s = str(data.get("path") or "")
             if not path_s:
                 raise ValueError("path required")
-            idx = _idx(Path(path_s))
+            idx = _idx(_safe_under_media(path_s))
             _json_response(handler, 200, {**STATE.to_json(), "index": idx.to_json()})
             return
 
@@ -653,7 +668,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             file_path = str(data.get("path") or "")
             if not file_path:
                 raise ValueError("path required (local audio/video/srt)")
-            sess = start_file_session(Path(file_path))
+            sess = start_file_session(_safe_under_media(file_path))
             _json_response(handler, 200, {**STATE.to_json(), "live": sess.to_json()})
             return
 
@@ -764,7 +779,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
                 tmp = MEDIA_ROOT / f"s2st_{int(time.time() * 1000)}_{name}"
                 size = _stream_body_to_file(
-                    handler, tmp, max_size=cap if cap else None
+                    handler, tmp, max_size=cap if cap else 0
                 )
                 media = tmp
                 for cand in (
@@ -811,7 +826,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
 
                 out = MEDIA_ROOT / f"{Path(STATE.last_media_path).stem}_retry_en.srt"
                 res = _v2s(
-                    Path(STATE.last_media_path),
+                    _safe_under_media(STATE.last_media_path),
                     out,
                     translator_provider=STATE.settings.provider or "mock",
                     quality=STATE.settings.quality,
@@ -873,7 +888,37 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         pass
 
+    def _check_auth(self) -> bool:
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            return True
+        # App CSS/JS/images are public static assets; user media is always
+        # served through authenticated /api/download routes.
+        if self.command == "GET" and not path.startswith("/api/"):
+            return True
+        host_header = self.headers.get("Host", "")
+        host_name = urlparse("//" + host_header).hostname if host_header else ""
+        if getattr(self.server, "loopback", True) and host_name and not is_loopback_host(host_name):
+            _json_response(self, 403, {"error": "Untrusted Host header"})
+            return False
+        origin = self.headers.get("Origin")
+        if origin and host_header:
+            origin_host = urlparse(origin).netloc
+            if origin_host.lower() != host_header.lower():
+                _json_response(self, 403, {"error": "Cross-origin request refused"})
+                return False
+        if not getattr(self.server, "require_auth", False):
+            return True
+        expected = str(getattr(self.server, "api_token", "") or "")
+        supplied = self.headers.get("Authorization", "")
+        if supplied.startswith("Bearer ") and hmac.compare_digest(supplied[7:], expected):
+            return True
+        _json_response(self, 401, {"error": "Authentication required"})
+        return False
+
     def _route(self, method: str) -> None:
+        if not self._check_auth():
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
@@ -899,8 +944,9 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
             rel = path.lstrip("/")
-            target = (STATIC_DIR / rel).resolve()
-            if str(target).startswith(str(STATIC_DIR.resolve())) and target.is_file():
+            static_root = STATIC_DIR.resolve()
+            target = (static_root / rel).resolve()
+            if target.is_relative_to(static_root) and target.is_file():
                 ctype = "text/plain; charset=utf-8"
                 if target.suffix == ".css":
                     ctype = "text/css; charset=utf-8"
@@ -917,8 +963,18 @@ class Handler(BaseHTTPRequestHandler):
         self._route("POST")
 
 
-def create_server(host: str = "0.0.0.0", port: int = 8765) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((host, port), Handler)
+def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
+    import os
+
+    require_auth = not is_loopback_host(host)
+    token = os.environ.get("FOREIGN_DUB_API_TOKEN", "")
+    if require_auth and not token:
+        raise ValueError("Non-loopback Subtitle Studio serving requires FOREIGN_DUB_API_TOKEN")
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.require_auth = require_auth
+    server.api_token = token
+    server.loopback = is_loopback_host(host)
+    return server
 
 
 def _open_browser(url: str) -> None:
@@ -957,7 +1013,11 @@ def main(argv: list[str] | None = None) -> int:
     # Prefer 127.0.0.1 for local exe/zip use; still allow 0.0.0.0 for preview.
     display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     url = f"http://{display_host}:{args.port}/"
-    httpd = create_server(host, args.port)
+    try:
+        httpd = create_server(host, args.port)
+    except ValueError as exc:
+        print(str(exc))
+        return 2
     print(f"Subtitle Studio (web) v{__version__} listening on {url}")
     print("Ctrl+C to stop. Same mock/gemini providers as the desktop shell.")
     if not args.no_browser:

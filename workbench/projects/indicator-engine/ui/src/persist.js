@@ -16,18 +16,43 @@
 const KEY = "indicator-engine.v1";
 
 const empty = () => ({ version: 1, last: null, studies: [], presets: {} });
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function cleanStudies(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((s) => isRecord(s) && typeof s.id === "string" && isRecord(s.settings))
+    .map((s) => ({ id: s.id, settings: { ...s.settings } }));
+}
+
+function cleanPresets(value) {
+  const presets = {};
+  if (!isRecord(value)) return presets;
+  for (const [name, studies] of Object.entries(value)) {
+    if (!Array.isArray(studies)) continue;
+    // defineProperty also handles a preset literally named "__proto__" without
+    // invoking the legacy prototype setter on a normal object.
+    Object.defineProperty(presets, name, {
+      value: cleanStudies(studies), writable: true, enumerable: true, configurable: true,
+    });
+  }
+  return presets;
+}
 
 function read() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty();
     const doc = JSON.parse(raw);
-    if (!doc || doc.version !== 1 || !Array.isArray(doc.studies)) return empty();
+    if (!isRecord(doc) || doc.version !== 1 || !Array.isArray(doc.studies)) return empty();
     return {
       version: 1,
-      last: doc.last ?? null,
-      studies: doc.studies.filter((s) => s && typeof s.id === "string" && s.settings && typeof s.settings === "object"),
-      presets: doc.presets && typeof doc.presets === "object" ? doc.presets : {},
+      last: isRecord(doc.last) ? {
+        symbol: typeof doc.last.symbol === "string" ? doc.last.symbol : null,
+        interval: typeof doc.last.interval === "string" ? doc.last.interval : null,
+      } : null,
+      studies: cleanStudies(doc.studies),
+      presets: cleanPresets(doc.presets),
     };
   } catch {
     return empty();
@@ -49,7 +74,7 @@ export function loadState() { return read(); }
 export function saveState({ symbol, interval, studies }) {
   const doc = read();
   doc.last = { symbol, interval };
-  doc.studies = studies.map((s) => ({ id: s.id, settings: { ...s.settings } }));
+  doc.studies = cleanStudies(studies);
   return write(doc);
 }
 
@@ -62,36 +87,37 @@ export function listPresets() {
 }
 
 export function savePreset(name, studies) {
-  if (!name || !name.trim()) return false;
+  if (typeof name !== "string" || !name.trim()) return false;
   const doc = read();
-  doc.presets[name.trim()] = studies.map((s) => ({ id: s.id, settings: { ...s.settings } }));
+  Object.defineProperty(doc.presets, name.trim(), {
+    value: cleanStudies(studies), writable: true, enumerable: true, configurable: true,
+  });
   return write(doc);
 }
 
 export function loadPreset(name) {
   const doc = read();
-  return doc.presets[name] ? structuredClone(doc.presets[name]) : null;
+  if (!Object.hasOwn(doc.presets, name) || !Array.isArray(doc.presets[name])) return null;
+  return structuredClone(doc.presets[name]);
 }
 
 export function deletePreset(name) {
   const doc = read();
-  if (!doc.presets[name]) return false;
+  if (!Object.hasOwn(doc.presets, name)) return false;
   delete doc.presets[name];
   return write(doc);
 }
 
 /** JSON in/out, so a layout can be shared or committed as a fixture. */
 export function exportStudies(studies) {
-  return JSON.stringify({ version: 1, studies: studies.map((s) => ({ id: s.id, settings: s.settings })) }, null, 2);
+  return JSON.stringify({ version: 1, studies: cleanStudies(studies) }, null, 2);
 }
 
 export function importStudies(text) {
   try {
     const doc = JSON.parse(text);
-    if (!doc || !Array.isArray(doc.studies)) return null;
-    return doc.studies
-      .filter((s) => s && typeof s.id === "string" && s.settings && typeof s.settings === "object")
-      .map((s) => ({ id: s.id, settings: { ...s.settings } }));
+    if (!isRecord(doc) || !Array.isArray(doc.studies)) return null;
+    return cleanStudies(doc.studies);
   } catch {
     return null;
   }

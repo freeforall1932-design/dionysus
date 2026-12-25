@@ -74,6 +74,7 @@ class PadRunner:
                     result = TriggerResult.MISSING_FILE
                 else:
                     self._playing = True
+                    self.status.playing = True
                     self._started_at = self.clock.now()
                     self.status.current_slot = slot
                     result = None
@@ -92,6 +93,7 @@ class PadRunner:
         finally:
             with self._lock:
                 self._playing = False
+                self.status.playing = False
                 self.status.current_slot = None
                 if error is None:
                     self.status.last_result = TriggerResult.STARTED
@@ -122,9 +124,20 @@ class PadRunner:
         return True
 
     def cable_test(self) -> bool:
-        """Play the test tone; False when a sound is already playing."""
+        """Play the test tone; False when any playback is already active."""
         with self._lock:
             if self._playing:
                 return False
-        self.mixer.tone(self.config.test_tone_hz, self.config.test_tone_seconds)
+            self._playing = True
+            self.status.playing = True
+            self._started_at = self.clock.now()
+            self.status.current_slot = None
+            self.status.history.append("cable-test: tone started")
+        try:
+            self.mixer.tone(self.config.test_tone_hz, self.config.test_tone_seconds)
+        finally:
+            with self._lock:
+                self._playing = False
+                self.status.playing = False
+                self.status.history.append("cable-test: tone finished")
         return True

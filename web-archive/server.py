@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hmac
+import ipaddress
+from http.cookies import CookieError, SimpleCookie
 import json
 import mimetypes
 import os
@@ -16,6 +19,7 @@ from typing import Any
 from crawler import (
     ARCHIVES_DIR,
     BIN_DIR,
+    CONFIG,
     CrawlManager,
     build_zip_export,
     db_exec,
@@ -25,14 +29,27 @@ from crawler import (
     fetch_rss_urls,
     find_ytdlp,
     get_ytdlp_version,
+    public_options,
+    resolve_job_dir,
 )
 
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-HOST = os.environ.get("HOST", "0.0.0.0")
-PORT = int(os.environ.get("PORT", "8080"))
+HOST = os.environ.get("HOST", str(CONFIG.get("host", "127.0.0.1")))
+PORT = int(os.environ.get("PORT", str(CONFIG.get("port", 8080))))
+MAX_BODY_BYTES = 8 * 1024 * 1024
+AUTH_COOKIE = "ARCHIVE_API_TOKEN"
 
 manager = CrawlManager()
+
+
+def is_loopback_host(host: str) -> bool:
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def json_bytes(payload: Any) -> bytes:
@@ -45,12 +62,44 @@ class ArchiveHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
-    def _send_json(self, payload: Any, status: int = 200) -> None:
+    def _check_auth(self) -> bool:
+        # The static shell remains readable so it can collect a token. API and
+        # archived-content routes are protected whenever the server is non-loopback.
+        path = urllib.parse.urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            return True
+        if path == "/api/auth" and self.command == "POST":
+            return True
+        if not getattr(self.server, "require_auth", False):
+            return True
+        expected = str(getattr(self.server, "api_token", "") or "")
+        supplied = self.headers.get("Authorization", "")
+        if supplied.startswith("Bearer ") and hmac.compare_digest(
+            supplied[7:], expected
+        ):
+            return True
+        if expected:
+            cookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie", ""))
+            except CookieError:
+                cookie = SimpleCookie()
+            morsel = cookie.get(AUTH_COOKIE)
+            if morsel and hmac.compare_digest(morsel.value, expected):
+                return True
+        self._send_json({"error": "Authentication required"}, status=401)
+        return False
+
+    def _send_json(
+        self, payload: Any, status: int = 200, headers: dict[str, str] | None = None
+    ) -> None:
         body = json_bytes(payload)
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -85,10 +134,19 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         if length <= 0:
             return {}
+        if length > MAX_BODY_BYTES:
+            raise ValueError("request body is too large")
         raw = self.rfile.read(length)
-        return json.loads(raw.decode("utf-8"))
+        if len(raw) != length:
+            raise ValueError("request body is truncated")
+        value = json.loads(raw.decode("utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("JSON object expected")
+        return value
 
     def do_GET(self) -> None:
+        if not self._check_auth():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -126,7 +184,7 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         if path == "/api/jobs":
             rows = db_query("SELECT * FROM jobs ORDER BY created_at DESC")
             for r in rows:
-                r["options"] = json.loads(r.pop("options_json", "{}"))
+                r["options"] = public_options(json.loads(r.pop("options_json", "{}")))
             self._send_json({"jobs": rows})
             return
 
@@ -139,7 +197,7 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             jobs = db_query("SELECT * FROM jobs ORDER BY created_at DESC")
             matched_jobs = []
             for j in jobs:
-                j["options"] = json.loads(j.pop("options_json", "{}"))
+                j["options"] = public_options(json.loads(j.pop("options_json", "{}")))
                 jtags = (j.get("tags") or "").lower()
                 if tag and tag not in [t.strip() for t in jtags.split(",") if t.strip()]:
                     continue
@@ -183,8 +241,13 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 if not rows:
                     self._send_json({"error": "Job not found"}, status=404)
                     return
+                try:
+                    job_dir = resolve_job_dir(job_id)
+                except (OSError, ValueError, FileNotFoundError):
+                    self._send_json({"error": "Job not found"}, status=404)
+                    return
                 job = rows[0]
-                job["options"] = json.loads(job.pop("options_json", "{}"))
+                job["options"] = public_options(json.loads(job.pop("options_json", "{}")))
                 pages = db_query(
                     "SELECT url, local_path, depth, content_type, status_code, title, size_bytes FROM pages WHERE job_id=? ORDER BY id ASC LIMIT 200",
                     (job_id,),
@@ -193,13 +256,13 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                     "SELECT ts, level, message FROM logs WHERE job_id=? ORDER BY id DESC LIMIT 100",
                     (job_id,),
                 )
-                manifest_path = ARCHIVES_DIR / job_id / "manifest.json"
+                manifest_path = job_dir / "manifest.json"
                 entry_point = ""
                 if manifest_path.is_file():
                     entry_point = json.loads(manifest_path.read_text(encoding="utf-8")).get("entry_point", "")
                 elif pages:
                     entry_point = pages[0]["local_path"]
-                media_dir = ARCHIVES_DIR / job_id / "media"
+                media_dir = job_dir / "media"
                 media_files = (
                     [p.name for p in sorted(media_dir.iterdir()) if p.is_file()]
                     if media_dir.is_dir()
@@ -211,7 +274,7 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 )
                 external_links = [r["target_url"] for r in ext_rows]
                 remaining_queue_count = 0
-                session_path = ARCHIVES_DIR / job_id / "session.json"
+                session_path = job_dir / "session.json"
                 if session_path.is_file():
                     try:
                         sdata = json.loads(session_path.read_text(encoding="utf-8"))
@@ -249,16 +312,20 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             parts = rel.split("/", 1)
             job_id = parts[0]
             subpath = urllib.parse.unquote(parts[1]) if len(parts) > 1 else ""
-            job_files = (ARCHIVES_DIR / job_id / "files").resolve()
-            if not job_files.is_dir():
+            try:
+                job_dir = resolve_job_dir(job_id)
+                job_files = (job_dir / "files").resolve()
+                if not job_files.is_relative_to(job_dir) or not job_files.is_dir():
+                    raise FileNotFoundError("archive files directory missing")
+            except (OSError, ValueError, FileNotFoundError):
                 self._send_json({"error": "Archive not found"}, status=404)
                 return
             if not subpath:
-                manifest = ARCHIVES_DIR / job_id / "manifest.json"
+                manifest = job_dir / "manifest.json"
                 if manifest.is_file():
                     subpath = json.loads(manifest.read_text(encoding="utf-8")).get("entry_point", "")
             target = (job_files / subpath).resolve()
-            if not str(target).startswith(str(job_files)):
+            if not target.is_relative_to(job_files):
                 self._send_json({"error": "Forbidden"}, status=403)
                 return
             self._send_file(target, sandbox=True)
@@ -267,8 +334,37 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "Not found"}, status=404)
 
     def do_POST(self) -> None:
+        if not self._check_auth():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        if path == "/api/auth":
+            expected = str(getattr(self.server, "api_token", "") or "")
+            if not getattr(self.server, "require_auth", False) or not expected:
+                self._send_json({"error": "Authentication is not enabled"}, status=404)
+                return
+            try:
+                body = self._read_json_body()
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+                self._send_json({"error": f"Invalid JSON body: {exc}"}, status=400)
+                return
+            supplied = body.get("token")
+            if not isinstance(supplied, str) or not hmac.compare_digest(supplied, expected):
+                self._send_json({"error": "Invalid token"}, status=401)
+                return
+            cookie = SimpleCookie()
+            cookie[AUTH_COOKIE] = expected
+            cookie[AUTH_COOKIE]["path"] = "/"
+            cookie[AUTH_COOKIE]["httponly"] = True
+            cookie[AUTH_COOKIE]["samesite"] = "Strict"
+            if self.headers.get("X-Forwarded-Proto", "").lower() == "https":
+                cookie[AUTH_COOKIE]["secure"] = True
+            self._send_json(
+                {"ok": True},
+                headers={"Set-Cookie": cookie.output(header="").strip()},
+            )
+            return
 
         if path == "/api/jobs":
             try:
@@ -282,8 +378,8 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 return
             options = {
                 "engine": body.get("engine", "python"),
-                "max_depth": max(0, min(int(body.get("max_depth", 2)), 10)),
-                "max_pages": max(1, min(int(body.get("max_pages", 30)), 500)),
+                "max_depth": max(0, min(int(body.get("max_depth", CONFIG.get("default_depth", 2))), 10)),
+                "max_pages": max(1, min(int(body.get("max_pages", CONFIG.get("default_max_pages", 30))), 500)),
                 "same_domain": bool(body.get("same_domain", True)),
                 "save_assets": bool(body.get("save_assets", True)),
                 "use_ytdlp": bool(body.get("use_ytdlp", False)),
@@ -293,8 +389,8 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 "cookie_text": (body.get("cookie_text") or "").strip(),
                 "mode": body.get("mode", "all"),
                 "min_size_kb": max(0, int(body.get("min_size_kb", 0))),
-                "delay_ms": max(0, min(int(body.get("delay_ms", 0)), 10000)),
-                "dedup": bool(body.get("dedup", True)),
+                "delay_ms": max(0, min(int(body.get("delay_ms", CONFIG.get("default_delay_ms", 0))), 10000)),
+                "dedup": bool(body.get("dedup", CONFIG.get("dedup_enabled", True))),
             }
             try:
                 job_id = manager.start_job(url, options)
@@ -331,7 +427,7 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             options = {
                 "engine": body.get("engine", "python"),
                 "max_depth": max(0, min(int(body.get("max_depth", 0)), 5)),
-                "max_pages": max(1, min(int(body.get("max_pages", 10)), 100)),
+                "max_pages": max(1, min(int(body.get("max_pages", CONFIG.get("default_max_pages", 10))), 100)),
                 "same_domain": bool(body.get("same_domain", True)),
                 "save_assets": bool(body.get("save_assets", True)),
                 "use_ytdlp": bool(body.get("use_ytdlp", False)),
@@ -425,15 +521,21 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "Not found"}, status=404)
 
     def do_DELETE(self) -> None:
+        if not self._check_auth():
+            return
         parsed = urllib.parse.urlparse(self.path)
         parts = parsed.path.strip("/").split("/")
         if len(parts) == 3 and parts[0] == "api" and parts[1] == "jobs":
             job_id = parts[2]
+            try:
+                job_dir = resolve_job_dir(job_id)
+            except (OSError, ValueError, FileNotFoundError):
+                self._send_json({"error": "Job not found"}, status=404)
+                return
             manager.cancel_job(job_id)
             db_exec("DELETE FROM pages WHERE job_id=?", (job_id,))
             db_exec("DELETE FROM logs WHERE job_id=?", (job_id,))
             db_exec("DELETE FROM jobs WHERE id=?", (job_id,))
-            job_dir = ARCHIVES_DIR / job_id
             if job_dir.is_dir():
                 shutil.rmtree(job_dir, ignore_errors=True)
             zip_file = ARCHIVES_DIR / f"{job_id}.zip"
@@ -444,9 +546,26 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "Not found"}, status=404)
 
 
+def create_server(host: str = HOST, port: int = PORT) -> ThreadingHTTPServer:
+    require_auth = not is_loopback_host(host)
+    token = os.environ.get("ARCHIVE_API_TOKEN", "")
+    if require_auth and not token:
+        raise ValueError(
+            "Non-loopback archive serving requires ARCHIVE_API_TOKEN; "
+            "use the default loopback bind or set a bearer token."
+        )
+    server = ThreadingHTTPServer((host, port), ArchiveHandler)
+    server.require_auth = require_auth
+    server.api_token = token
+    return server
+
+
 def main() -> None:
     ensure_storage()
-    server = ThreadingHTTPServer((HOST, PORT), ArchiveHandler)
+    try:
+        server = create_server()
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     print(f"Portable Web Archive running at http://{HOST}:{PORT}", flush=True)
     try:
         server.serve_forever()

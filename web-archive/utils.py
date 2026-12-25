@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 MAX_FILENAME_COMPONENT_LENGTH = 140
@@ -61,6 +62,33 @@ def parse_cookie_string(cookie_string: str) -> dict[str, str]:
     return cookies
 
 
+def _cookie_target_host(target_domain: str | None) -> str | None:
+    """Normalize a hostname, host:port, or URL used for cookie scoping."""
+    if not target_domain:
+        return None
+    value = str(target_domain).strip().lower()
+    if "://" in value:
+        try:
+            return (urllib.parse.urlsplit(value).hostname or "").rstrip(".") or None
+        except ValueError:
+            return None
+    if value.startswith("[") and "]" in value:
+        return value[1 : value.index("]")].rstrip(".")
+    if value.count(":") == 1:
+        host, port = value.rsplit(":", 1)
+        if port.isdigit():
+            value = host
+    return value.rstrip(".") or None
+
+
+def _cookie_domain_matches(host: str, domain: str) -> bool:
+    """Match a cookie domain only at a dot boundary, never a bare suffix."""
+    domain = domain.strip().lower().lstrip(".").rstrip(".")
+    if not host or not domain:
+        return False
+    return host == domain or host.endswith("." + domain)
+
+
 def load_cookies_from_netscape_file(
     filepath: str | Path,
     target_domain: str | None = None,
@@ -70,7 +98,7 @@ def load_cookies_from_netscape_file(
     path = Path(filepath)
     if not path.is_file():
         return cookies
-    host_match = target_domain.lower() if target_domain else None
+    host_match = _cookie_target_host(target_domain)
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             line = line.strip()
@@ -83,7 +111,7 @@ def load_cookies_from_netscape_file(
             if not name:
                 continue
             if host_match:
-                if domain.lstrip(".") == host_match or host_match.endswith(domain):
+                if _cookie_domain_matches(host_match, domain):
                     cookies[name] = value
             else:
                 cookies[name] = value
@@ -115,4 +143,6 @@ def prepare_cookie_header(
         cookies = parse_cookie_string(cookie_text.strip())
 
     header = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    if any(ord(char) < 32 or ord(char) == 127 for char in header):
+        raise ValueError("cookie header contains control characters")
     return header, resolved_file

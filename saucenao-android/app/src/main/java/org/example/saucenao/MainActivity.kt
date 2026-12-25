@@ -90,7 +90,12 @@ class MainActivity : Activity() {
 
         val restoredUri = savedInstanceState?.getString(STATE_SELECTED_URI)
         if (!restoredUri.isNullOrBlank()) {
-            loadImage(Uri.parse(restoredUri), savedInstanceState.getBoolean(STATE_CROPPED, false))
+            val uri = Uri.parse(restoredUri)
+            if (!isRestorableImageUri(uri)) {
+                status.text = "The saved image permission is no longer available. Choose the image again."
+            } else {
+                loadImage(uri, savedInstanceState.getBoolean(STATE_CROPPED, false))
+            }
         }
     }
 
@@ -393,6 +398,7 @@ class MainActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         startActivityForResult(intent, REQUEST_PICK_IMAGE)
     }
@@ -422,6 +428,17 @@ class MainActivity : Activity() {
         if (uri == null) {
             status.text = "The picker did not return an image. Choose one to try again."
             return
+        }
+        if (uri.scheme == android.content.ContentResolver.SCHEME_CONTENT) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: SecurityException) {
+                // Some providers only offer a temporary grant; it remains usable
+                // for this activity but is not promised to survive process death.
+            }
         }
         loadImage(uri, cropToSquare = false)
     }
@@ -858,6 +875,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        internal fun isRestorableImageUri(uri: Uri): Boolean =
+            uri.scheme == android.content.ContentResolver.SCHEME_CONTENT && !uri.host.isNullOrBlank()
+
         private const val REQUEST_PICK_IMAGE = 101
         private const val REQUEST_VPN_CONFIG = 102
         private const val REQUEST_VPN_PERMISSION = 103

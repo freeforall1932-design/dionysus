@@ -207,6 +207,27 @@ if (booted) {
       "| canvases =", chartEl.querySelectorAll("canvas").length,
       "| renderer =", typeof window.LightweightCharts?.createChart);
   }
+
+  // Saved names and dialog labels are data, never markup. These payloads must
+  // remain text even when they contain HTML/event-handler syntax.
+  const hostile = `<img src=x onerror="globalThis.hostileRan=true">`;
+  window.prompt = () => hostile;
+  globalThis.prompt = window.prompt;
+  window.document.getElementById("preset-save").click();
+  const hostileOption = [...window.document.querySelectorAll("#presets option")]
+    .find((option) => option.textContent === hostile);
+  ok("hostile preset names stay text", !!hostileOption && !window.document.querySelector("#presets img"));
+
+  const { openSettings, closeSettings } = await import("../ui/src/settings.js");
+  openSettings({
+    def: { label: "hostile", full: hostile, defaults: { note: "default" } },
+    settings: { note: hostile },
+    onApply: () => {}, onRemove: () => {},
+  });
+  ok("hostile dialog labels stay text", window.document.querySelector("#settings-modal h2")?.textContent === hostile
+    && !window.document.querySelector("#settings-modal img")
+    && !window.document.querySelector("#settings-modal [onerror]"));
+  closeSettings();
 }
 
 console.log(fails.length ? `SMOKE FAIL (${fails.length}): ${fails.join(", ")}` : "SMOKE PASS");

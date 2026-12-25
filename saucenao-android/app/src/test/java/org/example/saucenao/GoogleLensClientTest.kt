@@ -17,6 +17,14 @@ class GoogleLensClientTest {
         assertNull(GoogleLensClient.safeResultUrl("javascript:alert(1)"))
     }
 
+    @Test fun cookiesAreReducedToScopedSecurePairs() {
+        assertEquals("sid=abc; Secure; HttpOnly; SameSite=None", GoogleLensClient.safeCookiePair("sid=abc; Domain=evil.example; Path=/"))
+        assertEquals("token=a=b; Secure; HttpOnly; SameSite=None", GoogleLensClient.safeCookiePair("token=a=b"))
+        assertNull(GoogleLensClient.safeCookiePair("not-a-cookie"))
+        assertNull(GoogleLensClient.safeCookiePair("bad name=value"))
+        assertNull(GoogleLensClient.safeCookiePair("sid=abc\nSet-Cookie: injected=1"))
+    }
+
     @Test fun multipartUsesPreparedJpegAndDimensions() {
         val prefix = String(GoogleLensClient.multipartPrefix("boundary", 640, 480), Charsets.US_ASCII)
         assertTrue(prefix.contains("name=\"encoded_image\"; filename=\"image.jpg\""))

@@ -15,6 +15,19 @@ internal object GoogleLensClient {
 
     data class Result(val url: String, val cookies: ArrayList<String>)
 
+    /** Keep only a cookie name/value pair; never trust attributes from an intent. */
+    fun safeCookiePair(cookie: String): String? {
+        if (cookie.length > 4096 || cookie.contains('\n') || cookie.contains('\r')) return null
+        val pair = cookie.substringBefore(';').trim()
+        val separator = pair.indexOf('=')
+        if (separator <= 0) return null
+        val name = pair.substring(0, separator)
+        if (name.any {
+            it !in 'A'..'Z' && it !in 'a'..'z' && it !in '0'..'9' && it !in "-._"
+        }) return null
+        return "$pair; Secure; HttpOnly; SameSite=None"
+    }
+
     fun safeResultUrl(location: String): String? = try {
         val uri = base.resolve(location)
         if (uri.scheme.equals("https", true) && uri.host?.lowercase() in allowedHosts &&

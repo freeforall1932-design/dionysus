@@ -14,7 +14,7 @@ if [ ! -x "$APP_DIR/bin/yt-dlp" ] && ! command -v yt-dlp >/dev/null 2>&1; then
   fi
 fi
 
-export HOST="${HOST:-0.0.0.0}"
+export HOST="${HOST:-127.0.0.1}"
 export PORT="${PORT:-8080}"
 echo "Starting Portable Web Archive at http://$HOST:$PORT"
 exec python3 "$APP_DIR/server.py"

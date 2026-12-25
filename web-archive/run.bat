@@ -13,7 +13,7 @@ if errorlevel 1 (
   )
 )
 
-if "%HOST%"=="" set HOST=0.0.0.0
+if "%HOST%"=="" set HOST=127.0.0.1
 if "%PORT%"=="" set PORT=8080
 echo Starting Portable Web Archive at http://%HOST%:%PORT%
 python server.py

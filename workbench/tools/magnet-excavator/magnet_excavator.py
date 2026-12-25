@@ -314,31 +314,80 @@ def detect_encoding(sample: bytes) -> str:
     return "utf-8"
 
 
-def iter_text_chunks(path: str, chunk_bytes: int = CHUNK_BYTES):
+class _RedirectPolicy(urllib.request.HTTPRedirectHandler):
+    """Allow HTTP(S) redirects only after applying the caller's URL policy."""
+
+    def __init__(self, validator=None):
+        self.validator = validator
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.validator:
+            self.validator(newurl)
+        else:
+            parsed = urllib.parse.urlparse(newurl)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                raise ValueError("redirect target must be absolute HTTP(S)")
+            if parsed.username or parsed.password:
+                raise ValueError("credentials in redirect URLs are not allowed")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("qBittorrent redirects are not allowed")
+
+
+def _open_url(req, timeout: float, validator=None, follow_redirects: bool = True):
+    handler = _RedirectPolicy(validator) if follow_redirects else _NoRedirect()
+    return urllib.request.build_opener(handler).open(req, timeout=timeout)
+
+
+def iter_text_chunks(path: str, chunk_bytes: int = CHUNK_BYTES, max_bytes: int | None = None):
     """Yield decoded text for any file on disk, gunzipping transparently.
 
     No extension filter and no assumption about format: the bytes are decoded
     with errors='replace' so a .txt, an .mhtml, a log, or a binary that happens
     to contain a magnet all work.
     """
+    if chunk_bytes <= 0:
+        raise ValueError("chunk_bytes must be positive")
+    if max_bytes is not None:
+        if max_bytes < 0:
+            raise ValueError("max_bytes cannot be negative")
+        if os.path.getsize(path) > max_bytes:
+            raise ValueError(f"file exceeds {max_bytes} byte limit")
     with open(path, "rb") as fh:
         magic = fh.read(2)
         fh.seek(0)
         raw = gzip.GzipFile(fileobj=fh) if magic == b"\x1f\x8b" else fh
-        first = raw.read(chunk_bytes)
+        total = 0
+
+        def read_chunk() -> bytes:
+            nonlocal total
+            amount = chunk_bytes
+            if max_bytes is not None:
+                amount = min(amount, max_bytes - total + 1)
+            buf = raw.read(amount)
+            total += len(buf)
+            if max_bytes is not None and total > max_bytes:
+                raise ValueError(f"file exceeds {max_bytes} byte limit")
+            return buf
+
+        first = read_chunk()
         if not first:
             return
         encoding = detect_encoding(first)
         yield first.decode(encoding, "replace")
         while True:
-            buf = raw.read(chunk_bytes)
+            buf = read_chunk()
             if not buf:
                 break
             yield buf.decode(encoding, "replace")
 
 
 def load_trackers(path: str | None = None, url: str | None = None,
-                  timeout: float = 20.0) -> list[str]:
+                  timeout: float = 20.0, max_bytes: int = 1024 * 1024,
+                  url_validator=None) -> list[str]:
     """Read a tracker list - one per line, blanks and # comments ignored.
 
     This is the format published by ngosang/trackerslist and friends, so a
@@ -346,15 +395,26 @@ def load_trackers(path: str | None = None, url: str | None = None,
     """
     if not path and not url:
         return []
+    if max_bytes < 0:
+        raise ValueError("max_bytes cannot be negative")
     if url:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
-            blob = resp.read()
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("tracker URL must be absolute HTTP(S)")
+        if parsed.username or parsed.password:
+            raise ValueError("credentials in tracker URLs are not allowed")
+        if url_validator:
+            url_validator(url)
+        with _open_url(url, timeout, validator=url_validator) as resp:
+            blob = resp.read(max_bytes + 1)
     else:
         with open(path, "rb") as fh:
-            blob = fh.read()
+            blob = fh.read(max_bytes + 1)
+    if len(blob) > max_bytes:
+        raise ValueError("tracker list exceeds size limit")
     seen: set[str] = set()
     out: list[str] = []
-    for line in decode_bytes(blob).splitlines():
+    for line in decode_bytes(blob, max_bytes=max_bytes).splitlines():
         line = line.strip()
         if not line or line.startswith("#") or line in seen:
             continue
@@ -861,8 +921,18 @@ def extract(text: str, source: str = "<input>", dedupe: bool = True,
     return all_matches if not dedupe else [found[h] for h in order]
 
 
-def fetch_chunks(url: str, timeout: float):
-    """Stream a URL as decoded text chunks."""
+def fetch_chunks(url: str, timeout: float, max_bytes: int = 64 * 1024 * 1024,
+                 url_validator=None):
+    """Stream a bounded HTTP(S) URL as decoded text chunks."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL must be absolute HTTP(S)")
+    if parsed.username or parsed.password:
+        raise ValueError("credentials in URLs are not allowed")
+    if url_validator:
+        url_validator(url)
+    if max_bytes < 0:
+        raise ValueError("max_bytes cannot be negative")
     req = urllib.request.Request(
         url,
         headers={
@@ -870,23 +940,30 @@ def fetch_chunks(url: str, timeout: float):
             "Accept-Encoding": "identity",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        first = resp.read(CHUNK_BYTES)
-        if not first:
-            return
-        encoding = detect_encoding(first)
-        yield first.decode(encoding, "replace")
+    total = 0
+    encoding = None
+    with _open_url(req, timeout, validator=url_validator) as resp:
         while True:
-            buf = resp.read(CHUNK_BYTES)
+            buf = resp.read(min(CHUNK_BYTES, max_bytes - total + 1))
             if not buf:
                 break
+            total += len(buf)
+            if total > max_bytes:
+                raise ValueError("URL response exceeds size limit")
+            if encoding is None:
+                encoding = detect_encoding(buf)
             yield buf.decode(encoding, "replace")
 
 
-def decode_bytes(blob: bytes) -> str:
-    """Decode a whole in-memory payload (kept for tests and small buffers)."""
+def decode_bytes(blob: bytes, max_bytes: int | None = None) -> str:
+    """Decode a payload, optionally bounding gzip expansion as well as input."""
+    if max_bytes is not None and max_bytes < 0:
+        raise ValueError("max_bytes cannot be negative")
     if blob[:2] == b"\x1f\x8b":
-        blob = gzip.decompress(blob)
+        with gzip.GzipFile(fileobj=io.BytesIO(blob)) as compressed:
+            blob = compressed.read() if max_bytes is None else compressed.read(max_bytes + 1)
+    if max_bytes is not None and len(blob) > max_bytes:
+        raise ValueError("decoded payload exceeds size limit")
     return blob.decode(detect_encoding(blob), "replace")
 
 
@@ -945,25 +1022,38 @@ class QBittorrent:
     """Minimal client for the qBittorrent WebUI API v2."""
 
     def __init__(self, host: str, username: str = "", password: str = "", timeout: float = 20.0):
-        self.host = host.rstrip("/")
-        self.timeout = timeout
+        parsed = urllib.parse.urlparse(str(host or ""))
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("qBittorrent host must be absolute HTTP(S)")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("qBittorrent host cannot contain credentials, query, or fragment")
+        if ".." in parsed.path.split("/"):
+            raise ValueError("qBittorrent host contains traversal components")
+        self.host = str(host).rstrip("/")
+        self.timeout = min(120.0, max(0.1, float(timeout)))
         self.sid = ""
         if username:
             self.login(username, password)
 
-    def _request(self, path: str, data: bytes | None = None, content_type: str | None = None):
+    def _request(self, path: str, data: bytes | None = None, content_type: str | None = None,
+                 max_bytes: int = 10 * 1024 * 1024):
+        if max_bytes < 0:
+            raise ValueError("max_bytes cannot be negative")
         req = urllib.request.Request(self.host + path, data=data)
         req.add_header("User-Agent", "magnet-excavator")
         if content_type:
             req.add_header("Content-Type", content_type)
         if self.sid:
             req.add_header("Cookie", f"SID={self.sid}")
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+        with _open_url(req, self.timeout, follow_redirects=False) as resp:
             cookie = resp.headers.get("Set-Cookie") or ""
             m = re.search(r"SID=([^;]+)", cookie)
             if m:
                 self.sid = m.group(1)
-            return resp.status, resp.read().decode("utf-8", "replace")
+            blob = resp.read(max_bytes + 1)
+            if len(blob) > max_bytes:
+                raise ValueError("qBittorrent response exceeds size limit")
+            return resp.status, blob.decode("utf-8", "replace")
 
     def login(self, username: str, password: str) -> None:
         body = urllib.parse.urlencode({"username": username, "password": password}).encode()

@@ -10,7 +10,7 @@
 
 import { barsFromKlines, fetchKlines } from "./data.js";
 import { INDICATORS, computeIndicator } from "./indicators.js";
-import { openSettings } from "./settings.js";
+import { openSettings, normalizeSettings } from "./settings.js";
 import { createDrawingLayer } from "./drawings.js";
 import { loadState, saveState, listPresets, savePreset, loadPreset, deletePreset } from "./persist.js";
 
@@ -39,6 +39,8 @@ const state = {
   interval: "1h",
   bars: [],
   synthetic: false,
+  syntheticInterval: null,
+  sourceInterval: null,
   main: null,
   mainSeries: null,
   volume: null,
@@ -159,7 +161,7 @@ const uid = (id) => `${id}#${state.seq++}`;
 function addIndicator(id, settings) {
   const def = INDICATORS[id];
   if (!def) return;
-  const entry = { uid: uid(id), id, settings: { ...def.defaults, ...(settings ?? {}) }, api: null };
+  const entry = { uid: uid(id), id, settings: normalizeSettings(def, settings), api: null };
   state.indicators.push(entry);
   renderAll();
   return entry;
@@ -273,38 +275,75 @@ function renderAll() {
 
 /* ------------------------------------------------------------------- chrome */
 
+function setOptions(select, values, selected) {
+  select.replaceChildren();
+  for (const value of values) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    option.selected = value === selected;
+    select.append(option);
+  }
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
 function refreshPresets(selected) {
   const sel = document.getElementById("presets");
   if (!sel) return;
   const names = listPresets();
-  sel.innerHTML = names.length
-    ? names.map((n) => `<option ${n === selected ? "selected" : ""}>${n}</option>`).join("")
-    : `<option value="">(no presets)</option>`;
+  if (!names.length) {
+    setOptions(sel, [""], null);
+    sel.options[0].textContent = "(no presets)";
+    return;
+  }
+  setOptions(sel, names, selected);
 }
 
 function renderToolbar() {
-  const sym = document.getElementById("symbol");
-  sym.innerHTML = ["BTCUSDT", "ETHUSDT", "SOLUSDT"].map((s) => `<option ${s === state.symbol ? "selected" : ""}>${s}</option>`).join("");
-  const iv = document.getElementById("interval");
-  iv.innerHTML = ["1m", "5m", "15m", "1h", "4h", "1d"].map((s) => `<option ${s === state.interval ? "selected" : ""}>${s}</option>`).join("");
+  setOptions(document.getElementById("symbol"), ["BTCUSDT", "ETHUSDT", "SOLUSDT"], state.symbol);
+  setOptions(document.getElementById("interval"), ["1m", "5m", "15m", "1h", "4h", "1d"], state.interval);
 
   const pick = document.getElementById("add-indicator");
   const grouped = {};
   for (const [id, d] of Object.entries(INDICATORS)) (grouped[d.category] ??= []).push([id, d]);
-  pick.innerHTML = Object.entries(grouped)
-    .map(([cat, items]) => `<optgroup label="${cat}">${items
-      .map(([id, d]) => `<option value="${id}">${d.label}</option>`).join("")}</optgroup>`)
-    .join("");
+  pick.replaceChildren();
+  for (const [cat, items] of Object.entries(grouped)) {
+    const group = document.createElement("optgroup");
+    group.label = cat;
+    for (const [id, d] of items) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = d.label;
+      group.append(option);
+    }
+    pick.append(group);
+  }
 
   const chips = document.getElementById("active");
-  chips.innerHTML = state.indicators
-    .map((i) => `<span class="chip" data-uid="${i.uid}" title="${INDICATORS[i.id].full} — click to edit settings">
-        ${INDICATORS[i.id].label}<button data-remove="${i.uid}" title="remove">×</button></span>`)
-    .join("");
+  chips.replaceChildren();
+  for (const i of state.indicators) {
+    const def = INDICATORS[i.id];
+    if (!def) continue;
+    const chip = element("span", "chip");
+    chip.dataset.uid = String(i.uid);
+    chip.title = `${def.full} — click to edit settings`;
+    chip.append(document.createTextNode(def.label));
+    const remove = element("button", "", "×");
+    remove.dataset.remove = String(i.uid);
+    remove.title = "remove";
+    chip.append(remove);
+    chips.append(chip);
+  }
   chips.querySelectorAll(".chip").forEach((c) =>
     c.addEventListener("click", (e) => {
       if (e.target.closest("[data-remove]")) return;
-      const entry = state.indicators.find((x) => x.uid === c.dataset.uid);
+      const entry = state.indicators.find((x) => String(x.uid) === c.dataset.uid);
       if (!entry) return;
       openSettings({
         def: INDICATORS[entry.id],
@@ -323,24 +362,34 @@ function renderLegend() {
   const bar = t === null || t === undefined
     ? state.bars[state.bars.length - 1]
     : state.bars.find((b) => b.time === t) ?? state.bars[state.bars.length - 1];
-  if (!bar) { el.innerHTML = ""; return; }
+  el.replaceChildren();
+  if (!bar) return;
 
-  const tag = state.synthetic ? ' <em class="syn">SYNTH</em>' : "";
-  const rows = [
-    `<div class="row head"><span>${state.symbol} · ${state.interval}${tag}</span>` +
-      `<span>O ${fmt(bar.open)} H ${fmt(bar.high)} L ${fmt(bar.low)} ` +
-      `C <b class="${bar.close >= bar.open ? "up" : "down"}">${fmt(bar.close)}</b></span></div>`,
-  ];
+  const head = element("div", "row head");
+  const identity = element("span", "", `${state.symbol} · ${state.interval}`);
+  if (state.synthetic) identity.append(element("em", "syn", " SYNTH"));
+  const values = element("span");
+  values.append(document.createTextNode(`O ${fmt(bar.open)} H ${fmt(bar.high)} L ${fmt(bar.low)} C `));
+  values.append(element("b", bar.close >= bar.open ? "up" : "down", fmt(bar.close)));
+  head.append(identity, values);
+  el.append(head);
+
   const idx = state.bars.indexOf(bar);
   for (const ind of state.indicators) {
     const def = INDICATORS[ind.id];
-    const plots = def.plots
-      .map((p) => `<span class="plot" style="color:${p.color}">${p.label} ${fmt(ind.api?.out?.[p.id]?.[idx], 2)}</span>`)
-      .join(" ");
+    if (!def) continue;
+    const row = element("div", "row");
+    const name = element("span", "name", `${def.label} `);
     const args = Object.entries(ind.settings).map(([k, v]) => `${k}=${v}`).join(",");
-    rows.push(`<div class="row"><span class="name">${def.label} <em>${args}</em></span>${plots}</div>`);
+    name.append(element("em", "", args));
+    row.append(name);
+    for (const p of def.plots) {
+      const plot = element("span", "plot", `${p.label} ${fmt(ind.api?.out?.[p.id]?.[idx], 2)}`);
+      plot.style.color = p.color;
+      row.append(plot, document.createTextNode(" "));
+    }
+    el.append(row);
   }
-  el.innerHTML = rows.join("");
 }
 
 function setStatus(msg, bad = false) {
@@ -356,19 +405,20 @@ async function load() {
   try {
     const res = await fetchKlines(state.symbol, state.interval, 500);
     state.synthetic = res.synthetic === true;
+    state.syntheticInterval = res.syntheticInterval || (state.synthetic ? "1h" : null);
+    state.sourceInterval = res.sourceInterval || null;
     state.bars = barsFromKlines(res.klines);
     state.main?.remove();
     state.osc?.remove();
     buildCharts();
     renderSeries();
     renderLegend();
-    setStatus(
-      `${state.bars.length} bars · ${state.symbol} ${state.interval}` +
-        (state.synthetic
-          ? " · SYNTHETIC fixture (this sandbox cannot reach an exchange) — not a quote"
-          : " · live Binance"),
-      state.synthetic,
-    );
+    const dataNote = state.synthetic
+      ? state.sourceInterval && state.sourceInterval !== state.interval
+        ? ` · SYNTHETIC ${state.sourceInterval} fixture values re-timed to ${state.interval} — not a quote`
+        : ` · SYNTHETIC ${state.syntheticInterval || state.interval} fixture — not a quote`
+      : " · live Binance";
+    setStatus(`${state.bars.length} bars · ${state.symbol} ${state.interval}${dataNote}`, state.synthetic);
   } catch (err) {
     setStatus(`data error: ${err.message}`, true);
   }

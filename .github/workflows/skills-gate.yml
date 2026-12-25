@@ -104,7 +104,7 @@ jobs:
           PY
 
       - name: magnet-excavator unit tests (moved under workbench/tools; must still pass)
-        run: cd workbench/tools/magnet-excavator && python3 -m unittest -q test_magnet_excavator test_magnet_excavator_gui
+        run: cd workbench/tools/magnet-excavator && python3 -m unittest -q test_magnet_excavator test_magnet_excavator_gui test_magnet_security
 
       - name: binance-intel unit tests (offline, fake Binance transport)
         run: cd workbench/projects/binance-intel && python3 -m unittest discover -s tests -q
