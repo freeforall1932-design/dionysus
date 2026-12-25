@@ -13,9 +13,9 @@ The proposed volume is also not supported by the supplied quota assumptions. At 
 
 ### Directly relevant
 
-- **Kazusa** is present as the `kazusa/` submodule. It is Apache-2.0, is **not a GitHub fork**, and its local `main` was fetched and confirmed equal to upstream `main` at `158ef70454b8beaa323fa1bcc02884b465de5d8a` on 2026-12-24. No update was needed.
-- Kazusa already has a central simulation clock with `setSpeed`, `advance`, pause/hold, and simulation-aware waits in `kazusa/apps/kazusa/plugins/kazusa/src/clock/clock.ts`.
-- Kazusa already has event-driven stimulus admission and coalescing in `kazusa/apps/kazusa/plugins/kazusa/src/perception/`, plus per-run limits for model calls, tool calls, and thinking time in `run-limits.ts`.
+- **Kazusa** is present as the `workbench/projects/kazusa/upstream/` submodule. It is Apache-2.0, is **not a GitHub fork**, and its local `main` was fetched and confirmed equal to upstream `main` at `158ef70454b8beaa323fa1bcc02884b465de5d8a` on 2026-12-24. No update was needed.
+- Kazusa already has a central simulation clock with `setSpeed`, `advance`, pause/hold, and simulation-aware waits in `workbench/projects/kazusa/upstream/apps/kazusa/plugins/kazusa/src/clock/clock.ts`.
+- Kazusa already has event-driven stimulus admission and coalescing in `workbench/projects/kazusa/upstream/apps/kazusa/plugins/kazusa/src/perception/`, plus per-run limits for model calls, tool calls, and thinking time in `run-limits.ts`.
 - Kazusa already has a shared brain concurrency limiter. `PERCEPTION_CONFIG.maxConcurrentBrains` defaults to **16** in this checkout (`perception/types.ts`), not 16–24 as a universal value.
 - Kazusa already has context assembly budgets, memory retrieval, chat tails, and per-character/world model selection. It does **not** automatically implement the brief's interaction-triggered 0.4x time dilation or a ≤6K-token context policy.
 - The local **Kobold CLI** notebook is an adaptation of `LostRuins/koboldcpp` `concedo` at `f41f621e09822cc6ba48f3d791c41c239ebb6335`. The latest `LostRuins/koboldcpp` `concedo` tip checked was `e44117d70a35033d38ba231ba7930f167ead5358`; the notebook has not been rebased because the parent `ggml-org/llama.cpp` is not a drop-in replacement for this notebook/API behavior. Colab GPU, tunnel, and API use remain unverified.

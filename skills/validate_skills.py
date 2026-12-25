@@ -265,6 +265,11 @@ def main(argv: list[str]) -> int:
         if check(os.path.isdir(projects_dir), "projects/ exists"):
             check(os.path.isfile(os.path.join(projects_dir, "README.md")), "projects/README.md exists")
             for dirpath, dirnames, filenames in os.walk(projects_dir, followlinks=True):
+                # Nested Git repositories, including submodules, are upstream
+                # source trees rather than Dionysus documentation.
+                if os.path.exists(os.path.join(dirpath, ".git")):
+                    dirnames[:] = []
+                    continue
                 # Dependency trees are not our documentation: their READMEs link
                 # to files their own packagers omit, and they are git-ignored.
                 dirnames[:] = [d for d in dirnames if d not in IGNORED_DIRS]

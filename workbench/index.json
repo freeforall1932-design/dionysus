@@ -213,6 +213,17 @@
       "last_verified": "2026-12-12"
     },
     {
+      "id": "projects/kazusa",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Pinned Kazusa upstream submodule + Dionysus research handoff",
+      "entry": "projects/kazusa/README.md",
+      "read_when": "the task involves Kazusa, a multi-agent world, provider integrations, local-first inference, or the redraw migration handoff",
+      "skip_when": "the task is unrelated to Kazusa or its research; do not treat the pinned source as a live deployment or validated large-cast capacity",
+      "session_added": "2026-12-24",
+      "last_verified": "2026-12-24"
+    },
+    {
       "id": "projects/soundboard-porter",
       "kind": "project",
       "layer": "project",
