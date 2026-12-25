@@ -4,6 +4,11 @@ Branch: `arena/f3322d9d-dionysus`
 Base: `bffae82c64ccb5556bf80160a5231f3d85767560`
 Status: security sweep prepared for pull request review.
 
+> **Scope update (2026-12-25):** `workbench/projects/indicator-engine/` was
+> repurposed into a handoff/planning project for a multi-timeframe trading system.
+> The Indicator Engine section and its old commands below are historical audit
+> evidence, not instructions for the current project.
+
 This is a local security/regression sweep, not a claim that every application has
 been exercised in a real browser or on Android. Tests used temporary directories
 and loopback HTTP servers; no live third-party archive, exchange, or Google
@@ -117,7 +122,7 @@ working directory does not affect the next command:
 (cd web-archive && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q)
 (cd workbench/projects/foreign-dub-foundation/prototype && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q)
 (cd workbench/tools/magnet-excavator && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_magnet_excavator test_magnet_excavator_gui test_magnet_security)
-(cd workbench/projects/indicator-engine && npm test && npm run check)
+# Historical only: the old Indicator Engine command was removed after repurposing.
 (cd workbench/projects/binance-intel && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q)
 (cd workbench/projects/soundboard-porter && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q)
 (cd workbench/projects/gdrive-pdf-rescue && npm ci --ignore-scripts --no-audit --no-fund && npm test && npx tsc -p tsconfig.json --noEmit)
@@ -133,8 +138,9 @@ Generated dependencies and artifacts remain ignored and are not deliverables.
 
 1. Run the Android unit/Robolectric and device tests, especially WebView
    cookies, iframe navigation, URI grants, and process restoration.
-2. Run real-browser checks for the archive, Subtitle Studio, and Indicator UI;
-   jsdom does not exercise all browser cookie, CSP, navigation, or canvas behavior.
+2. Run real-browser checks for the archive and Subtitle Studio; jsdom does not
+   exercise all browser cookie, CSP, navigation, or canvas behavior. The old
+   Indicator UI was removed when that project was repurposed.
 3. Restore or intentionally remove the missing Drive/PDF `build/build.mjs` and
    extension sources, then run the shipped build and release smoke test.
 4. Run the new/changed GitHub Actions workflows on the final revision and review

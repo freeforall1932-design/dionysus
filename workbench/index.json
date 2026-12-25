@@ -169,6 +169,17 @@
       "last_verified": "2026-12-24"
     },
     {
+      "id": "research/trading-vision-harness-2026-12-25.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "GitHub trading, Pine/chart, vision, and agent-harness source audit",
+      "entry": "research/trading-vision-harness-2026-12-25.md",
+      "read_when": "the task evaluates trading data, charts, indicator-shape vision, agent coordination, Vibe-Trading, PineTS, DegenView, Odysseus Hermes, dsh-Go, AI-Supertrend, or NeuraLib",
+      "skip_when": "the task does not involve this trading/vision harness survey; follow the project-specific research instead",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
+    },
+    {
       "id": "projects/binance-intel",
       "kind": "project",
       "layer": "project",
@@ -194,12 +205,12 @@
       "id": "projects/indicator-engine",
       "kind": "project",
       "layer": "project",
-      "stack": "Node ESM (no deps) + Python stdlib tooling; JSON Schema contracts",
+      "stack": "Documentation and handoff only; proposed multi-timeframe quantitative and news pipeline, with no implementation yet",
       "entry": "projects/indicator-engine/README.md",
-      "read_when": "the task is the TradingView-compatible indicator engine: CP-0..CP-10 plan, probe fixtures, specs, parity harness, or the Windows-vs-Linux desktop claim",
-      "skip_when": "any other project; assuming the engine already reproduces TradingView numbers (nothing is implemented until CP-6)",
+      "read_when": "the task concerns the multi-timeframe indicator, pattern-recall and news trading-system handoff, its plan, or adoption versus a custom build",
+      "skip_when": "any other project; expecting a running trading bot, live signals, or the removed TradingView chart application",
       "session_added": "2026-11-30",
-      "last_verified": "2026-11-30"
+      "last_verified": "2026-12-25"
     },
     {
       "id": "projects/trading-stack",

@@ -1,158 +1,117 @@
-# SESSION_HANDOFF — indicator-engine
+# Multi-Timeframe Indicator + Pattern-Recall + News Trading System
+## Complete Options Catalog (Free, Open-Source & Paid) & Session Handoff Context
 
-**Session date:** 2026-11-30 · **Branch:** `arena/fdb116c6-dionysus` ·
-**PR:** [#8](https://github.com/freeforall1932-design/dionysus/pull/8) (open, CI green) ·
-**Next checkpoint:** CP-1
-
-This page is for whoever picks this up next — human or agent. It says what
-happened, what is **written but not reviewed**, what is **not done**, and what to
-do first. It is deliberately blunt.
+*Last updated: December 26, 2026*
 
 ---
 
-## 1. What this session did
+## 1. Session Handoff Context (What You Actually Want)
 
-| # | Act | Result |
-|---|---|---|
-| 1 | Checked the Windows-MSIX-vs-Linux-deb claim | Mostly true, three points corrected once the artifacts arrived |
-| 2 | CP-0 skeleton | `PLAN.md`, `STATUS.md`, three JSON Schemas, validator with a failing self-test, doc checker, one fixture, contract tests |
-| 3 | Inspected the owner's Drive archive (`source.7z`, 263 MB → 843 MB) | MSIX + deb + expanded Android APK, **in `/tmp` only**; findings written, nothing committed |
-| 4 | Architecture study | `docs/how-tradingview-works-2026-11-30.md` |
-| 5 | The recipe | `docs/ui-recipe-2026-11-30.md` |
-| 6 | Built the chart (`ui/`) | 20 studies, generated settings dialog, drawings, oscillator pane, UDF data feed |
-| 7 | Merged `origin/dionysus` | Zero conflicts, 60 foreign-dub tests still pass |
-| 8 | Opened PR #8 | Green, mergeable, awaiting your review |
+If you continue this project in a new chat or hand it to a developer/coding agent, paste this section as context:
 
-## 2. Written but **not reviewed** by the owner
+### Core Goal
+Build or adopt a **24/7-style trading analysis and Buy/Sell/Hold signal model** that:
+1. **Reads across 11 timeframes simultaneously:**
+   `1mo`, `1w`, `1d`, `12h`, `8h`, `4h`, `2h`, `1h`, `30m`, `15m`, `5m` (evaluating on closed bars, e.g., every `5m` or `15m` plus event-driven interrupts for breaking news).
+2. **Uses multiple technical indicators + cross-instrument context:**
+   Not a single chart in isolation—reads indicators (StochRSI, RSI, MACD, EMA/Supertrend, ATR, Bollinger, ADX, volume spikes) across the target asset *and* correlated/leading instruments.
+3. **Performs historical pattern recall ("have I seen this before?"):**
+   Looks at the *candle-by-candle numerical shape* of indicators (e.g., StochRSI `%K/%D` sequence on `1d` or `4h`) across multi-year history, finds the most similar past patterns, and checks whether they resolved bullish or bearish—*while* handling conflicts when multiple indicators are split green vs. red.
+4. **Incorporates news and situational awareness:**
+   Either natively trained on news + indicators, OR uses a **bigger/more competent LLM ("teacher/translator")** to interpret breaking news/macro situations into structured JSON tags (`directional_bias`, `catalyst_type`, `urgency`, `expected_half_life_mins`, `regime_shift`) that condition or override the indicator model.
+5. **Budget preference:** Strongly interested in **free / open-source ($0 software)** options, while keeping a complete reference of paid/commercial platforms for comparison.
 
-These are decisions I made on your behalf. They are the things to read first, and
-each one can be overturned:
+### Key Architectural Reality Established in This Session
+* **No single drop-in premade product or open-weight LLM** combines all 11 timeframes + exact multi-year indicator-shape recall + live breaking-news reasoning out of the box.
+* **Best practical architecture:** A **two-tier / hybrid pipeline** (decoupling **offline training** from **live dual-clock inference**):
+  1. **Pattern-Recall + Quantitative Core (Fast Loop, ms–1s):** Per-tier historical subsequence search (`STUMPY` / `DTW` / vector index) + multi-TF indicators + cross-instrument features + LightGBM/CatBoost/TFT (or `Kronos`/`TimesFM 3.0` + fusion).
+  2. **Bigger LLM Translator (Event-Driven Loop):** Fires *only* on new deduplicated headlines or major cross-asset volatility spikes (>2.5× ATR), outputting cached time-decaying JSON.
+* **Non-negotiable anti-leakage rules:**
+  1. Align news by **ingestion/receipt time**, not publication time.
+  2. Merge higher timeframes (`15m`–`1mo`) using **only the last closed candle**.
+  3. Deduplicate overlapping candles in historical pattern recall and apply strict **causal cutoffs** (past analogs only).
+  4. Use **purged walk-forward validation** and **Triple-Barrier labels** clearing round-trip fees + spread + slippage.
+  5. Keep `1mo`/`1w` as **regime filters** (only ~96 `1mo` and ~417 `1w` candles in 8 years of 24/7 crypto).
 
-| # | Decision | Where | Why it needs you |
+---
+
+## 2. Truly $0 Open-Source Frameworks & Pre-Trained Models (Self-Hosted)
+
+No subscriptions or artificial caps (only local compute, hosting, or optional BYOK LLM API fees).
+
+| Name | Category | Multi-TF / Multi-Asset | Indicator / Pattern Recall | News / LLM Integration | Pros | Cons |
+|---|---|---|---|---|---|---|
+| **Freqtrade + FreqAI** | Live Bot + ML Engine (Python, GPL-3.0) | **Yes** (`include_timeframes` + `include_corr_pairlist`) | Rolling ML retraining (`LightGBM`, `XGBoost`, `CatBoost`, PyTorch, RL) + **`DI_values` dissimilarity index** ("have I seen this before?") | Manual hook (must inject LLM news JSON into feature table) | Best `$0` crypto execution + ML foundation; built-in `lookahead-analysis`, dry-run, WebUI, Telegram, 2 GB RAM min | Crypto-only; requires Python 3.12+/Docker; no built-in news/LLM reader |
+| **NautilusTrader** | Institutional Production Engine | **Multi-asset** (crypto, equities, FX, futures) | Bring your own ML / pattern-recall pipeline | Bring your own | Ultra-fast, serious production execution, active maintenance | Steep learning curve; not plug-and-play for beginners |
+| **QuantConnect LEAN** | Full-Stack Quant Platform (Apache-2.0) | **Multi-asset** (stocks, options, futures, FX, crypto) | Python/C# indicators + custom ML + free cloud backtesting | External data / custom integrations | Broadest multi-asset ecosystem; free cloud backtesting + live broker support | Cloud live tiers & premium datasets cost extra; steeper ecosystem curve |
+| **OctoBot** | Visual Bot + LLM Mode (Python/Docker) | Multi-exchange crypto (15+ exchanges) | Grid, DCA, TA webhooks | **Built-in ChatGPT / local Ollama LLM mode** | Easiest no-code/low-code UI + Telegram; self-hosted `$0` | Prompting only (not multi-year pattern-recall ML); small review footprint |
+| **TauricResearch / TradingAgents** | Multi-Agent LLM Terminal (Apache-2.0) | Equities/macro (community forks add crypto) | Quant agent reads technicals, correlations, beta | **Yes** — Macro, News/Sentiment, Risk specialist agents; BYOK / Ollama / vLLM | True multi-agent news + technical synthesis | **Research only** (no trade execution); slow for 5m loops; Tauric key needed for some bundled news/filings |
+| **FinRL / FinRL-X** | RL Trading Framework (Apache-2.0) | Equities & simulated multi-asset | DQN, PPO, A2C, SAC RL agents; `FinRL-X` adds modular risk overlay | `benstaf/FinRL_DeepSeek` adds LLM news sentiment/risk scores (daily Nasdaq-100) | Strong starting point for RL & research; MIT/Apache-2.0 | RL policies are unstable live; `FinRL_DeepSeek` retraining is heavy (recommends 128 GB RAM CPU) |
+| **Microsoft Qlib** | Quant ML Research (MIT) | Primarily equities | 40+ built-in ML models + LLM factor discovery (`RD-Agent`) | Custom factor ingestion | Massive research toolkit & active Microsoft backing | **Research only** (generates predictions, does not execute trades) |
+| **NeoQuasar / Kronos** (`mini` 4.1M, `small` 24.7M, `base` 102.3M) | Open K-line Foundation Model (MIT) | Multi-horizon incl. **5m–1d** (stocks & crypto) | Pure OHLCV candlestick sequence modeling | **None** (blind to news) | Fast on laptop GPU/CPU; public fine-tuning scripts | Price/volume only; no built-in news or live execution UI |
+| **TimesFM 3.0** | Time-Series Foundation Model (Aug 2026) | Multivariate + covariates | Strong multi-series forecasting | Supports covariates (must supply news series) | Native multivariate + covariate support | Non-commercial weights license (`timesfm-non-commercial-license-v1.0`); heavier than `Kronos` |
+| **STUMPY / DTW / FAISS** | Pattern-Recall Libraries | Any (time-series agnostic) | Exact **multi-dimensional subsequence motif search** (`mstump`, `gpu_stump`) | Condition/filter analogs externally | Solves exact candle-by-candle indicator shape recall cleanly | Must be wired into your own Python data pipeline |
+| **FinGPT-Forecaster** (`dow30_llama2-7b_lora`) | Open Financial LLM (HF) | **Weekly** Dow 30 US stocks | Basic price changes | **Yes** (company news + basic financials) | Open LoRA weights; generates structured outlook text | Weekly equities only; not a 5m–1d technical indicator engine |
+| **SUFE-AIFLM-Lab / Fin-R1** | Open 7B Financial Reasoning LLM | General finance | Financial math/reasoning | Text-based reasoning | Strong open 7B (`Qwen2.5-7B-Instruct` base) | Not trained for live intraday trade timing |
+| **Jesse / VectorBT / Lumibot / Backtrader** | Backtesting & Strategy Engines | Crypto (`Jesse`), multi-asset (`VectorBT`, `Lumibot`) | Fast parameter sweeps (`VectorBT`) & Python backtests | Bring your own | Great for rapid indicator hypothesis testing | `VectorBT` has no live trading; `Jesse` live tier is paid; `Backtrader` is dated/avoid for new builds |
+| **Experimental HF Repos** (`afzalur/Qwen-Market-Prediction-Model`, `kbatyshchev/thesis-llm-financial-forecaster`) | Community/Thesis Uploads | NIFTY 50 (`afzalur`); select stocks/crypto (`kbatyshchev`) | Technicals (`afzalur`); BERT+headlines (`kbatyshchev`) | Minimal/experimental | Free to inspect as code references | Unbenchmarked / low trust—do not deploy live without full validation |
+
+---
+
+## 3. Free Tiers of Commercial Platforms (Zero Code, Hard Caps)
+
+| Platform | Free Allowance | Key Limits on Free Tier | Best Use |
 |---|---|---|---|
-| **R-1** | Replacing the brief's "invert every constraint" rulebook with `constraints.md` | `docs/constraints.md` | You asked for inverted rules; I wrote the opposite and recorded why. If you disagree, say so and I will rewrite the gate, not the evidence |
-| **R-2** | Evidence route = published maths + public candles + own probes; no decompiled code, no scraping, no asset copying | same | This is the plan's foundation. It cannot be changed quietly later |
-| **R-3** | Synthetic-fallback data policy (committed deterministic fixture, `SYNTH` badge, "not a quote") | `ui/server.mjs`, `fixtures/synthetic-btc-like-1h.json` | If you would rather the preview show an error than fake bars, that is a one-line change — and arguably the more honest default for production |
-| **R-4** | Path B rebuilt from scratch (dialog + drawings + 20 studies) instead of requesting Advanced Charts | `ui/src/settings.js`, `ui/src/drawings.js` | You chose this; confirm the *feature order* (templates vs Fibonacci) |
-| **R-5** | Warm-up conventions: SMA seed for EMA/RMA, null-prefix, population stdev, cumulative VWAP | `docs/conventions.md` | Four are still `open-question`; they need probes (CP-2/CP-3) to become facts |
-| **R-6** | CP-R marked done, CP-6/CP-9 marked `doing` without sign-off | `PLAN.md` | Ticked states are claims about progress. Audit them |
-| **R-7** | PR #8 not merged | — | Deliberately left to you |
-
-## 3. Not done (engineering)
-
-Short form; the full list with IDs is [BACKLOG.md](BACKLOG.md).
-
-- **CP-1** behaviour catalogue — no `docs/catalog/<indicator>.md` exists yet.
-- **CP-2/CP-3** probes and edge-case probes — one synthetic fixture, nothing from
-  a real session, no consented readings.
-- **CP-4** specs — `specs/sma.md` was promised and never written; the fixture even
-  points at it and the validator prints a note every run.
-- **CP-7/CP-8** parity harness and parity pass — no report exists; **no indicator
-  is "verified" against anything**.
-- Chart: templates/persistence, Fibonacci/ray/rect/text/measure, chart-type
-  switcher, compare overlay, live ticks.
-- Engine: `bars`/session module (TV's own split), settings-dialog → spec wiring,
-  ATR/ADX/Supertrend/Ichimoku have **no unit tests beyond invariants**.
-
-## 4. What the next session should do first
-
-1. Read `PLAN.md` §"What changed from the original brief" — it is the only place
-   that explains the substitution, and skipping it makes everything else look odd.
-2. Run the four gates; if any fails, fix that before adding features:
-   ```sh
-   cd workbench/projects/indicator-engine
-   python3 tools/validate_schemas.py --selftest
-   python3 tools/check_docs.py
-   node --test tests/*.test.js          # 41 expected
-   python3 ../../../skills/validate_skills.py
-   ```
-3. Take **one** of the owner's answers (symbol set, display precision, probe
-   consent) and close CP-1 for a single indicator — SMA first, it is the cheapest
-   and it is already implemented twice (fixture + registry).
-4. Only then touch parity.
-
-## 5. Evidence pointers (do not re-derive these)
-
-| Claim | Evidence |
-|---|---|
-| Desktop is Electron 45.2.1 / Chrome 156, app 3.5.1 | `docs/artifact-inspection-2026-11-30.md` §2, read from the deb binary |
-| MSIX ships a 9.0 MB source map; deb ships none | same §2a/§2b |
-| Android chart is native Compose; HTML is reCAPTCHA only | same §3 |
-| Desktop shell has **zero** indicator code | same §4 (`Wilder`, `rma(`, `Supertrend` … all 0 hits) |
-| `studylib.sdk` is the bar/session layer, not indicators | `docs/how-tradingview-works-2026-11-30.md` §4 |
-| Entitlements are data (`benefits.json`), free = 2 studies | same §5 |
-| UDF endpoint contract | `docs/ui-recipe-2026-11-30.md` §4 + `ui/server.mjs` |
-
-The artifacts themselves live in `/tmp/tv` and are **not** in the repo. If a later
-session needs them, re-download from Drive; do not commit them.
-
-## 6. Not verifiable in this environment
-
-- The rendered page: Playwright's browser CDN is blocked, so no screenshot was
-  taken. Server, assets, data, UDF responses and all 41 tests are verified.
-- Live market data: every exchange host is blocked from this sandbox.
-- CI beyond the run recorded in PR #8 (`46686491313`, pass).
-- Anything about numeric parity with TradingView — that is CP-7's job and it has
-  not started.
-
-
-## Addendum — 2026-11-30, later in the same day
-
-Landed since the handoff above was written:
-
-| Item | State |
-|---|---|
-| `E-5` specs | **done** for 11 indicators (Tier 1 + `stoch`/`adx`/`supertrend`/`ichimoku`) |
-| `E-8` parity harness | **done**; reports `scope: self-consistency`, `external_probes: 0` |
-| `U-6`/`U-7` presets + persistence | **on-ui**, wired through `chart.js`, covered by tests |
-| `U-8`/`U-16`/`U-17` Fibonacci + text | **done** |
-| `U-9` ray/rect/measure | **done** |
-| `U-10` chart types | **on-ui** (candles, hollow, bars, line; area remains) |
-| `U-18` headless UI test | **done** — `workbench/projects/indicator-engine/tools/smoke-ui.mjs`, in CI, found 2 real defects |
-| `P-5`/`P-6` notice + our own CI | **done** — `.github/workflows/indicator-engine.yml` at the repo root |
-
-**The next session should start with `E-3`, not with more features.** Everything
-above is unverified against any external reference, and adding a twelfth study
-before the first probe exists increases the amount of unverified code. One
-consented reading of SMA/RSI values from a real chart would flip the parity
-report from `self-consistency` to `parity` and change what every other document
-can claim.
-
-Second priority: `E-6` (session/gap handling) — VWAP cannot be finished without
-a session definition, and the daily-reset question blocks `D-1`.
-
-Third: `U-15` — nobody has looked at the rendered UI. A screenshot of the dialog
-and the drawing layer would be the cheapest quality signal available.
+| **TradingView Basic** | `$0` — global screener + **26-indicator Technical Ratings** summary (incl. StochRSI, RSI, ADX, Ichimoku) | 2 indicators/chart, 1 chart/tab, **daily-only replay**, ads, ratings show *current/past state* (no predictions or news) | Quick manual multi-TF confluence check |
+| **altFINS Free API / Basic** | `$0` — **1,000 credits/mo**, 30 req/min, 150+ indicators, 130+ signals, 26 AI chart patterns, **free MCP server** | Only **1 month of history** (no multi-year recall); credits burn per symbol | Connecting an external LLM via MCP on demand |
+| **Danelfin Free** | `$0` — **10 stock/ETF reports/mo** (Technical + Fundamental + Sentiment AI score), top-10 lists, 1 portfolio (5 tickers) | Stocks & ETFs only (no crypto); **~3-month horizon** | Longer-term US/EU equity screening |
+| **Tickeron Beginner** | `$0` — basic portfolio, limited pattern recognition, limited AI insights/scans | **No intraday AI Robots (5m/15m/60m)**, no Daily Signals | Previewing classical chart-pattern UI |
+| **AInvest (Aime)** | `$0` tiered plan — conversational AI stock & crypto analysis with backtest access | Advanced scanning/limits gated behind paid tiers | Quick conversational Q&A on tickers |
+| **Intellectia.AI** | Partial free tier — daily pre-market picks & technical analysis | Full real-time momentum alerts gated | Light daily stock research |
 
 ---
 
-## Addendum — 2026-12-02: merged, reconciled, and E-6 landed
+## 4. Paid Commercial Platforms (Reference Comparison)
 
-Everything above was written when PR #8 was open. It is kept as written, because
-a handoff that quietly rewrites itself is worthless. What changed since:
+| Platform | Approximate Pricing *(2026)* | Asset Coverage | Core Strength | Gap vs. Your Spec |
+|---|---|---|---|---|
+| **Tickeron** | `$60/yr` daily signals; `~$30–$90/mo` pattern/screener modules; `$80–$250+/mo` AI Robots | Stocks, ETFs, FX, Crypto | Classical chart pattern odds + `5m`/`15m`/`60m` AI Robots + Time Machine replay | Classical patterns only; no custom 11-TF StochRSI recall or deep news LLM |
+| **altFINS Paid / API** | From `~$20/mo` app; API: `Startup $99/mo`, `Standard $299/mo`, `Pro $699/mo` | 2,000+ crypto, 500 stocks, 25 FX | 150+ indicators, multi-TF screeners (`15m, 1h, 4h, 12h, 1d`), AI Trade Setups, MCP | Missing `5m/2h/8h/1w/1mo` setup intervals; no custom news-trained model |
+| **TrendSpider** | `~$52–$59/mo` annual (`~$82–$321/mo` monthly list); Sidekick AI add-on `$49–$349/mo` | Stocks, ETFs, FX, Crypto, Futures | Automated multi-TF technicals, 200+ indicators, bots, backtester | Rule-based TA confluence—not historical oscillator-shape recall or breaking-news ML |
+| **Trade Ideas (Holly AI)** | `$127/mo` Standard; `$254/mo` Premium (AI Signals) | **U.S. stocks only** | 70+ overnight-tested algorithms emitting live intraday setups (`1m–60m`) | No crypto/FX; Windows-centric; no LLM news comprehension |
+| **Kavout (Kai Score / InvestGPT)** | Custom enterprise/plan pricing | US stocks, ETFs, crypto (11,000+ instruments) | Institutional-grade quantitative daily scoring + `InvestGPT` | Daily scoring focus; custom pricing; no free tier |
+| **3Commas / Pionex** | Free tier / paid plans (Pionex built-in exchange bots) | Crypto | Turnkey 24/7 Grid/DCA/webhook execution | Not pattern-recall ML or news-interpreting AI |
+| **Santiment / LunarCrush** | Freemium / paid subscriptions | Crypto | Dedicated **social + on-chain + sentiment divergence** signals | Data/sentiment feed only—no multi-TF execution model |
+| **Token Metrics / Nansen** | Paid tiers | Crypto | AI coin ratings & narrative intelligence (`Token Metrics`); on-chain wallet tracking (`Nansen`) | Longer-term research / wallet flow, not 5m–4h indicator recall |
+| **Prospero.ai / Zen Ratings / VectorVest** | Freemium / subscription | Primarily US stocks/ETFs | Multi-factor AI/quant scoring, momentum & sentiment overlays | Equity swing/investing focus; no crypto or custom 11-TF oscillator recall |
+| **Horizon.Trade** | Custom (no free tier) | Growing (stocks) | End-to-end agentic workflow (monitoring → research → execution) | Custom access; not open-source or customizable at oscillator level |
 
-| Item | State |
-|---|---|
-| PR #8 (this project) | **merged** 2026-12-01 as `d87c77e`; the branch it names no longer exists |
-| PR #9 (the two October branches) | **merged** 2026-12-02 as `e0a9a76` — `opera-sync-export` and `binance-intel` now sit next to this project on the tip |
-| `E-6` session/`bars` module | **done** — [`src/bars.js`](src/bars.js), 32 tests, [write-up](docs/sessions-2026-12-02.md) |
-| `docs/conventions.md` §4 | "VWAP reset boundary" **closed** (public-formula + tests). Typical price and zero-volume stay `open-question` |
-| Tracking docs | reconciled: `P-3` was claiming a merged PR was `review`, `E-1` claimed 41 tests (91 before this session, 123 after), `U-10` said `none` for four shipped chart types |
-| Test count | **123**, from 91 |
+---
 
-The ordering advice in the addendum above still holds, minus one item:
+## 5. Open Datasets for Multi-Year Training (Free)
 
-1. **`E-3` is still first.** Nothing here is verified against anything external,
-   and the session layer does not change that — it decides *where a reset is*, not
-   whether a real chart resets there. A session spec is now a parameter you can
-   answer in one line (`{ continuous: true }` for crypto spot, an exchange window
-   for equities), which is what `E-6` bought.
-2. ~~`E-6`~~ — done. Its consumer is now a small step: give VWAP a session spec and
-   reset at `sessionResetIndex` rather than a second study, and answer `D-1`'s
-   daily-reset question the same way.
-3. `E-12` (new) — the 20 studies still live in `ui/src/indicators.js` while
-   `package.json` exports `src/index.js`. Extracting them is mechanical and
-   deliberately not bundled into `E-6`, because a refactor and a new module in one
-   diff hides both.
-4. `U-15` is unchanged: the chart's *content* is pixel-gated; the HTML/CSS chrome
-   around it has still never been seen by a human.
+* **OHLCV (all 11 timeframes: `1mo, 1w, 1d, 12h, 8h, 4h, 2h, 1h, 30m, 15m, 5m`):**
+  * **Binance Public Data (`data.binance.vision`)** — Spot & USD-M Futures bulk CSV/ZIP archives (note: Spot timestamps switched to microseconds on Jan 1, 2025).
+  * `tradecatlabs/binance-futures-ohlcv-2018-2026` (Hugging Face).
+* **News & Sentiment Datasets:**
+  * `maryamfakhari/crypto-news-coindesk-2020-2025` (HF, 229k rows — pair with Binance klines).
+  * `Zihan1004/FNSPID` (`arXiv:2402.06698`, >30 GB, daily US equities news + sentiment).
+  * `benstaf/nasdaq_2013_2023` + `benstaf/nasdaq_news_sentiment` + `benstaf/risk_nasdaq` (HF, pre-scored daily Nasdaq-100).
+  * `FinGPT/fingpt-forecaster-dow30-202305-202405` (HF, weekly Dow 30 prices + news).
+
+---
+
+## 6. Recommended Starting Paths
+
+1. **Zero-Cost, Zero-Code Preview:**
+   **TradingView Free** (multi-TF summary ratings) + **altFINS Free MCP** (`1,000` credits/mo) + **free-tier LLM chat** (manual news summary on major moves only).
+2. **Best $0 Automated Build (Matches ~90% of Your Spec):**
+   **Freqtrade + FreqAI** (multi-TF + correlated pairs + `DI_values` similarity confidence in `dry-run` mode) + optional **STUMPY/FAISS** per-timeframe StochRSI pattern-recall feature + **local Ollama LLM** (or API) triggered *only* on deduplicated breaking news.
+3. **Best Equities/Multi-Asset $0 Research Path:**
+   **QuantConnect LEAN** (free cloud backtesting) or **Microsoft Qlib** + **TauricResearch/TradingAgents** (on Ollama/BYOK) for deep narrative/news research.
+
+---
+
+### Research Caveats
+* Pricing snapshots for commercial platforms (`TrendSpider`, `altFINS`, `Tickeron`, `Trade Ideas`) reflect 2026 published/promo pages and can change at checkout.
+* Backtest/marketing returns reported by vendors or academic papers (e.g., `FinRL_DeepSeek`, `Tickeron`, `Janus-Q`) vary sharply after realistic fees, spread, and slippage. Always verify via `dry-run` / paper trading first.
