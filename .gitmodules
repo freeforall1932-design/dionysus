@@ -1,0 +1,3 @@
+[submodule "kazusa"]
+	path = workbench/projects/kazusa/upstream
+	url = https://github.com/f1yingbanana/kazusa.git

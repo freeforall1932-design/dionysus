@@ -43,6 +43,21 @@ view-only Google Drive/Docs/Classroom PDFs, shipped as a desktop userscript, a
 extension, with tests and a measured comparison against the eight collected
 scripts it merges. See `workbench/projects/gdrive-pdf-rescue/README.md`.
 
+## Kazusa project and migration handoff
+
+`workbench/projects/kazusa/` is the Kazusa project folder. Its `upstream/`
+submodule points to `https://github.com/f1yingbanana/kazusa.git`, pinned to
+`158ef70454b8beaa323fa1bcc02884b465de5d8a`. Initialize it with
+`git submodule update --init --recursive`; no Kazusa application or live provider
+call is required for the research handoff. See
+`workbench/projects/kazusa/README.md` for the project entry point.
+
+The former local redraw project and its workflow were removed because the source
+was migrated to `freeforall1932-design/koboldcpp` and the redraw endpoint to
+`freeforall1932-design/nh-dw-2.0`. The dated Kazusa audits, including the redraw
+migration evidence and remaining verification limits, are in
+`workbench/research/`.
+
 ## Source of truth and policy
 
 - Root `skills/` is the live reusable catalog here. Test fixes here; promote a
