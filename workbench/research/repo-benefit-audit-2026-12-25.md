@@ -1,9 +1,8 @@
-# Which repositories need or can benefit from the three Drive markdowns?
+# Which project fits each of the three Drive markdowns?
 
 **Question.** The owner supplied three Google Drive markdowns — a REAL-Video-Enhancer
 Colab/Kaggle runbook, an Oracle A1 LiteLLM + Redis + Postgres configuration, and a
-consolidated agent handoff report — and asked which of the repositories in
-`freeforall1932-design` need or can benefit from them.
+consolidated agent handoff report — and asked **which project fits each one**.
 
 **Method.** All **62** repositories under the owner were enumerated and read: each
 repository's full file tree was fetched, then the trees were screened for the three
@@ -14,8 +13,37 @@ the LiteLLM pin research, the generated router config, Kazusa's provider layer,
 VoiceStudio's retime service, the SD.cpp upscaler tree, and the commit authorship of
 every repository.
 
-**Date:** 2026-12-25 · **Surveyed:** 62 repositories · **Outcome:** 2 repositories get a
-prepared change, 4 more have a real but unclaimed fit, 56 have no fit.
+**Date:** 2026-12-25 · **Surveyed:** 62 repositories
+
+---
+
+## 0. The answer
+
+| Drive file | Fits this project | How | Why that one |
+|---|---|---|---|
+| `REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` | **`freeforall1932-design/koboldcpp`** | **new top-level folder** `real-video-enhancer/`, beside `redraw-harness/`, `manga-translator/`, `library-app/` | It already upscales video — SD.cpp ships five upscalers (`esrgan.hpp`, `flash_vsr.hpp` + three latent) with `pipeline/video_upscale.cpp` — but has **no frame interpolation at all**. The plan fills exactly that gap, and its anime weights suit this repo's own 2D art projects |
+| `Oracle A1 LiteLLM + Redis + Postgres Configuration (v2).md` | **`freeforall1932-design/odysseus-fork-but-api-dev`** | **existing structure**: a `docs/` page + a `WORKLIST.md` track — *no new folder* | It already owns the LiteLLM story: `docs/LITELLM_PIN_RESEARCH.md`, `docs/KEY_POOL.md`, the generated `config/hermes_models.yaml` router config. The gateway's virtual-key / budget / rate-limit model is the deployment half of the key-pool work already in flight |
+| `Consolidated Agent Handoff Report (v2).md` | **no application repository — it fits this research page** | stays a dated page here; its *rules* travel into the two above | It is a record of decisions and rejections (hard constraints, do-not-re-propose list, Colab/Kaggle/Oracle survey, backlog), not a procedure. Filing it in an application repo would make it look current when it is dated. The account-separation and cloud-only rules it carries belong in the other two |
+
+**Where they sit in Dionysus meanwhile** (staged for the migration, not applied to
+another repository):
+
+| Drive file | Dionysus home |
+|---|---|
+| the RVE plan | `workbench/projects/real-video-enhancer/` (new project folder) |
+| the LiteLLM config | `workbench/projects/litellm-gateway/` (new project folder) |
+| the handoff report | `workbench/research/cloud-video-llm-gateway-handoff-2026-12-25.md` (research page) |
+
+**The fit decisions that were considered and rejected**, so they are not re-litigated:
+
+| Rejected home | Why not |
+|---|---|
+| `kobold-cli` (dionysus) for the RVE plan | it is a Colab *inference* endpoint for the AI team — a source search finds **zero** video, upscale or interpolation surface. Shared platform, unrelated domain |
+| `foreign-dub-foundation` (dionysus) for the RVE plan | it translates subtitles and interprets speech; its ffmpeg/frame mentions are about muxing dubbed audio into a video, not enhancing frames. At most a *consumer* of an enhanced source video |
+| `nh-dw-2.0` for the RVE plan | it is the redraw *endpoint* — a browser extension plus an offline site-capture/library indexer. No video pipeline |
+| `koboldcpp` for the LiteLLM config | it is an inference server, not an API gateway; there is no key pool, budget or virtual-key layer to extend |
+| `kazusa-fork` for the LiteLLM config | it is a *consumer* of the gateway, not its home: its provider layer stores a custom provider's **address** on the key's auth profile, which is exactly what an OpenAI-compatible gateway endpoint plugs into. It also has zero owner commits |
+| `chatbox` / `SillyTavern` for the LiteLLM config | both are clients that could *point at* a gateway; neither hosts one |
 
 ---
 
@@ -23,9 +51,9 @@ prepared change, 4 more have a real but unclaimed fit, 56 have no fit.
 
 | | Repositories | Fit |
 |---|---|---|
-| **Change prepared and verified** | `odysseus-fork-but-api-dev`, `koboldcpp` | Real and verified from source |
-| **Real fit, but not the owner's work** | `kazusa-fork`, `VoiceStudio`, `chatbox`, `universal-modder` | Technically real; the owner has no commits there |
-| **No fit** | the other 56 | Checked and dismissed, with the reason |
+| **Fit, confirmed from source** | `koboldcpp` (RVE plan), `odysseus-fork-but-api-dev` (LiteLLM config) | the two answers in §0 |
+| **Fit, but the owner has no commits there** | `kazusa-fork`, `VoiceStudio`, `chatbox`, `universal-modder` | technically real; an upstream mirror, so it would be a PR to someone else's project |
+| **No fit** | the other 56 | checked and dismissed, with the reason |
 
 The decisive filter was **commit authorship**. A fork with zero owner commits is an
 upstream mirror: putting the owner's material there is a pull request to someone
@@ -65,7 +93,7 @@ markdown:
    hand-maintained on another host. Conflating them is the obvious mistake, so the
    boundary is documented in both the doc and a guard task (F5).
 
-**Prepared change:** `workbench/projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/` —
+**Staged for that project:** `workbench/projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/` —
 a folder named after the Drive file it comes from. It holds the `git format-patch`
 (so the commit message survives `git am`), the **final-state tree** of all four
 destination files at their destination paths, `drop-in/APPLY.md`, and
@@ -99,14 +127,14 @@ Two further connections are specific to this repo rather than generic:
   folder (`redraw-harness/`, `manga-translator/`, `library-app/`) with `README.md`,
   `PLAN.md`, `BACKLOG.md`, `RESEARCH.md`, a `config.example.json`, and a CI workflow.
 
-**Prepared change:** `workbench/projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/` —
+**Staged for that project:** `workbench/projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/` —
 a folder named after the Drive file it comes from. It holds the `git format-patch`
 (so the commit message survives `git am`), the **final-state tree** of all three
 destination files at their destination paths, `drop-in/APPLY.md`, and
 `drop-in/MANIFEST.sha256`. Verified end-to-end on 2026-12-25: a fresh clone of
 `concedo` (`1c314e9`) + `git am` of the patch reproduces the stored tree exactly.
 
-### The handoff report ← no repository change, by design
+### The handoff report ← fits no application repository, by design
 
 The consolidated report has **no target repository**, and that is a decision rather
 than a gap. It is a dated record of what was decided and what was rejected, so it
