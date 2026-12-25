@@ -199,6 +199,39 @@
 </div>
 
 <script>
+// Optional bearer token for non-loopback deployments. The fragment is removed
+// before any request is made; only an Authorization header carries the token.
+let magnetGuiToken = "";
+try {
+  magnetGuiToken = sessionStorage.getItem("magnet-gui.token") || "";
+  const supplied = new URLSearchParams(location.hash.replace(/^#/, "")).get("token");
+  if (supplied) {
+    magnetGuiToken = supplied;
+    sessionStorage.setItem("magnet-gui.token", magnetGuiToken);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+} catch (_) {}
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const send = () => {
+    const url = typeof input === "string" ? input : input.url;
+    if (!magnetGuiToken || !url.startsWith("/api/")) return nativeFetch(input, init);
+    const headers = new Headers(init.headers || {});
+    headers.set("Authorization", `Bearer ${magnetGuiToken}`);
+    return nativeFetch(input, { ...init, headers });
+  };
+  let response = await send();
+  if (response.status === 401 && !magnetGuiToken && typeof window.prompt === "function") {
+    const entered = window.prompt("Magnet GUI API token:");
+    if (entered) {
+      magnetGuiToken = entered;
+      try { sessionStorage.setItem("magnet-gui.token", magnetGuiToken); } catch (_) {}
+      response = await send();
+    }
+  }
+  return response;
+};
+
 const $ = (id) => document.getElementById(id);
 let picked = [];      // {name, b64}
 let last = null;      // last extract result

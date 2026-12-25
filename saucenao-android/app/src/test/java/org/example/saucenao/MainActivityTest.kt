@@ -1,6 +1,7 @@
 package org.example.saucenao
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
@@ -18,6 +19,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class MainActivityTest {
+    @Test
+    fun restoredImagesRequireAContentDocumentUri() {
+        assertTrue(MainActivity.isRestorableImageUri(Uri.parse("content://media/images/1")))
+        assertFalse(MainActivity.isRestorableImageUri(Uri.parse("file:///tmp/private.jpg")))
+        assertFalse(MainActivity.isRestorableImageUri(Uri.parse("content:///missing-authority")))
+        assertFalse(MainActivity.isRestorableImageUri(Uri.parse("https://example.com/image.jpg")))
+    }
+
     @Test
     fun launchHasNoSelectedImageAndRequiresAnExplicitSearchAction() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

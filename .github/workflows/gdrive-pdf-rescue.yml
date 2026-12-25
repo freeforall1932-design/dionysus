@@ -1,0 +1,43 @@
+name: gdrive-pdf-rescue-tests
+
+# The source tree currently has unit tests and strict type checking, but its
+# documented build/build.mjs and extension sources are absent. Do not call the
+# release smoke test green until those sources are restored; see SWEEP_AUDIT.md.
+on:
+  push:
+    paths:
+      - "workbench/projects/gdrive-pdf-rescue/**"
+      - ".github/workflows/gdrive-pdf-rescue.yml"
+  pull_request:
+    paths:
+      - "workbench/projects/gdrive-pdf-rescue/**"
+      - ".github/workflows/gdrive-pdf-rescue.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-and-types:
+    name: Unit tests and strict TypeScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: workbench/projects/gdrive-pdf-rescue
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+      - name: Strict TypeScript check
+        run: npx tsc -p tsconfig.json --noEmit

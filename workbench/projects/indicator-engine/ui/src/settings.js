@@ -1,10 +1,8 @@
 // settings.js — the study settings dialog, generated from the indicator schema.
 //
-// This is the Path-B feature you asked to rebuild instead of licence: TradingView's
-// dialog is proprietary; the *idea* (a modal built from an input schema) is not.
-// Ours reads INDICATORS[id].inputs, so adding an input to an indicator adds a
-// control here with no extra code — and the same schema can later drive probes
-// and specs (schemas/spec.schema.json has the matching shape).
+// The dialog is built with DOM APIs rather than HTML strings: saved settings and
+// schema labels are data, not markup. This keeps imported/localStorage values
+// from becoming elements or event handlers.
 
 /** Rich input descriptors per indicator, layered over the bare defaults. */
 const INPUT_META = {
@@ -23,87 +21,150 @@ const INPUT_META = {
 };
 
 export function inputsFor(id, def) {
-  return Object.entries(def.defaults).map(([key, value]) => {
+  return Object.entries(def.defaults || {}).map(([key, value]) => {
     const meta = INPUT_META[key] ?? { title: key, type: typeof value === "number" ? "float" : "string" };
     return { id: key, value, ...meta };
   });
 }
 
 /**
+ * Return only settings accepted by the study schema. Persisted JSON and imports
+ * are untrusted: bad types fall back to defaults, numbers are bounded, and enum
+ * values cannot escape the choices offered by the editor.
+ */
+export function normalizeSettings(def, settings) {
+  const normalized = { ...def.defaults };
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return normalized;
+  for (const input of inputsFor(def.label, def)) {
+    if (!Object.hasOwn(settings, input.id)) continue;
+    const value = settings[input.id];
+    if (input.type === "enum") {
+      if (input.options?.includes(value)) normalized[input.id] = value;
+    } else if (input.type === "integer" || input.type === "float") {
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      const bounded = Math.min(input.max ?? Infinity, Math.max(input.min ?? -Infinity, value));
+      normalized[input.id] = input.type === "integer" ? Math.round(bounded) : bounded;
+    }
+  }
+  return normalized;
+}
+
+function button(label, className = "") {
+  const node = document.createElement("button");
+  node.textContent = label;
+  if (className) node.className = className;
+  return node;
+}
+
+/**
  * Open a modal editor for one indicator instance.
- * @param {object} args { def, settings, onApply, onReset, onRemove }
+ * @param {object} args { def, settings, onApply, onRemove }
  */
 export function openSettings({ def, settings, onApply, onRemove }) {
   closeSettings();
-  const inputs = inputsFor(def.label, def).map((i) => ({ ...i, value: settings[i.id] ?? i.value }));
+  const inputs = inputsFor(def.label, def).map((i) => ({ ...i, value: (settings || {})[i.id] ?? i.value }));
 
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay";
   overlay.id = "settings-modal";
-  overlay.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true" aria-label="${def.full} settings">
-      <header>
-        <h2>${def.full}</h2>
-        <button class="x" data-close aria-label="close">×</button>
-      </header>
-      <div class="body">
-        ${inputs.map((i) => field(i)).join("")}
-      </div>
-      <footer>
-        <button data-remove class="danger">Remove study</button>
-        <span class="spacer"></span>
-        <button data-close>Cancel</button>
-        <button data-apply class="primary">Apply</button>
-      </footer>
-    </div>`;
+  const modal = document.createElement("div");
+  modal.className = "modal";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-label", `${def.full} settings`);
 
-  document.body.appendChild(overlay);
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay || e.target.closest("[data-close]")) closeSettings();
-    if (e.target.closest("[data-remove]")) { onRemove(); closeSettings(); }
-    if (e.target.closest("[data-apply]")) {
+  const header = document.createElement("header");
+  const heading = document.createElement("h2");
+  heading.textContent = def.full;
+  const close = button("×", "x");
+  close.dataset.close = "";
+  close.setAttribute("aria-label", "close");
+  header.append(heading, close);
+
+  const body = document.createElement("div");
+  body.className = "body";
+  for (const input of inputs) body.append(field(input));
+
+  const footer = document.createElement("footer");
+  const remove = button("Remove study", "danger");
+  remove.dataset.remove = "";
+  const spacer = document.createElement("span");
+  spacer.className = "spacer";
+  const cancel = button("Cancel");
+  cancel.dataset.close = "";
+  const apply = button("Apply", "primary");
+  apply.dataset.apply = "";
+  footer.append(remove, spacer, cancel, apply);
+  modal.append(header, body, footer);
+  overlay.append(modal);
+  document.body.append(overlay);
+
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay || event.target.closest?.("[data-close]")) closeSettings();
+    if (event.target.closest?.("[data-remove]")) { onRemove?.(); closeSettings(); }
+    if (event.target.closest?.("[data-apply]")) {
       onApply(readValues(overlay, inputs));
       closeSettings();
     }
   });
   overlay.querySelector("input,select")?.focus();
-  overlay.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeSettings();
-    if (e.key === "Enter" && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) {
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeSettings();
+    if (event.key === "Enter" && (event.target.tagName === "INPUT" || event.target.tagName === "SELECT")) {
       onApply(readValues(overlay, inputs));
       closeSettings();
     }
   });
 }
 
-function field(i) {
-  if (i.type === "enum") {
-    return `<label class="field"><span>${i.title}</span>
-      <select name="${i.id}">${i.options.map((o) => `<option ${o === i.value ? "selected" : ""}>${o}</option>`).join("")}</select>
-    </label>`;
+function field(input) {
+  const label = document.createElement("label");
+  label.className = "field";
+  const title = document.createElement("span");
+  title.textContent = input.title;
+  label.append(title);
+
+  if (input.type === "enum") {
+    const select = document.createElement("select");
+    select.name = input.id;
+    for (const value of input.options || []) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      option.selected = String(value) === String(input.value);
+      select.append(option);
+    }
+    label.append(select);
+    return label;
   }
-  const kind = i.type === "integer" ? "number" : "number";
-  return `<label class="field"><span>${i.title}</span>
-    <input name="${i.id}" type="${kind}" value="${i.value}"
-      ${i.min !== undefined ? `min="${i.min}"` : ""} ${i.max !== undefined ? `max="${i.max}"` : ""}
-      step="${i.step ?? (i.type === "integer" ? 1 : 0.1)}">
-    <em>${i.type}</em>
-  </label>`;
+
+  const control = document.createElement("input");
+  control.name = input.id;
+  control.type = "number";
+  control.value = String(input.value ?? "");
+  if (input.min !== undefined) control.min = String(input.min);
+  if (input.max !== undefined) control.max = String(input.max);
+  control.step = String(input.step ?? (input.type === "integer" ? 1 : 0.1));
+  const kind = document.createElement("em");
+  kind.textContent = input.type;
+  label.append(control, kind);
+  return label;
 }
 
 function readValues(overlay, inputs) {
   const out = {};
-  for (const i of inputs) {
-    const el = overlay.querySelector(`[name="${i.id}"]`);
+  const controls = [...overlay.querySelectorAll("[name]")];
+  for (const input of inputs) {
+    const el = controls.find((node) => node.name === input.id);
     if (!el) continue;
-    if (i.type === "integer") {
-      const v = Math.round(Number(el.value));
-      out[i.id] = Number.isFinite(v) ? Math.min(i.max ?? Infinity, Math.max(i.min ?? -Infinity, v)) : i.value;
-    } else if (i.type === "float") {
-      const v = Number(el.value);
-      out[i.id] = Number.isFinite(v) ? Math.min(i.max ?? Infinity, Math.max(i.min ?? -Infinity, v)) : i.value;
+    if (input.type === "integer") {
+      const value = Math.round(Number(el.value));
+      out[input.id] = Number.isFinite(value) ? Math.min(input.max ?? Infinity, Math.max(input.min ?? -Infinity, value)) : input.value;
+    } else if (input.type === "float") {
+      const value = Number(el.value);
+      out[input.id] = Number.isFinite(value) ? Math.min(input.max ?? Infinity, Math.max(input.min ?? -Infinity, value)) : input.value;
     } else {
-      out[i.id] = el.value;
+      out[input.id] = el.value;
     }
   }
   return out;

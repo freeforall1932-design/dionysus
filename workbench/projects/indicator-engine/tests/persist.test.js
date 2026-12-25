@@ -73,3 +73,26 @@ test("import drops entries that are not studies", () => {
   const text = JSON.stringify({ version: 1, studies: [{ id: "ema", settings: {} }, { id: null }] });
   assert.deepEqual(importStudies(text), [{ id: "ema", settings: {} }]);
 });
+
+test("malformed persisted presets are discarded instead of reaching the UI", () => {
+  localStorage.setItem("indicator-engine.v1", JSON.stringify({
+    version: 1, last: "not-an-object",
+    studies: [{ id: "ema", settings: [] }, null],
+    presets: { bad: "not-an-array", alsoBad: [null, { id: 4 }], good: [{ id: "rsi", settings: { length: 21 } }] },
+  }));
+  const state = loadState();
+  assert.equal(state.last, null);
+  assert.deepEqual(state.studies, []);
+  assert.deepEqual(state.presets, { alsoBad: [], good: [{ id: "rsi", settings: { length: 21 } }] });
+  assert.deepEqual(loadPreset("good"), [{ id: "rsi", settings: { length: 21 } }]);
+  assert.deepEqual(loadPreset("alsoBad"), []);
+  assert.equal(loadPreset("bad"), null);
+});
+
+test("preset names cannot mutate the preset dictionary prototype", () => {
+  clearState();
+  assert.ok(savePreset("__proto__", [{ id: "ema", settings: { length: 8 } }]));
+  assert.deepEqual(listPresets(), ["__proto__"]);
+  assert.deepEqual(loadPreset("__proto__"), [{ id: "ema", settings: { length: 8 } }]);
+  assert.equal({}.length, undefined);
+});

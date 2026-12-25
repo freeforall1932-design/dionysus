@@ -1,0 +1,39 @@
+name: web-archive
+
+on:
+  push:
+    paths:
+      - "web-archive/**"
+      - ".github/workflows/web-archive.yml"
+  pull_request:
+    paths:
+      - "web-archive/**"
+      - ".github/workflows/web-archive.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-tests:
+    name: Compile and run offline security/crawl tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web-archive
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Byte-compile
+        run: python3 -m compileall -q crawler.py server.py utils.py tests
+      - name: Offline security and crawl regressions
+        run: python3 -m unittest discover -s tests -v
+      - name: Launcher syntax
+        run: bash -n run.sh

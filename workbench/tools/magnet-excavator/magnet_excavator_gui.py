@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hmac
+import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -27,6 +30,7 @@ import urllib.parse
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -35,6 +39,83 @@ import magnet_excavator as mx  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "gui.html")
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_TOTAL_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_FILES = 100
+MAX_PATHS = 100
+MAX_URLS = 20
+MAX_MAGNETS = 10_000
+MAX_JOBS = 64
+
+
+def _loopback_host(host: str) -> bool:
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _private_ip(value: str) -> bool:
+    try:
+        return not ipaddress.ip_address(value).is_global
+    except ValueError:
+        return True
+
+
+def _private_host(hostname: str) -> bool:
+    name = hostname.lower().rstrip(".")
+    if name == "localhost" or name.endswith((".localhost", ".local", ".internal")):
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        pass
+    else:
+        return _private_ip(name)
+    try:
+        addresses = socket.getaddrinfo(name, None, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        # An unresolved hostname is not a safe SSRF target.
+        return True
+    return any(_private_ip(info[4][0]) for info in addresses)
+
+
+def validate_http_url(value: object, allow_private: bool = True) -> str:
+    """Validate an outbound HTTP URL before it reaches urllib."""
+    url = str(value or "").strip()
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError("only absolute HTTP(S) URLs are allowed")
+    if parsed.username or parsed.password:
+        raise ValueError("credentials in URLs are not allowed")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("invalid URL port") from exc
+    if ".." in parsed.path.split("/"):
+        raise ValueError("URL traversal components are not allowed")
+    if not allow_private and _private_host(parsed.hostname):
+        raise ValueError("private, loopback, link-local, or unresolved hosts are not allowed")
+    return url
+
+
+def validate_qbt_host(value: object, allow_private: bool = True) -> str:
+    host = validate_http_url(value, allow_private=allow_private).rstrip("/")
+    parsed = urllib.parse.urlparse(host)
+    if parsed.query or parsed.fragment:
+        raise ValueError("qBittorrent host cannot contain a query or fragment")
+    return host
+
+
+def validate_allowed_path(value: object, roots: list[str] | tuple[str, ...]) -> str:
+    """Resolve a path and require it to remain below an explicit allowed root."""
+    candidate = Path(str(value or "")).expanduser().resolve()
+    for root in roots:
+        root_path = Path(root).expanduser().resolve()
+        if candidate.is_relative_to(root_path):
+            return str(candidate)
+    raise ValueError("path is outside the configured allowed roots")
 
 
 def record_to_dict(m: mx.Magnet, bare: bool, strip: bool, hints: bool = False) -> dict:
@@ -68,6 +149,24 @@ def record_to_dict(m: mx.Magnet, bare: bool, strip: bool, hints: bool = False) -
 
 def process(files: list[dict], paths: list[str], options: dict) -> dict:
     """Run the same pipeline the CLI runs, over uploaded bytes and/or disk paths."""
+    if not isinstance(files, list) or not isinstance(paths, list) or not isinstance(options, dict):
+        raise ValueError("files and paths must be lists; options must be an object")
+    if len(files) > MAX_FILES or len(paths) > MAX_PATHS:
+        raise ValueError("too many input sources")
+    if any(not isinstance(item, dict) for item in files):
+        raise ValueError("each uploaded file must be an object")
+    if any(not isinstance(item, (str, os.PathLike)) for item in paths):
+        raise ValueError("paths must contain strings")
+    urls = options.get("urls") or []
+    if not isinstance(urls, list) or len(urls) > MAX_URLS:
+        raise ValueError("urls must be a list with at most 20 entries")
+    options = dict(options)
+    options["urls"] = urls
+    allow_private = bool(options.get("_allow_private_urls", True))
+
+    def url_validator(target: str) -> str:
+        return validate_http_url(target, allow_private=allow_private)
+
     bare = bool(options.get("bare"))
     hints = bool(options.get("hints"))
     strip = bool(options.get("strip_trackers"))
@@ -116,17 +215,28 @@ def process(files: list[dict], paths: list[str], options: dict) -> dict:
         entry["bytes"] = sum(m.size for m in local.values() if m.size is not None)
         sources.append(entry)
 
+    decoded_total = 0
     for f in files:
         name = f.get("name") or "<upload>"
+        encoded = str(f.get("b64", ""))
+        if len(encoded) > (MAX_UPLOAD_BYTES * 4 // 3) + 4:
+            errors.append(f"{name}: larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB limit")
+            continue
         try:
-            blob = base64.b64decode(f.get("b64", ""), validate=False)
+            blob = base64.b64decode(encoded, validate=False)
         except Exception:  # noqa: BLE001 - malformed upload should not kill the run
             errors.append(f"{name}: could not decode upload")
             continue
         if len(blob) > MAX_UPLOAD_BYTES:
             errors.append(f"{name}: larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB limit")
             continue
-        absorb([mx.decode_bytes(blob)], name)
+        decoded_total += len(blob)
+        if decoded_total > MAX_TOTAL_UPLOAD_BYTES:
+            raise ValueError("total uploaded bytes exceed the 64 MiB limit")
+        try:
+            absorb([mx.decode_bytes(blob, max_bytes=MAX_UPLOAD_BYTES)], name)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{name}: {exc}")
 
     only_ext = None
     ext = options.get("ext")
@@ -135,25 +245,42 @@ def process(files: list[dict], paths: list[str], options: dict) -> dict:
 
     cap = options.get("max_file_size")
     cap = mx.parse_size(str(cap)) if cap else None
+    if cap is not None and cap < 0:
+        raise ValueError("max_file_size cannot be negative")
 
     for path in paths:
         for expanded in mx.collect_paths([path], only_ext, cap):
             if expanded == "-":
                 continue
             try:
-                absorb(mx.iter_text_chunks(expanded), expanded)
-            except OSError as exc:
+                if cap is not None and os.path.getsize(expanded) > cap:
+                    errors.append(f"{expanded}: file exceeds max_file_size")
+                    continue
+                absorb(
+                    mx.iter_text_chunks(
+                        expanded, max_bytes=cap if cap is not None else MAX_UPLOAD_BYTES
+                    ),
+                    expanded,
+                )
+            except (OSError, ValueError) as exc:
                 errors.append(f"{expanded}: {exc}")
 
-    for url in options.get("urls") or []:
-        url = (url or "").strip()
+    timeout = float(options.get("timeout", 20) or 20)
+    if not 0.1 <= timeout <= 120:
+        raise ValueError("timeout must be between 0.1 and 120 seconds")
+    for raw_url in urls:
+        if not isinstance(raw_url, str):
+            errors.append("URL entries must be strings")
+            continue
+        url = raw_url.strip()
         if not url:
             continue
         if not re.match(r"(?i)^https?://", url):
             errors.append(f"{url}: not an http(s) URL")
             continue
         try:
-            absorb(mx.fetch_chunks(url, float(options.get("timeout", 20) or 20)), url)
+            url = url_validator(url)
+            absorb(mx.fetch_chunks(url, timeout, url_validator=url_validator), url)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             errors.append(f"{url}: {exc}")
 
@@ -188,7 +315,9 @@ def process(files: list[dict], paths: list[str], options: dict) -> dict:
         except (TypeError, ValueError):
             cap = 5
         try:
-            trackers = mx.load_trackers(t_path or None, t_url or None)
+            trackers = mx.load_trackers(
+                t_path or None, t_url or None, url_validator=url_validator
+            )
             augmented = mx.augment_trackers(magnets, trackers, cap)
         except Exception as exc:  # noqa: BLE001 - a bad list must not lose the scan
             errors.append(f"could not load tracker list: {exc}")
@@ -313,11 +442,12 @@ def test_connection(cfg: dict) -> dict:
     wrong host or bad credentials. Reporting queue depth here also tells the
     user what max_active has to work with before they commit a big batch.
     """
+    cfg = _validated_add_config(cfg)
     client = mx.QBittorrent(
-        cfg.get("host", "http://localhost:8080"),
+        cfg["host"],
         cfg.get("username", ""),
         cfg.get("password", ""),
-        float(cfg.get("timeout", 20) or 20),
+        cfg["timeout"],
     )
     out = {"ok": True, "host": client.host, "logged_in": bool(client.sid)}
     # This call is the actual probe. A network failure must propagate so the
@@ -338,8 +468,39 @@ def test_connection(cfg: dict) -> dict:
     return out
 
 
+def _validated_add_config(cfg: dict) -> dict:
+    if not isinstance(cfg, dict):
+        raise ValueError("config must be an object")
+    cfg = dict(cfg)
+    cfg["host"] = validate_qbt_host(cfg.get("host", "http://localhost:8080"))
+    limits = {
+        "batch": (0, 0, 1000),
+        "max_active": (0, 0, 10_000),
+        "poll_interval": (30.0, 0.001, 3600.0),
+        "batch_delay": (0.0, 0.0, 300.0),
+        "timeout": (20.0, 0.1, 120.0),
+    }
+    for key, (default, minimum, maximum) in limits.items():
+        raw_value = cfg.get(key, default)
+        if raw_value is None or raw_value == "":
+            raw_value = default
+        try:
+            value = float(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid {key}") from exc
+        if not minimum <= value <= maximum:
+            raise ValueError(f"{key} must be between {minimum} and {maximum}")
+        cfg[key] = int(value) if key in ("batch", "max_active") else value
+    return cfg
+
+
 def start_add(cfg: dict, magnets: list[str]) -> dict:
-    """Kick off an add job and return its handle immediately."""
+    """Kick off a bounded add job and return its handle immediately."""
+    if not isinstance(magnets, list) or not magnets or len(magnets) > MAX_MAGNETS:
+        raise ValueError(f"magnets must contain 1 to {MAX_MAGNETS} entries")
+    if any(not isinstance(item, str) or not mx.classify(item) for item in magnets):
+        raise ValueError("every entry must be a valid magnet URI")
+    cfg = _validated_add_config(cfg)
     job = {
         "id": uuid.uuid4().hex[:12],
         "total": len(magnets),
@@ -352,8 +513,18 @@ def start_add(cfg: dict, magnets: list[str]) -> dict:
         "queue_aware": int(cfg.get("max_active", 0) or 0) > 0,
     }
     with JOBS_LOCK:
+        for key, value in list(JOBS.items()):
+            if value.get("done"):
+                del JOBS[key]
+        if len(JOBS) >= MAX_JOBS:
+            raise ValueError("background job queue is full")
         JOBS[job["id"]] = job
-    threading.Thread(target=_run_add, args=(job, cfg, magnets), daemon=True).start()
+    try:
+        threading.Thread(target=_run_add, args=(job, cfg, magnets), daemon=True).start()
+    except Exception:
+        with JOBS_LOCK:
+            JOBS.pop(job["id"], None)
+        raise
     return job_snapshot(job)
 
 
@@ -380,7 +551,52 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("empty or oversized request")
         return json.loads(self.rfile.read(length).decode("utf-8"))
 
+    def _check_auth(self) -> bool:
+        if urllib.parse.urlparse(self.path).path in ("/", "/index.html", "/healthz"):
+            return True
+        if not getattr(self.server, "require_auth", False):
+            return True
+        expected = str(getattr(self.server, "api_token", "") or "")
+        supplied = self.headers.get("Authorization", "")
+        if supplied.startswith("Bearer ") and hmac.compare_digest(supplied[7:], expected):
+            return True
+        self._json(401, {"error": "Authentication required"})
+        return False
+
+    def _secure_payload(self, path: str, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("JSON body must be an object")
+        payload = dict(payload)
+        if path == "/api/extract":
+            paths = payload.get("paths") or []
+            if not isinstance(paths, list):
+                raise ValueError("paths must be a list")
+            roots = getattr(self.server, "allowed_path_roots", [HERE])
+            payload["paths"] = [validate_allowed_path(item, roots) for item in paths]
+            options = dict(payload.get("options") or {})
+            urls = options.get("urls") or []
+            if not isinstance(urls, list):
+                raise ValueError("urls must be a list")
+            allow_private = bool(getattr(self.server, "allow_private_urls", True))
+            options["_allow_private_urls"] = allow_private
+            options["urls"] = [validate_http_url(item, allow_private) for item in urls]
+            if options.get("trackers_url"):
+                options["trackers_url"] = validate_http_url(options["trackers_url"], allow_private)
+            if options.get("trackers_path"):
+                options["trackers_path"] = validate_allowed_path(options["trackers_path"], roots)
+            payload["options"] = options
+        elif path in ("/api/add", "/api/test"):
+            config = dict(payload.get("config") or {})
+            config["host"] = validate_qbt_host(
+                config.get("host", "http://localhost:8080"),
+                allow_private=bool(getattr(self.server, "allow_private_qbt", True)),
+            )
+            payload["config"] = config
+        return payload
+
     def do_GET(self):
+        if not self._check_auth():
+            return
         if self.path in ("/", "/index.html"):
             try:
                 with open(PAGE, "rb") as fh:
@@ -402,6 +618,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
     def do_POST(self):
+        if not self._check_auth():
+            return
         try:
             payload = self._read_json()
         except (ValueError, json.JSONDecodeError) as exc:
@@ -409,7 +627,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            if self.path == "/api/extract":
+            path = urllib.parse.urlparse(self.path).path
+            payload = self._secure_payload(path, payload)
+            if path == "/api/extract":
                 self._json(
                     200,
                     process(
@@ -418,7 +638,7 @@ class Handler(BaseHTTPRequestHandler):
                         payload.get("options", {}),
                     ),
                 )
-            elif self.path == "/api/add":
+            elif path == "/api/add":
                 magnets = payload.get("magnets", [])
                 if not magnets:
                     self._json(400, {"error": "no magnets to add"})
@@ -427,10 +647,12 @@ class Handler(BaseHTTPRequestHandler):
                 # queue-aware feed can wait a long time for headroom and must
                 # not hold the request open.
                 self._json(200, start_add(payload.get("config", {}), magnets))
-            elif self.path == "/api/test":
+            elif path == "/api/test":
                 self._json(200, test_connection(payload.get("config", {})))
             else:
                 self._json(404, {"error": "not found"})
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
         except urllib.error.URLError as exc:
             self._json(502, {"error": f"could not reach qBittorrent: {exc}"})
         except RuntimeError as exc:
@@ -439,17 +661,57 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
 
 
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    allowed_path_roots: list[str] | None = None,
+    allow_private_urls: bool | None = None,
+) -> ThreadingHTTPServer:
+    require_auth = not _loopback_host(host)
+    token = os.environ.get("MAGNET_GUI_TOKEN", "")
+    if require_auth and not token:
+        raise ValueError("Non-loopback GUI serving requires MAGNET_GUI_TOKEN")
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.require_auth = require_auth
+    server.api_token = token
+    if allowed_path_roots is None:
+        raw_roots = os.environ.get("MAGNET_ALLOWED_PATHS", "")
+        allowed_path_roots = raw_roots.split(os.pathsep) if raw_roots else [HERE]
+    server.allowed_path_roots = allowed_path_roots
+    if allow_private_urls is None:
+        raw_private = os.environ.get(
+            "MAGNET_ALLOW_PRIVATE_URLS", "0" if require_auth else "1"
+        ).lower()
+        allow_private_urls = raw_private in ("1", "true", "yes", "on")
+    server.allow_private_urls = allow_private_urls
+    raw_qbt_private = os.environ.get(
+        "MAGNET_ALLOW_PRIVATE_QBT", "0" if require_auth else "1"
+    ).lower()
+    server.allow_private_qbt = raw_qbt_private in ("1", "true", "yes", "on")
+    return server
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Magnet Excavator GUI (local web app)")
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    ap.add_argument("--allow-path", action="append", default=[], help="allowed input root (repeatable)")
+    ap.add_argument("--allow-private-urls", action="store_true", help="allow loopback/private URL targets")
     args = ap.parse_args(argv)
 
     if not os.path.exists(PAGE):
         ap.error(f"cannot find {PAGE}")
 
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    try:
+        server = create_server(
+            args.host,
+            args.port,
+            allowed_path_roots=args.allow_path or None,
+            allow_private_urls=True if args.allow_private_urls else None,
+        )
+    except ValueError as exc:
+        ap.error(str(exc))
     url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}"
     print(f"Magnet Excavator GUI -> {url}", file=sys.stderr)
     print("Ctrl+C to stop", file=sys.stderr)

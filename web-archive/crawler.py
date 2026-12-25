@@ -35,6 +35,65 @@ APP_DIR = get_app_base_path()
 ARCHIVES_DIR = APP_DIR / "archives"
 BIN_DIR = APP_DIR / "bin"
 DB_PATH = ARCHIVES_DIR / "archive.db"
+CONFIG_PATH = APP_DIR / "config.json"
+MAX_FETCH_BYTES = 15 * 1024 * 1024
+JOB_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
+
+
+def load_config() -> dict[str, Any]:
+    """Read optional local defaults without making the app depend on them."""
+    try:
+        value = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+CONFIG = load_config()
+
+
+def public_options(options: dict[str, Any]) -> dict[str, Any]:
+    """Return options suitable for API responses and exported manifests."""
+    return {
+        key: value
+        for key, value in options.items()
+        if "cookie" not in key.lower()
+        and key.lower() not in {"authorization", "api_key", "apikey", "token"}
+    }
+
+
+def resolve_job_dir(job_id: str) -> Path:
+    """Resolve a generated job directory only when its database row exists."""
+    text = str(job_id)
+    if not JOB_ID_RE.fullmatch(text):
+        raise ValueError("invalid job id")
+    root = ARCHIVES_DIR.resolve()
+    candidate = (root / text).resolve()
+    if candidate.parent != root:
+        raise ValueError("job directory escapes archives root")
+    if not db_query("SELECT id FROM jobs WHERE id=?", (text,)):
+        raise FileNotFoundError("job not found")
+    return candidate
+
+
+def contained_job_file(job_id: str, relpath: str, require_db: bool = False) -> Path:
+    """Resolve a file below a job's files directory, rejecting symlink escapes."""
+    if require_db:
+        job_dir = resolve_job_dir(job_id)
+    else:
+        text = str(job_id)
+        if not JOB_ID_RE.fullmatch(text):
+            raise ValueError("invalid job id")
+        root = ARCHIVES_DIR.resolve()
+        job_dir = (root / text).resolve()
+        if job_dir.parent != root:
+            raise ValueError("job directory escapes archives root")
+    files_root = (job_dir / "files").resolve()
+    target = (files_root / relpath).resolve()
+    if not target.is_relative_to(files_root):
+        raise ValueError("file escapes job files directory")
+    return target
+
 
 USER_AGENT = (
     "Mozilla/5.0 (compatible; PortableWebArchive/1.0; +https://localhost/web-archive)"
@@ -150,6 +209,7 @@ def ensure_storage() -> None:
         _ensure_column(conn, "jobs", "tags", "TEXT DEFAULT ''")
         _ensure_column(conn, "jobs", "engine", "TEXT DEFAULT 'python'")
         _ensure_column(conn, "pages", "text_excerpt", "TEXT DEFAULT ''")
+        _ensure_column(conn, "file_hashes", "job_id", "TEXT DEFAULT ''")
         conn.commit()
 
 
@@ -323,6 +383,26 @@ class LinkExtractor(html.parser.HTMLParser):
         return " ".join("".join(self.title_parts).split())[:180]
 
 
+def asset_matches_mode(url: str, content_type: str, mode: str) -> bool:
+    """Apply the archive's optional asset-type filter."""
+    normalized = str(mode or "all").lower().replace("-", "_")
+    if normalized in ("", "all"):
+        return True
+    if normalized in ("links_only", "links"):
+        return False
+    suffix = Path(urllib.parse.urlparse(url).path).suffix.lower()
+    ctype = content_type.lower()
+    if normalized in ("images", "image", "gif"):
+        return ctype.startswith("image/") or suffix in {".gif", ".png", ".jpg", ".jpeg", ".webp", ".svg"}
+    if normalized in ("videos", "video"):
+        return ctype.startswith("video/") or suffix in {".mp4", ".webm", ".mov", ".mkv"}
+    if normalized in ("audio",):
+        return ctype.startswith("audio/") or suffix in {".mp3", ".ogg", ".wav", ".m4a", ".flac"}
+    if normalized in ("archives", "archive"):
+        return suffix in {".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar"}
+    return False
+
+
 def safe_local_path(url: str, content_type: str = "", is_html: bool = False) -> str:
     """Map a URL to a clean, portable relative path inside files/."""
     parsed = urllib.parse.urlparse(url)
@@ -379,7 +459,8 @@ class CrawlManager:
     """Manages active background crawl jobs using a worker pool, pause/cancel events, and session state."""
 
     def __init__(self, max_workers: int | None = None) -> None:
-        workers = max_workers or max(1, int(os.environ.get("MAX_WORKERS", "3")))
+        configured_workers = int(os.environ.get("MAX_WORKERS", CONFIG.get("max_workers", 3)))
+        workers = max_workers or max(1, configured_workers)
         self._executor = ThreadPoolExecutor(max_workers=workers)
         self._futures: dict[str, Future[Any]] = {}
         self._cancel_flags: dict[str, threading.Event] = {}
@@ -390,10 +471,38 @@ class CrawlManager:
     def create_crawl_worker(self, engine: str):
         """Engine factory — returns the worker method for the requested engine."""
         registry = {
-            "python": self._run_crawl,
-            "wget": self._run_wget_crawl,
+            "python": self._run_crawl_guarded,
+            "wget": self._run_wget_crawl_guarded,
         }
         return registry.get(engine, self._run_crawl)
+
+    def _submit_job(
+        self,
+        job_id: str,
+        worker_fn,
+        args: tuple[Any, ...],
+        cancel_event: threading.Event,
+        pause_event: threading.Event,
+    ) -> Future[Any]:
+        """Submit a job and keep all failure paths out of the running state."""
+        try:
+            future = self._executor.submit(worker_fn, *args)
+        except Exception as exc:
+            db_exec(
+                "UPDATE jobs SET status='failed', finished_at=?, queued=0 WHERE id=?",
+                (time.time(), job_id),
+            )
+            add_log(job_id, "error", f"Could not start crawl: {exc}")
+            with self._lock:
+                self._cancel_flags.pop(job_id, None)
+                self._pause_flags.pop(job_id, None)
+                self._futures.pop(job_id, None)
+            raise
+        with self._lock:
+            self._cancel_flags[job_id] = cancel_event
+            self._pause_flags[job_id] = pause_event
+            self._futures[job_id] = future
+        return future
 
     def start_job(self, seed_url: str, options: dict[str, Any]) -> str:
         ensure_storage()
@@ -402,10 +511,21 @@ class CrawlManager:
             raise ValueError("Invalid URL")
         seed_url = norm
 
+        options = dict(options)
+        options.setdefault("engine", CONFIG.get("default_engine", "python"))
+        options.setdefault("max_depth", CONFIG.get("default_depth", 2))
+        options.setdefault("max_pages", CONFIG.get("default_max_pages", 30))
+        options.setdefault("delay_ms", CONFIG.get("default_delay_ms", 0))
+        options.setdefault("dedup", CONFIG.get("dedup_enabled", True))
         engine = options.get("engine", "python")
         if engine not in ("python", "wget"):
             engine = "python"
-        tags = (options.get("tags") or "").strip()
+        options["engine"] = engine
+        mode = str(options.get("mode", "all")).lower().replace("-", "_")
+        if mode not in {"all", "links_only", "links", "images", "image", "gif", "videos", "video", "audio", "archives", "archive"}:
+            raise ValueError("unknown asset filter mode")
+        options["mode"] = mode
+        tags = str(options.get("tags") or "").strip()
 
         job_id = time.strftime("%Y%m%d-%H%M%S") + "-" + hashlib.sha1(
             f"{seed_url}{time.time()}".encode()
@@ -425,12 +545,46 @@ class CrawlManager:
         cancel_event = threading.Event()
         pause_event = threading.Event()
         worker_fn = self.create_crawl_worker(engine)
-        future = self._executor.submit(worker_fn, job_id, seed_url, options, cancel_event, pause_event)
-        with self._lock:
-            self._cancel_flags[job_id] = cancel_event
-            self._pause_flags[job_id] = pause_event
-            self._futures[job_id] = future
+        self._submit_job(
+            job_id,
+            worker_fn,
+            (job_id, seed_url, options, cancel_event, pause_event),
+            cancel_event,
+            pause_event,
+        )
         return job_id
+
+    def _run_crawl_guarded(
+        self,
+        job_id: str,
+        seed_url: str,
+        options: dict[str, Any],
+        cancel_event: threading.Event,
+        pause_event: threading.Event,
+        initial_queue: list[tuple[str, int]] | None = None,
+        initial_visited: set[str] | None = None,
+    ) -> None:
+        """Keep initialization failures visible instead of leaving a job running."""
+        try:
+            self._run_crawl(
+                job_id,
+                seed_url,
+                options,
+                cancel_event,
+                pause_event,
+                initial_queue,
+                initial_visited,
+            )
+        except Exception as exc:
+            db_exec(
+                "UPDATE jobs SET status='failed', finished_at=?, queued=0 WHERE id=?",
+                (time.time(), job_id),
+            )
+            add_log(job_id, "error", f"Crawl crashed during startup: {exc}")
+            with self._lock:
+                self._cancel_flags.pop(job_id, None)
+                self._pause_flags.pop(job_id, None)
+                self._futures.pop(job_id, None)
 
     def pause_job(self, job_id: str) -> bool:
         with self._lock:
@@ -454,7 +608,11 @@ class CrawlManager:
 
     def resume_from_session(self, job_id: str) -> str | None:
         """Resume an interrupted Python crawl from archives/<job_id>/session.json."""
-        session_path = ARCHIVES_DIR / job_id / "session.json"
+        try:
+            job_dir = resolve_job_dir(job_id)
+        except (OSError, ValueError, FileNotFoundError):
+            return None
+        session_path = job_dir / "session.json"
         if not session_path.is_file():
             return None
         try:
@@ -462,15 +620,41 @@ class CrawlManager:
         except Exception:
             return None
         remaining = session.get("remaining_queue") or []
-        if not remaining:
+        if not isinstance(remaining, list) or not remaining or len(remaining) > 500:
             return None
         rows = db_query("SELECT seed_url, options_json FROM jobs WHERE id=?", (job_id,))
         if not rows:
             return None
         seed_url = rows[0]["seed_url"]
         options = json.loads(rows[0]["options_json"] or "{}")
-        initial_queue = [(u, int(d)) for u, d in remaining]
-        initial_visited = set(session.get("processed_urls") or [])
+        if not isinstance(options, dict):
+            return None
+        initial_queue: list[tuple[str, int]] = []
+        for item in remaining:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                return None
+            raw_url, raw_depth = item
+            if not isinstance(raw_url, str):
+                return None
+            parsed = urllib.parse.urlparse(raw_url)
+            if (
+                parsed.scheme not in ("http", "https")
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            ):
+                return None
+            try:
+                depth = int(raw_depth)
+            except (TypeError, ValueError):
+                return None
+            if not 0 <= depth <= 10:
+                return None
+            initial_queue.append((urllib.parse.urldefrag(raw_url)[0], depth))
+        processed = session.get("processed_urls") or []
+        if not isinstance(processed, list):
+            return None
+        initial_visited = {u for u in processed if isinstance(u, str)}
         # Remove queued URLs from visited so they actually get fetched
         for u, _ in initial_queue:
             initial_visited.discard(u)
@@ -479,24 +663,29 @@ class CrawlManager:
         pause_event = threading.Event()
         db_exec("UPDATE jobs SET status='running', finished_at=NULL WHERE id=?", (job_id,))
         add_log(job_id, "info", f"Resuming session with {len(initial_queue)} queued URL(s).")
-        future = self._executor.submit(
-            self._run_crawl,
+        self._submit_job(
             job_id,
-            seed_url,
-            options,
+            self._run_crawl_guarded,
+            (
+                job_id,
+                seed_url,
+                options,
+                cancel_event,
+                pause_event,
+                initial_queue,
+                initial_visited,
+            ),
             cancel_event,
             pause_event,
-            initial_queue,
-            initial_visited,
         )
-        with self._lock:
-            self._cancel_flags[job_id] = cancel_event
-            self._pause_flags[job_id] = pause_event
-            self._futures[job_id] = future
         return job_id
 
     def retry_failed(self, job_id: str) -> str | None:
         """Re-queue URLs that previously failed in this job."""
+        try:
+            resolve_job_dir(job_id)
+        except (OSError, ValueError, FileNotFoundError):
+            return None
         rows = db_query("SELECT seed_url, options_json FROM jobs WHERE id=?", (job_id,))
         if not rows:
             return None
@@ -526,20 +715,21 @@ class CrawlManager:
         pause_event = threading.Event()
         db_exec("UPDATE jobs SET status='running', finished_at=NULL WHERE id=?", (job_id,))
         add_log(job_id, "info", f"Retrying {len(failed_urls)} failed URL(s).")
-        future = self._executor.submit(
-            self._run_crawl,
+        self._submit_job(
             job_id,
-            seed_url,
-            retry_options,
+            self._run_crawl_guarded,
+            (
+                job_id,
+                seed_url,
+                retry_options,
+                cancel_event,
+                pause_event,
+                [(u, 0) for u in failed_urls],
+                set(),
+            ),
             cancel_event,
             pause_event,
-            [(u, 0) for u in failed_urls],
-            set(),
         )
-        with self._lock:
-            self._cancel_flags[job_id] = cancel_event
-            self._pause_flags[job_id] = pause_event
-            self._futures[job_id] = future
         return job_id
 
     def cancel_job(self, job_id: str) -> bool:
@@ -567,7 +757,9 @@ class CrawlManager:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             ctype = resp.headers.get("Content-Type", "")
             status = getattr(resp, "status", 200)
-            data = resp.read(15 * 1024 * 1024)
+            data = resp.read(MAX_FETCH_BYTES + 1)
+            if len(data) > MAX_FETCH_BYTES:
+                raise ValueError(f"response exceeds {MAX_FETCH_BYTES} byte limit")
             return data, ctype, status
 
     def _run_ytdlp(self, job_id: str, url: str, media_dir: Path) -> bool:
@@ -620,7 +812,7 @@ class CrawlManager:
         include_pattern = options.get("include_pattern", "")
         exclude_pattern = options.get("exclude_pattern", "")
 
-        job_dir = ARCHIVES_DIR / job_id
+        job_dir = resolve_job_dir(job_id)
         files_dir = job_dir / "files"
         media_dir = job_dir / "media"
 
@@ -688,7 +880,8 @@ class CrawlManager:
         seed_host = urllib.parse.urlparse(seed_url).netloc
 
         for file_path in sorted(files_dir.rglob("*")):
-            if not file_path.is_file():
+            resolved = file_path.resolve()
+            if not resolved.is_relative_to(files_dir.resolve()) or not resolved.is_file():
                 continue
             rel_path = file_path.relative_to(files_dir).as_posix()
             size = file_path.stat().st_size
@@ -734,7 +927,7 @@ class CrawlManager:
             "seed_url": seed_url,
             "title": job_title or seed_host,
             "engine": "wget",
-            "options": options,
+            "options": public_options(options),
             "pages_saved": pages_saved,
             "assets_saved": assets_saved,
             "media_saved": media_saved,
@@ -758,6 +951,28 @@ class CrawlManager:
             f"wget {final_status}: {pages_saved} pages, {assets_saved} assets, {media_saved} media.",
         )
 
+    def _run_wget_crawl_guarded(
+        self,
+        job_id: str,
+        seed_url: str,
+        options: dict[str, Any],
+        cancel_event: threading.Event,
+        pause_event: threading.Event,
+    ) -> None:
+        try:
+            self._run_wget_crawl(job_id, seed_url, options, cancel_event, pause_event)
+        except Exception as exc:
+            db_exec(
+                "UPDATE jobs SET status='failed', finished_at=?, queued=0 WHERE id=?",
+                (time.time(), job_id),
+            )
+            add_log(job_id, "error", f"wget crawl crashed during startup: {exc}")
+            with self._lock:
+                self._cancel_flags.pop(job_id, None)
+                self._pause_flags.pop(job_id, None)
+                self._futures.pop(job_id, None)
+                self._procs.pop(job_id, None)
+
     def _run_crawl(
         self,
         job_id: str,
@@ -765,6 +980,8 @@ class CrawlManager:
         options: dict[str, Any],
         cancel_event: threading.Event,
         pause_event: threading.Event,
+        initial_queue: list[tuple[str, int]] | None = None,
+        initial_visited: set[str] | None = None,
     ) -> None:
         max_depth = int(options.get("max_depth", 2))
         max_pages = int(options.get("max_pages", 30))
@@ -773,19 +990,24 @@ class CrawlManager:
         use_ytdlp = bool(options.get("use_ytdlp", False))
         include_pattern = options.get("include_pattern", "")
         exclude_pattern = options.get("exclude_pattern", "")
-        mode = options.get("mode", "all")
+        mode = str(options.get("mode", "all")).lower().replace("-", "_")
         min_size_bytes = max(0, int(options.get("min_size_kb", 0))) * 1024
         delay_sec = max(0, int(options.get("delay_ms", 0))) / 1000.0
         use_dedup = bool(options.get("dedup", True))
         seed_host = urllib.parse.urlparse(seed_url).netloc.lower()
+        seed_hostname = (urllib.parse.urlparse(seed_url).hostname or "").lower()
         cookie_header, _ = prepare_cookie_header(
             cookie_text=options.get("cookie_text", ""),
             app_dir=APP_DIR,
-            target_domain=seed_host,
+            target_domain=seed_hostname,
         )
-        job_dir = ARCHIVES_DIR / job_id
+        job_dir = resolve_job_dir(job_id)
         files_dir = job_dir / "files"
         media_dir = job_dir / "media"
+
+        def cookie_for_url(url: str) -> str:
+            host = (urllib.parse.urlparse(url).hostname or "").lower()
+            return cookie_header if host == seed_hostname else ""
 
         queue: collections.deque[tuple[str, int]] = collections.deque(
             initial_queue if initial_queue is not None else [(seed_url, 0)]
@@ -830,7 +1052,7 @@ class CrawlManager:
                     time.sleep(delay_sec)
 
                 try:
-                    data, ctype, status = self._fetch(url, cookie_header=cookie_header)
+                    data, ctype, status = self._fetch(url, cookie_header=cookie_for_url(url))
                 except Exception as exc:
                     errors += 1
                     add_log(job_id, "error", f"Failed {url}: {exc}")
@@ -868,36 +1090,60 @@ class CrawlManager:
                     html_files_to_rewrite.append((url, rel_path, full_path))
                     add_log(job_id, "info", f"[d={depth}] Saved page: {url}")
 
-                    if save_assets and mode != "links_only":
+                    if save_assets and mode not in ("links_only", "links"):
                         for asset_url in list(dict.fromkeys(extractor.assets))[:60]:
                             if cancel_event.is_set():
                                 break
                             if asset_url in url_to_local:
                                 continue
                             try:
-                                adata, actype, _ = self._fetch(asset_url, timeout=10, cookie_header=cookie_header)
+                                adata, actype, _ = self._fetch(
+                                    asset_url, timeout=10, cookie_header=cookie_for_url(asset_url)
+                                )
                                 if not asset_matches_mode(asset_url, actype, mode):
                                     continue
                                 if min_size_bytes > 0 and len(adata) < min_size_bytes:
                                     continue
+                                arel = safe_local_path(asset_url, actype, is_html=False)
+                                apath = files_dir / arel
+                                digest = sha256_bytes(adata)
                                 if use_dedup:
-                                    digest = sha256_bytes(adata)
                                     existing = db_query(
-                                        "SELECT local_path FROM file_hashes WHERE sha256=?",
+                                        "SELECT local_path, job_id FROM file_hashes WHERE sha256=?",
                                         (digest,),
                                     )
                                     if existing:
-                                        db_exec("UPDATE file_hashes SET hits = hits + 1 WHERE sha256=?", (digest,))
-                                        url_to_local[asset_url] = existing[0]["local_path"]
-                                        continue
-                                arel = safe_local_path(asset_url, actype, is_html=False)
-                                apath = files_dir / arel
+                                        row = existing[0]
+                                        try:
+                                            source = contained_job_file(
+                                                row.get("job_id") or job_id,
+                                                row["local_path"],
+                                            )
+                                            if not source.is_file():
+                                                raise FileNotFoundError("deduplicated asset is missing")
+                                            apath.parent.mkdir(parents=True, exist_ok=True)
+                                            if source != apath.resolve():
+                                                shutil.copyfile(source, apath)
+                                            db_exec(
+                                                "UPDATE file_hashes SET hits = hits + 1 WHERE sha256=?",
+                                                (digest,),
+                                            )
+                                            url_to_local[asset_url] = arel
+                                            assets_saved += 1
+                                            bytes_saved += len(adata)
+                                            continue
+                                        except (OSError, ValueError, FileNotFoundError):
+                                            # A stale global row must not produce a
+                                            # broken link; save this job's copy below.
+                                            pass
                                 apath.parent.mkdir(parents=True, exist_ok=True)
                                 apath.write_bytes(adata)
                                 if use_dedup:
                                     db_exec(
-                                        "INSERT OR IGNORE INTO file_hashes (sha256, local_path, size_bytes, hits) VALUES (?, ?, ?, 0)",
-                                        (sha256_bytes(adata), arel, len(adata)),
+                                        "INSERT OR REPLACE INTO file_hashes "
+                                        "(sha256, local_path, size_bytes, hits, job_id) "
+                                        "VALUES (?, ?, ?, 0, ?)",
+                                        (digest, arel, len(adata), job_id),
                                     )
                                 url_to_local[asset_url] = arel
                                 assets_saved += 1
@@ -962,7 +1208,7 @@ class CrawlManager:
                 "seed_url": seed_url,
                 "title": job_title or seed_host,
                 "engine": "python",
-                "options": options,
+                "options": public_options(options),
                 "pages_saved": pages_saved,
                 "assets_saved": assets_saved,
                 "media_saved": media_saved,
@@ -1034,12 +1280,21 @@ class CrawlManager:
 
 
 def build_zip_export(job_id: str) -> Path | None:
-    job_dir = ARCHIVES_DIR / job_id
+    try:
+        job_dir = resolve_job_dir(job_id)
+    except (OSError, ValueError, FileNotFoundError):
+        return None
     if not job_dir.is_dir():
         return None
     zip_path = ARCHIVES_DIR / f"{job_id}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for file_path in job_dir.rglob("*"):
-            if file_path.is_file():
-                zf.write(file_path, arcname=file_path.relative_to(job_dir))
+            try:
+                resolved = file_path.resolve()
+                if not resolved.is_relative_to(job_dir) or not resolved.is_file():
+                    continue
+                arcname = file_path.relative_to(job_dir).as_posix()
+                zf.write(resolved, arcname=arcname)
+            except (OSError, ValueError):
+                continue
     return zip_path

@@ -87,3 +87,7 @@ independent skills installation. Packaging verifies every archived byte after
 extraction, rejects symlinks inside payloads, and validates the extracted skills
 without access to workbench. None of these commands run a live game or certify
 Qt template compilation. See MIGRATION_SESSION.md for earlier migration history.
+
+The current application security/regression sweep, its verified test results,
+and its remaining browser/Android/build/CI limitations are recorded in
+[SWEEP_AUDIT.md](SWEEP_AUDIT.md).

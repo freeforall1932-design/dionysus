@@ -6,6 +6,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -39,11 +40,20 @@ def _get(d, path):
     return d
 
 
+def _filename_component(value, fallback: str = "x") -> str:
+    """Return a bounded, single path component for processed output names."""
+    text = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or fallback))
+    text = re.sub(r"\.{2,}", "_", text).strip(" .")
+    return (text[:80].rstrip(" .") or fallback)
+
+
 def save_processed(args, metrics: dict) -> Path | None:
     if args.no_save:
         return None
     now = datetime.now(timezone.utc)
-    name = f"{metrics.get('kind', 'x')}_{metrics.get('symbol') or metrics.get('ticker') or metrics.get('keyword', 'x')}"
+    kind = _filename_component(metrics.get("kind", "x"))
+    identity = metrics.get("symbol") or metrics.get("ticker") or metrics.get("keyword", "x")
+    name = f"{kind}_{_filename_component(identity)}"
     folder = data_dir(args) / "processed" / now.strftime("%Y-%m-%d")
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{now:%H%M%S}_{name}.json"

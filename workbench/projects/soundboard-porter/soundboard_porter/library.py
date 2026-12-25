@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from .paths import resolve_library_file, resolve_under, safe_component
+
 SCHEMA_VERSION = 1
 DEFAULT_GUILD = "unsorted"
 
@@ -118,8 +120,9 @@ def index_hand_drop(
     First-wins by content: re-indexing a renamed copy of an already-known
     file is a no-op, so ``changed`` counts genuinely new entries.
     """
-    root = Path(library_dir)
-    sounds_dir = root / "sounds" / guild_id
+    root = Path(library_dir).resolve()
+    guild_id = safe_component(guild_id, "guild_id")
+    sounds_dir = resolve_under(root, root / "sounds" / guild_id)
     sounds_dir.mkdir(parents=True, exist_ok=True)
     index = load_index(root)
     known = {record_key(sound) for sound in index.get("sounds", [])}
@@ -132,7 +135,9 @@ def index_hand_drop(
         if key in known:
             continue
         ext = src.suffix.lower() or ".mp3"
-        dest = sounds_dir / f"{key}{ext}"
+        if len(ext) > 10 or not ext[1:].isalnum():
+            ext = ".mp3"
+        dest = resolve_under(root, sounds_dir / f"{key}{ext}")
         if not dest.exists():
             if move:
                 shutil.move(str(src), str(dest))
@@ -175,12 +180,19 @@ class SoundRow:
 def sound_rows(library_dir: str | Path, index: dict | None = None) -> list[SoundRow]:
     """Rows in index order; slot == position. Missing files stay listed
     (``exists=False``) so bindings do not shift when a file is absent."""
-    root = Path(library_dir)
+    root = Path(library_dir).resolve()
     index = index if index is not None else load_index(root)
     rows: list[SoundRow] = []
     for position, sound in enumerate(index.get("sounds", [])):
         relpath = str(sound.get("relpath") or "")
-        abspath = root / relpath if relpath else root
+        try:
+            abspath = resolve_library_file(root, relpath) if relpath else root
+            exists = bool(relpath) and abspath.is_file()
+        except (OSError, ValueError):
+            # Keep the row for stable slot numbering, but never play an
+            # absolute, traversing, or symlink-escaping path.
+            abspath = root / ".invalid"
+            exists = False
         volume_raw = sound.get("volume")
         rows.append(
             SoundRow(
@@ -193,7 +205,7 @@ def sound_rows(library_dir: str | Path, index: dict | None = None) -> list[Sound
                 available=bool(sound.get("available", True)),
                 relpath=relpath,
                 abspath=abspath,
-                exists=bool(relpath) and abspath.is_file(),
+                exists=exists,
                 source=str(sound.get("source") or "unknown"),
                 sound_id=sound.get("sound_id"),
             )
@@ -205,7 +217,7 @@ class LibraryView:
     """Slot lookup over a library directory (what the runner consumes)."""
 
     def __init__(self, library_dir: str | Path, index: dict | None = None):
-        self.library_dir = Path(library_dir)
+        self.library_dir = Path(library_dir).resolve()
         self.index = index if index is not None else load_index(self.library_dir)
         self.rows = sound_rows(self.library_dir, self.index)
 

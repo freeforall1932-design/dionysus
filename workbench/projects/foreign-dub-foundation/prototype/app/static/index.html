@@ -303,6 +303,39 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
   </footer>
 
   <script>
+    // Token for non-loopback use stays out of request URLs. It is read from
+    // the fragment, removed locally, and sent only as an Authorization header.
+    let foreignDubToken = "";
+    try {
+      foreignDubToken = sessionStorage.getItem("foreign-dub.token") || "";
+      const supplied = new URLSearchParams(location.hash.replace(/^#/, "")).get("token");
+      if (supplied) {
+        foreignDubToken = supplied;
+        sessionStorage.setItem("foreign-dub.token", foreignDubToken);
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    } catch (_) {}
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+      const send = () => {
+        const url = typeof input === "string" ? input : input.url;
+        if (!foreignDubToken || !url.startsWith("/api/")) return nativeFetch(input, init);
+        const headers = new Headers(init.headers || {});
+        headers.set("Authorization", `Bearer ${foreignDubToken}`);
+        return nativeFetch(input, { ...init, headers });
+      };
+      let response = await send();
+      if (response.status === 401 && !foreignDubToken && typeof window.prompt === "function") {
+        const entered = window.prompt("Subtitle Studio API token:");
+        if (entered) {
+          foreignDubToken = entered;
+          try { sessionStorage.setItem("foreign-dub.token", foreignDubToken); } catch (_) {}
+          response = await send();
+        }
+      }
+      return response;
+    };
+
     const $ = (sel) => document.querySelector(sel);
     let state = null;
     let editingGuard = false;
@@ -390,6 +423,24 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
             };
       const res = await fetch(path, opts);
       return res.json().catch(() => ({ error: "Bad response" }));
+    }
+
+    async function downloadPath(path, filename = "download.bin") {
+      try {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`Download failed (HTTP ${response.status})`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename || "download.bin";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      } catch (error) {
+        setStatus(String(error), "err");
+      }
     }
 
     async function refresh() {
@@ -749,8 +800,10 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
     });
     document.getElementById("btn-burn-dl").addEventListener("click", () => {
       if (!burnLast || !burnLast.out_path) return;
-      window.location.href =
-        "/api/download?path=" + encodeURIComponent(burnLast.out_path);
+      downloadPath(
+        "/api/download?path=" + encodeURIComponent(burnLast.out_path),
+        burnLast.out_path.split(/[\\/]/).pop(),
+      );
     });
 
 // ---- Local S2S (B16) ----
@@ -807,8 +860,10 @@ Offline mock needs no key. Gemini translate: Settings key + provider=Gemini (pub
     });
     document.getElementById("btn-s2st-audio").addEventListener("click", () => {
       if (!s2stLast || !s2stLast.out_audio) return;
-      window.location.href =
-        "/api/download?path=" + encodeURIComponent(s2stLast.out_audio);
+      downloadPath(
+        "/api/download?path=" + encodeURIComponent(s2stLast.out_audio),
+        s2stLast.out_audio.split(/[\\/]/).pop(),
+      );
     });
 
 // ---- Assistant ----

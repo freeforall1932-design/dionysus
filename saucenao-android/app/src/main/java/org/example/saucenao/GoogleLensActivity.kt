@@ -33,11 +33,24 @@ class GoogleLensActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.databaseEnabled = false
+            settings.geolocationEnabled = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val target = request.url.toString()
-                    if (GoogleLensClient.safeResultUrl(target) != null) return false
+                    val safeUrl = GoogleLensClient.safeResultUrl(target)
+                    if (safeUrl != null) {
+                        // Block cross-origin iframes; top-level navigation remains
+                        // restricted to the HTTPS allowlist above.
+                        if (!request.isForMainFrame) {
+                            val currentHost = view.url?.let { Uri.parse(it).host }
+                            if (currentHost != request.url.host) return true
+                        }
+                        return false
+                    }
                     if (request.isForMainFrame && request.hasGesture() &&
                         (request.url.scheme.equals("https", true) || request.url.scheme.equals("http", true))) {
                         try { startActivity(Intent(Intent.ACTION_VIEW, request.url)) } catch (_: Exception) { }
@@ -51,11 +64,18 @@ class GoogleLensActivity : Activity() {
         layout.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(layout)
         val cookies = CookieManager.getInstance()
-        intent.getStringArrayListExtra(EXTRA_COOKIES)?.take(20)?.forEach { cookie ->
-            cookies.setCookie("https://lens.google.com/", cookie)
-        }
+        cookies.setAcceptThirdPartyCookies(browser, false)
+        val suppliedCookies = intent.getStringArrayListExtra(EXTRA_COOKIES).orEmpty()
+        val acceptedCookies = suppliedCookies.take(20).mapNotNull(GoogleLensClient::safeCookiePair)
+        acceptedCookies.forEach { cookie -> cookies.setCookie("https://lens.google.com/", cookie) }
         cookies.flush()
         browser.loadUrl(url)
+        if (acceptedCookies.size != suppliedCookies.size) {
+            TextView(this).apply {
+                text = "Some untrusted or malformed session cookies were ignored."
+                setPadding(16, 8, 16, 8)
+            }.let(layout::addView)
+        }
     }
 
     @Deprecated("Android back navigation for API 24+")
