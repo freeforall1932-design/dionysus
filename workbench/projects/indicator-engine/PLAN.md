@@ -52,15 +52,16 @@ replace quantitative validation.
 
 These rules come from the handoff and are mandatory design constraints:
 
-- Align news by ingestion/receipt time, not publication time.
+- Keep news publication time and ingestion/receipt time in separate fields; align
+  event news by ingestion/receipt time.
+- Record source, symbol, interval, timezone, bar-open time, bar-close time, and
+  bar-close semantics in separate explicit fields for every dataset.
 - Merge higher timeframes using only the last closed candle.
 - Deduplicate overlapping candles in historical pattern recall.
 - Use strict causal cutoffs so every analog comes from the past relative to the
   prediction point.
 - Keep `1mo` and `1w` as regime filters; their limited candle counts make them
   unsuitable as independent intraday signals.
-- Record source, symbol, interval, timezone, and bar-close semantics for every
-  dataset.
 
 ## 4. Validation requirements
 
@@ -169,8 +170,9 @@ UTC/session alignment, and a recorded correlation window.
 
 Store raw JSON/CSV immutably, normalized bars separately, indicator arrays as
 separate artifacts, and news as JSONL with `received_at`, `published_at`,
-`source_url`, and a content hash. A model receives compact evidence, not raw
-credential or unrestricted network access.
+`source_url`, and a content hash. Normalized bars must separately retain
+`bar_open_at` and `bar_close_at` plus timezone. A model receives compact evidence,
+not raw credential or unrestricted network access.
 
 ## 9. Task order and owner decisions
 
@@ -178,12 +180,16 @@ credential or unrestricted network access.
 2. `D-1`/`D-2`: test the offline closed-bar contract, canonical timeframe
    aggregation, related-instrument alignment, and provenance.
 3. `Q-1`: add a small deterministic indicator set and chart/reviewer tests.
-4. `O-1`/`O-3`: only after the offline gate, confirm the live target asset/exchange
+4. `E-1`: define the machine-readable evidence, separate timestamp, image-inventory,
+   transcription, and reviewer-verdict contracts.
+5. `O-1`/`O-3`: only after the offline gate, confirm the live target asset/exchange
    and holding/signal semantics; no live source is approved by this plan.
-5. Research `T-2`/`S-2`: add the vision analyst and select a model/harness only
+6. Research `T-2`/`S-2`: add the vision analyst and select a model/harness only
    after the offline slice works; evaluate Kronos/STUMPY for the quantitative
    candlestick/pattern roles rather than assuming a vision LLM can do them.
-6. Add news, pattern recall, walk-forward validation, and paper mode later.
+7. Add news, pattern recall, walk-forward validation, and paper mode later; complete
+   `V-3` for scorecard/track-record sample-size, calibration, cost, and drawdown
+   checks before making performance claims.
 
 This is a proposed operating model, not an implemented harness or a trading
 signal. No live market data, model, credentials, or execution has been tested.

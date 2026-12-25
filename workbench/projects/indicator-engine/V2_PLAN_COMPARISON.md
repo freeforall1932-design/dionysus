@@ -37,7 +37,11 @@ The review found that the current plan does not yet explicitly define:
 - a track-record/scorecard work item with sample-size and calibration checks.
 
 These are documentation additions for the sanitized specification, not implemented
-features. They do not change the existing `F-1` acceptance gate.
+features. They do not change the existing `F-1` acceptance gate. Follow-up tracking
+is explicit in `BACKLOG.md`: `E-1` covers the evidence/timestamp/image contracts,
+and `V-3` covers the later scorecard/track-record validation. The sanitized
+specification records publication, receipt/ingestion, bar-open, and bar-close times
+as separate fields.
 
 ## Review outcome
 

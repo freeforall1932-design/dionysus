@@ -18,8 +18,10 @@ owner decision or evidence; `none` = not started.
 | D-1 | Build causal closed-bar multi-timeframe data ingestion | **none** | F-1 | Use the synthetic fixture first; add raw/normalized storage and source metadata |
 | D-2 | Test canonical timeframe aggregation and related-instrument alignment | **none** | D-1 | Cover timezone, closed bars, session calendars, and deduplication |
 | Q-1 | Implement indicator and cross-asset features | **none** | D-2 | Start with a small, testable feature set |
+| E-1 | Define machine-readable evidence, timestamp, and image-inventory contracts | **none** | D-2, Q-1 | Separate publication, receipt/ingestion, bar-open, and bar-close fields; cover image deduplication/transcription and reviewer verdicts |
 | R-1 | Prototype historical pattern recall | **none** | D-2, Q-1 | Use past-only analogs and deduplicate overlapping candles |
-| N-2 | Define official news sources and receipt-time schema | **none** | O-1, O-2 | RSS/Atom and SEC EDGAR are candidates; no feed is selected |
+| N-2 | Define official news sources and receipt-time schema | **none** | O-1, O-2, E-1 | RSS/Atom and SEC EDGAR are candidates; keep publication and receipt times separate |
 | N-1 | Add news ingestion and structured translator output | **none** | N-2 | Deduplicate headlines and align by receipt time |
-| V-1 | Run purged walk-forward and cost-aware validation | **none** | R-1, N-1, O-3 | Include fees, spread, slippage, and a simple baseline |
+| V-1 | Run purged walk-forward and cost-aware validation | **none** | R-1, N-1, O-3, E-1 | Include fees, spread, slippage, and a simple baseline |
 | V-2 | Complete dry-run/paper-trading evaluation | **none** | V-1 | No live execution before this gate |
+| V-3 | Build scorecard and track-record validation | **none** | V-1 | Add sample-size, calibration, cost, and drawdown checks; no claims from small or tuned samples |

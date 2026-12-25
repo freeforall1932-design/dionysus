@@ -76,7 +76,8 @@ or structure evidence; it does not own the data contract, permissions, or execut
 Each analysis artifact should include:
 
 - `as_of` and timezone;
-- source references and source timestamps;
+- source references, with publication time, receipt/ingestion time, bar-open time,
+  and bar-close time recorded in separate explicit fields as applicable;
 - symbol, interval, bar-close status, and causality cutoff;
 - raw/normalized data references;
 - indicator names, parameters, values, and warm-up status;
@@ -96,8 +97,9 @@ Each analysis artifact should include:
 5. Cross-check vision observations against deterministic values and reject invented
    numbers or unsupported signals.
 6. Keep live execution disabled until a separate owner-approved gate.
-7. Add a later track-record/scorecard task with sample-size, calibration, cost, and
-   drawdown checks; do not claim performance from a small or tuned sample.
+7. Complete `V-3`, the later track-record/scorecard task, with sample-size,
+   calibration, cost, and drawdown checks; do not claim performance from a small
+   or tuned sample.
 
 ## 6. Exclusions and open decisions
 
