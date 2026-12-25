@@ -23,11 +23,13 @@ The complete source context is in [SESSION_HANDOFF.md](SESSION_HANDOFF.md). It w
 imported from Google Drive as **AI Trading Model & Platform Catalog + Session
 Handoff.md** and is preserved verbatim, including its own date and catalog
 claims. Those third-party claims have not been independently verified here.
-The local Markdown copy is the working reference; no further Drive access is required.
+The local Markdown copy is the historical source; no further Drive access is required.
+For current next-session work, start with [NEXT_SESSION_HANDOFF.md](NEXT_SESSION_HANDOFF.md).
 
 ## Project documents
 
 - [PLAN.md](PLAN.md) — proposed architecture, safety rules, and phased delivery.
+- [NEXT_SESSION_HANDOFF.md](NEXT_SESSION_HANDOFF.md) — current next-session overlay: problem, preferences, gaps, and ordered next actions.
 - [V2_PLAN_COMPARISON.md](V2_PLAN_COMPARISON.md) — explicit review of the V2 draft against the current plan before sanitization.
 - [V2_HARNESS_SPEC.md](V2_HARNESS_SPEC.md) — sanitized V2 agent/harness contract; personal financial state excluded.
 - [STATUS.md](STATUS.md) — current state, session log, and verification limits.

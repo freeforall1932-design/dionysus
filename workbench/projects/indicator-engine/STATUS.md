@@ -17,6 +17,8 @@
   project.
 - Added a new overview, plan, and backlog for the multi-timeframe indicator,
   pattern-recall, and news-system goal.
+- Added [NEXT_SESSION_HANDOFF.md](NEXT_SESSION_HANDOFF.md) as the current next-session
+  overlay; the imported `SESSION_HANDOFF.md` remains a historical source.
 - No trading analysis implementation is present yet.
 
 ## Session log
@@ -40,9 +42,10 @@ Buy/Sell/Hold performance, and any real-world trading outcome.
 
 ## Next action
 
-Start `F-1`: build the synthetic offline fixture and data/chart contract. The
-latest direction is no live fetch until that fixture and contract are accepted;
-BTC/USDT spot is a later candidate, not an approved live source. The proposed
+Start with [NEXT_SESSION_HANDOFF.md](NEXT_SESSION_HANDOFF.md), then `F-1`: build
+the synthetic offline fixture and data/chart contract. The latest direction is no
+live fetch until that fixture and contract are accepted; BTC/USDT spot is a later
+candidate, not an approved live source. The proposed
 office/staff roles and source options are in [PLAN.md](PLAN.md) §§7–9, with the
 ordered worklist in [BACKLOG.md](BACKLOG.md). Vibe-Trading is the leading office
 evaluation candidate, but no harness, exact model, or live source is selected or
