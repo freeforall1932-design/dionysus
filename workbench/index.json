@@ -136,6 +136,17 @@
       "last_verified": "2026-10-14"
     },
     {
+      "id": "research/free-provider-integrations-2026-12-24.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "Dionysus + pinned Kazusa + linked Odysseus + awesome-freellm-apis catalog provider/source audit",
+      "entry": "research/free-provider-integrations-2026-12-24.md",
+      "read_when": "the task audits provider integrations, environment variables, mocked credential handling, public limits, or account-specific API quotas",
+      "skip_when": "the task is unrelated to provider integration/quota research, or proposes real-key/live quota calls, key rotation, Colab deployment, or large-cast/decentralized-capacity claims without validation",
+      "session_added": "2026-12-24",
+      "last_verified": "2026-12-24"
+    },
+    {
       "id": "projects/binance-intel",
       "kind": "project",
       "layer": "project",

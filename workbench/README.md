@@ -36,6 +36,7 @@ per unit) and the gate fails if a unit is missing from it or from this page.
 | `research/modding-engines-2026-10-14.md` | choosing modding/RE tooling or a route | not about modding |
 | `research/skills-repo-and-unified-2026-10-14.md` | deciding where skills live or how the process layer composes with a writing register | inside-project work |
 | `research/harness-skill-support-2026-10-14.md` | installing the skills into a harness, or adding a harness profile — real skill dirs vs read-by-path vs paste-only, with sources | not about harness installation |
+| `research/free-provider-integrations-2026-12-24.md` | auditing Gemini/OpenRouter/NVIDIA-NIM and other provider integrations across Dionysus, pinned Kazusa, linked Odysseus, and the awesome-freellm-apis catalog; environment variables, mocked tests, and official versus account-specific limits | not about implementing a provider, using real keys/live quota calls, key rotation, Colab deployment, or large-cast/decentralized-capacity claims |
 | `tools/magnet-excavator` | working on that tool | everything else |
 | `tools/opera-sync-export` | exporting data out of Opera Sync (sync.opera.com) or processing its captures — reverse-engineered panel facts, ranked capture routes, git-ignored `inbox/` drop zone | not about Opera Sync data (its `inbox/` is private: never commit or web-upload captures) |
 
