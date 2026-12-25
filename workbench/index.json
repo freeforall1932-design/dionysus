@@ -59,6 +59,28 @@
       "last_verified": "2026-10-18"
     },
     {
+      "id": "projects/real-video-enhancer",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Google Colab T4 and Kaggle GPU T4 x2; REAL-Video-Enhancer (RIFE/GMFSS/GIMMVFI interpolation + SPAN/AnimeJaNai/Real-ESRGAN upscaling), FFmpeg/NVENC encode; staged plan only, no runnable code",
+      "entry": "projects/real-video-enhancer/README.md",
+      "read_when": "the task is the cloud video-enhancement runbook for TNTwise/REAL-Video-Enhancer-Colab: Colab T4 setup, the full port to Kaggle GPU T4 x2, encoder preset enums, PyTorch vs TensorRT backend choice, the two-GPU chunk-parallel render, or the failure-mode table",
+      "skip_when": "any other project; the plan is staged only — no Colab or Kaggle run happened here (no GPU, no Google account), and Kaggle's free tier is non-commercial per its Terms of Use",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "projects/litellm-gateway",
+      "kind": "project",
+      "layer": "project",
+      "stack": "Docker Compose on Oracle Cloud VM.Standard.A1.Flex (2 ARM OCPU / 12 GB, linux/arm64); LiteLLM proxy pinned to ghcr.io/berriai/litellm-database:v1.108.35; PostgreSQL 16; split Redis (cache allkeys-lru + rate-limit state noeviction)",
+      "entry": "projects/litellm-gateway/README.md",
+      "read_when": "the task is the production LLM gateway behind the customer-service backend and the 400-entity NPC/world simulation: LiteLLM proxy with PostgreSQL virtual keys and budgets, the split Redis cache vs rate-limit state split, the two capped virtual-key tiers, or the Oracle Always Free A1 Flex deployment",
+      "skip_when": "any other project; staged only — no Oracle VM, no real keys, no deployment here; and the v1.108.35 pin sits above the Odysseus floor 1.100.4 but below its tested version 1.113.4, so resolve the pin before deploying",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
+    },
+    {
       "id": "projects/gdrive-pdf-rescue",
       "kind": "project",
       "layer": "project",
@@ -167,6 +189,17 @@
       "skip_when": "the task is unrelated to provider integration/quota research, or proposes real-key/live quota calls, key rotation, Colab deployment, or large-cast/decentralized-capacity claims without validation",
       "session_added": "2026-12-24",
       "last_verified": "2026-12-24"
+    },
+    {
+      "id": "research/cloud-video-llm-gateway-handoff-2026-12-25.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "Google Colab / Kaggle / Oracle Cloud Always Free; multi-account IP separation; LiteLLM + PostgreSQL + Redis",
+      "entry": "research/cloud-video-llm-gateway-handoff-2026-12-25.md",
+      "read_when": "the task is the consolidated cloud architecture decision behind the video-enhancement work and the LLM gateway: Colab vs Kaggle free-tier comparison, Oracle Always Free A1 specs, the two-account IP separation rule, the hard constraints and rejected paths, or the next-agent refinement backlog",
+      "skip_when": "the task is unrelated to cloud GPU video work or the LiteLLM gateway; it is a dated survey, so re-verify every vendor claim, model slug and quota before relying on it",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
     },
     {
       "id": "projects/binance-intel",
