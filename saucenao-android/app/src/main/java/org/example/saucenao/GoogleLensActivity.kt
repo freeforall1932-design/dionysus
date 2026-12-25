@@ -36,7 +36,7 @@ class GoogleLensActivity : Activity() {
             settings.allowFileAccessFromFileURLs = false
             settings.allowUniversalAccessFromFileURLs = false
             settings.databaseEnabled = false
-            settings.geolocationEnabled = false
+            settings.setGeolocationEnabled(false)
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
