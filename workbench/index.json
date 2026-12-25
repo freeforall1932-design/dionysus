@@ -288,6 +288,17 @@
       "skip_when": "the task does not involve this trading/vision harness survey; follow the project-specific research instead",
       "session_added": "2026-12-25",
       "last_verified": "2026-12-25"
+    },
+    {
+      "id": "research/repo-audit-2026-12-25.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "PR #21 vs PR #22 merge forensics; linter rule coverage; qt_lint false-green; CI skip hole; stale counts; drop-in patch and manifest re-verification",
+      "entry": "research/repo-audit-2026-12-25.md",
+      "read_when": "the task asks whether the two pull requests clashed or deleted each other's work, wants the confirmed defect list and fixes from the 2026-12-25 repository audit, the merge topology, or the validation evidence behind them",
+      "skip_when": "the task is to use the LiteLLM or RVE material rather than audit it - those live in projects/litellm-gateway/ and projects/real-video-enhancer/; the 62-repository survey that motivated them lives in research/repo-benefit-audit-2026-12-25.md",
+      "session_added": "2026-12-25",
+      "last_verified": "2026-12-25"
     }
   ]
 }
