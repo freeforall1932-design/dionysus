@@ -333,7 +333,7 @@ cd workbench/projects/foreign-dub-foundation/prototype
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python run.py
-python -m unittest discover -s tests -v   # 11 tests, no key/Qt needed for core
+python -m unittest discover -s tests -v   # 67 tests, no key/Qt needed for core
 ```
 
 **Sandbox note:** core tests pass headless. Full Qt window needs desktop libs (`libGL` etc.) — verified compile + dependency install here; interactive window must be opened on a normal Windows/Linux desktop.

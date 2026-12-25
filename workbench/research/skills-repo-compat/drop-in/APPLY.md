@@ -47,11 +47,19 @@ from inside that folder verifies the download.
 Full text diff without the packs: `../catalog-changes.patch` (5.7 k lines; the
 variants are most of it). Compiler + tests only: `../compile-skill-assets.patch`.
 
-## Verified before shipping (executed 2026-10-14)
+## Verified before shipping (executed 2026-10-14; re-verified 2026-12-25)
 
 - Fresh clone of `84c9518` + this bundle → `pytest`: 35 passed; gate: 124 passed; packs unchanged after a second `compile.py` (the CI stale-pack condition); `skillopt-integration` tests: 23 passed, 2 skipped (unchanged by the bundle).
-- `UNIVERSAL_AGENT_CONTEXT_v4.md` sha256 `51f21f331b0b708e…` and `qt_lint.py` sha256 `50194e4e75efca45…` identical in source and in every skill pack; `qt_lint.py --selftest` passes when run from inside a pack.
-- Paste sizes for the paste-only route (codex pack): `unified.md` 10,799 B (register, inlined as before); `universal-agent-context.md` 3,747 B and `qt6-cmake-cpp.md` 9,453 B (loader: body + file list); Cursor `.mdc` 4,446 B. The unpatched compiler would have produced 75 KB paste files or silently dropped the guide.
+- `UNIVERSAL_AGENT_CONTEXT_v4.md` sha256 `51f21f331b0b708e…` and `qt_lint.py` sha256 `d9460d0f4fc4f7a0…` identical in source and in every skill pack; `qt_lint.py --selftest` passes when run from inside a pack.
+- Paste sizes for the paste-only route (codex pack): `unified.md` 10,799 B (register, inlined as before); `universal-agent-context.md` 3,747 B and `qt6-cmake-cpp.md` 9,809 B (loader: body + file list); Cursor `.mdc` 4,446 B. The unpatched compiler would have produced 75 KB paste files or silently dropped the guide.
+
+> **Re-verified 2026-12-25.** `qt_lint.py` gained the exit-`2` guard that closes the
+> "a path typo looks like a clean lint" false green (audit SW-03.1). That moved
+> the `qt_lint.py` sha256 to `d9460d0f…` and grew the qt6 paste file from
+> 9,453 B to 9,809 B (the new exit-code paragraph). The packs, the zip and
+> `MANIFEST.sha256` were regenerated together in the same change; two
+> consecutive `compile.py` runs are byte-identical, the manifest verifies
+> 247/247, and the zip's 198 entries match the unpacked pack files exactly.
 
 ## Not done here — the owner decides
 

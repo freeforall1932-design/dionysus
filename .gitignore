@@ -1,6 +1,7 @@
 /dropins/
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # foreign-dub-foundation prototype
 workbench/projects/foreign-dub-foundation/prototype/.venv/

@@ -21,11 +21,18 @@ Rules (ID · severity · what)
   QL015 warning  hard-coded machine path (C:/Qt, C:\\..., /home/<user>, /Users/<user>, /opt/Qt)
 
 Usage
-  qt_lint.py PATH [PATH...]                 report; exit 1 if any finding at/above --fail-on
-  qt_lint.py PATH --write-baseline FILE     record current findings as accepted
-  qt_lint.py PATH --baseline FILE           fail only on findings not in FILE
-  qt_lint.py PATH --json                    machine-readable output
-  qt_lint.py --selftest                     every rule fires on its bad fixture and not on the clean one
+    qt_lint.py PATH [PATH...]                 report; exit 1 if any finding at/above --fail-on
+    qt_lint.py PATH --write-baseline FILE     record current findings as accepted
+    qt_lint.py PATH --baseline FILE           fail only on findings not in FILE
+    qt_lint.py PATH --json                    machine-readable output
+    qt_lint.py --selftest                     every rule fires on its bad fixture and not on the clean one
+
+Exit codes
+    0  clean, or nothing at/above --fail-on
+    1  a finding at/above --fail-on that is not baselined
+    2  the tool could not do the job: an input path does not exist, or the
+       scan found no lintable file. Exit 2 is an error, never "no findings":
+       a typo in a CI path must not read as a clean scan.
 
 Suppress a single site inline with a comment on the same or previous line:
   // ql-allow QL003: bounded 2 s wait at shutdown, measured S37 (register U-12)
@@ -411,21 +418,32 @@ def iter_files(paths: list[str]) -> Iterable[tuple[str, str]]:
                 yield full, display_path(full)
 
 
-def lint_paths(paths: list[str]) -> list[Finding]:
+def lint_paths(paths: list[str]) -> tuple[list[Finding], int]:
+    """Return (findings, eligible_file_count).
+
+    The count is what makes a false green detectable. A caller that asked
+    for a path holding nothing lintable must be told that nothing was
+    checked, rather than handed back an empty finding list that reads
+    exactly like a clean scan.
+    """
     findings: list[Finding] = []
+    eligible = 0
     for full, display in iter_files(paths):
         base = os.path.basename(full)
         ext = os.path.splitext(base)[1]
         try:
             if ext in CPP_EXT:
+                eligible += 1
                 findings.extend(lint_cpp(full, display))
             elif base in CMAKE_NAMES or ext in CMAKE_EXT:
+                eligible += 1
                 findings.extend(lint_cmake(full, display))
             elif base in PRESET_NAMES:
+                eligible += 1
                 findings.extend(lint_presets(full, display))
         except OSError as e:  # unreadable file: report, do not hide
             findings.append(Finding("QL000", "warning", display, 0, "", f"unreadable: {e}"))
-    return sorted(findings, key=lambda f: (f.path, f.line, f.rule))
+    return sorted(findings, key=lambda f: (f.path, f.line, f.rule)), eligible
 
 
 def summary(findings: list[Finding], baseline: set[str]) -> dict:
@@ -456,6 +474,16 @@ def report(findings: list[Finding], as_json: bool, baseline: set[str]) -> None:
 
 
 # --------------------------------------------------------------------------- selftest
+
+def _run_main(argv: list[str]) -> int:
+    """Run main() with its output swallowed, so the selftest can assert on
+    the exit code without its output interleaving with the check lines."""
+    import contextlib
+    import io
+    buf_out, buf_err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+        return main(argv)
+
 
 BAD_CPP = r'''
 #include <QtWidgets>
@@ -615,9 +643,37 @@ def selftest() -> int:
               "QL015 ignores paths that appear only in comments")
 
         # Baseline round trip: everything baselined -> zero new.
-        all_bad = lint_paths([os.path.join(d, "bad")])
+        all_bad, _n_bad = lint_paths([os.path.join(d, "bad")])
         base = {f.key() for f in all_bad}
-        check(all(f.key() in base for f in lint_paths([os.path.join(d, "bad")])), "baseline keys are stable across runs")
+        again, _n_again = lint_paths([os.path.join(d, "bad")])
+        check(all(f.key() in base for f in again), "baseline keys are stable across runs")
+
+        # A path that does not exist must be an error, never a clean result.
+        missing = os.path.join(d, "definitely-missing")
+        rc = _run_main([missing])
+        check(rc != 0, f"a nonexistent input path is an error (exit {rc}, expected non-zero)")
+        check(rc == 2, f"a nonexistent input path exits 2 (got {rc})")
+
+        # A path with nothing lintable in it must also be an error.
+        empty = os.path.join(d, "empty")
+        os.makedirs(empty, exist_ok=True)
+        with open(os.path.join(empty, "notes.md"), "w", encoding="utf-8") as f:
+            f.write("# not lintable\n")
+        rc = _run_main([empty])
+        check(rc != 0, f"a scan with no lintable file is an error (exit {rc}, expected non-zero)")
+        check(rc == 2, f"a scan with no lintable file exits 2 (got {rc})")
+
+        # The happy path still works: a clean lintable file exits 0.
+        happy = os.path.join(d, "happy", "w.cpp")
+        os.makedirs(os.path.dirname(happy), exist_ok=True)
+        with open(happy, "w", encoding="utf-8") as f:
+            f.write(CLEAN_CPP)
+        rc = _run_main([happy])
+        check(rc == 0, f"a clean lintable file still exits 0 (got {rc})")
+
+        # A dirty lintable file still fails: the guard did not blunt the tool.
+        rc = _run_main([os.path.join(d, "bad", "ui", "w.cpp")])
+        check(rc == 1, f"a dirty lintable file still exits 1 (got {rc})")
 
     print(f"selftest: {'PASS' if failures == 0 else 'FAIL'} ({failures} failure(s))")
     return 0 if failures == 0 else 1
@@ -639,7 +695,24 @@ def main(argv: list[str]) -> int:
     if not a.paths:
         ap.error("give at least one path, or --selftest")
 
-    findings = lint_paths(a.paths)
+    # A path that was never read must not be reported as "no findings".
+    # os.walk() yields nothing for a missing directory, so without this a
+    # typo in a CI path is indistinguishable from a clean scan.
+    missing = [p for p in a.paths if not os.path.exists(p)]
+    if missing:
+        for p in missing:
+            print(f"qt_lint: error: input path does not exist: {p}", file=sys.stderr)
+        print(f"qt_lint: error: {len(missing)} of {len(a.paths)} input path(s) were not read; "
+              "refusing to report an empty result", file=sys.stderr)
+        return 2
+
+    findings, eligible = lint_paths(a.paths)
+
+    # Likewise, a scan that found nothing lintable checked nothing.
+    if eligible == 0:
+        print("qt_lint: error: no lintable file was found under the given path(s); "
+              "an empty scan is not a clean result", file=sys.stderr)
+        return 2
 
     if a.write_baseline:
         # Writing a baseline IS the act of accepting today's findings: list them so the

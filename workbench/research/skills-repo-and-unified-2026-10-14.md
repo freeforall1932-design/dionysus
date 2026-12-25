@@ -128,7 +128,7 @@ Full table, commands and the patch: `research/skills-repo-compat/README.md`.
 |---|---|
 | Upstream compiler + our skill copied in as-is | Compiles with exit 0, **but `UNIVERSAL_AGENT_CONTEXT_v4.md` and `PROVENANCE.md` are absent from all seven packs**; the packed SKILL.md still tells the agent to read them. Paste file 19 KB. 3 of 34 tests fail (Cursor rule count hard-coded to 4; `examples.md` required by a house rule). |
 | Upstream compiler, v4 moved under the skill's references directory | v4 arrives byte-identical in the claude/qwen/codex skill dirs, **but every paste file becomes 75,086 bytes / 930 lines** (vs 10,799 for `unified`) because references are inlined — the whole guide billed on every request, which is the opposite of what a loader skill wants. |
-| Patched compiler (`compile-skill-assets.patch`, 242 lines) + `universal-agent-context` + `qt6-cmake-cpp` | 7 agents × 6 variants; **36 tests pass**; v4 sha256 identical to source in the skill dirs; `qt_lint.py` sha256 identical and its self-test passes from inside the pack; all 8 templates present; paste files are 3,375 B (universal) and 8,746 B (qt6) — body plus a file list, nothing inlined. |
+| Patched compiler (`compile-skill-assets.patch`, 242 lines) + `universal-agent-context` + `qt6-cmake-cpp` | 7 agents × 6 variants; **35 tests pass**; v4 sha256 identical to source in the skill dirs; `qt_lint.py` sha256 identical and its self-test passes from inside the pack; all 8 templates present; paste files are 3,747 B (universal) and 9,809 B (qt6) — body plus a file list, nothing inlined. |
 | Patched compiler, upstream variants only | Generated packs byte-identical to upstream (`git status` empty); 33 passed, 1 skipped. The patch is a no-op for the existing registers. |
 
 What the patch changes, in one line each: variants are discovered from the
@@ -210,7 +210,7 @@ Migration order (each step leaves both repos green):
 
 1. Apply `compile-skill-assets.patch` to skills-repo; CI stays green (packs
    unchanged, 33 passed + 1 skipped).
-2. Copy the two skills in; recompile; commit packs; CI green (36 passed).
+2. Copy the two skills in; recompile; commit packs; CI green (35 passed).
 3. Move `validate_skills.py` + `index.json` + `check_index` over; wire into
    `tests.yml` after the compile step.
 4. Remove the three registers and their mentions (table in 5.1); recompile.

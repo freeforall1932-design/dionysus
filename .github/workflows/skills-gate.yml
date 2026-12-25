@@ -141,6 +141,24 @@ jobs:
       - name: litellm-gateway deploy bundle lints clean (the shipped bundle must satisfy every hard rule)
         run: cd workbench/projects/litellm-gateway && python3 tools/lint_gateway.py
 
+      - name: skills-repo compiler suite (offline; the drop-in packs must match compile.py)
+        run: |
+          set -e
+          cd workbench/research/skills-repo-compat/drop-in/skills-repo/coding-agents
+          python3 -m pip install --quiet --disable-pip-version-check pytest \
+            || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pytest
+          python3 -m pytest tests -q
+          # The packs are generated. Recompiling must not change a byte, or the
+          # committed bundle has drifted from its own compiler.
+          python3 compile.py
+          cd ../..
+          if [ -n "$(git status --porcelain --untracked-files=no -- skills-repo/coding-agents/packs)" ]; then
+            echo "FAIL: the committed packs are not what compile.py generates" >&2
+            git status --porcelain --untracked-files=no -- skills-repo/coding-agents/packs >&2
+            exit 1
+          fi
+          echo "skills-repo packs are reproducible from compile.py"
+
       - name: real-video-enhancer unit tests (offline; runbook facts + render-plan linter)
         run: cd workbench/projects/real-video-enhancer && python3 -m unittest discover -s tests -q
 

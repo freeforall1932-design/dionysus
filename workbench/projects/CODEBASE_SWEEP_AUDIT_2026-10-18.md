@@ -94,6 +94,19 @@ notebooks must parse, compile, and carry no outputs; the JSON loop is now
 null-delimited so paths with spaces cannot split; the concurrency guard
 now names this repo's real default branch (`dionysus`, not `main`).
 
+> **Resolved 2026-12-25 — item 1.** `qt_lint.py` now exits `2` on an input
+> path that does not exist, and also on a scan that found no lintable file,
+> so a CI path typo can no longer read as a clean lint. The self-test grew
+> four checks that assert the new behaviour (missing path -> 2, empty scan ->
+> 2, clean file -> 0, dirty file -> 1). The skill copy, the drop-in variant
+> and all six packs were regenerated together with the zip and
+> `MANIFEST.sha256`, as the fix below requires.
+>
+> **Still open — item 2.** The gate still does not run ShellCheck, the
+> skills-repo compiler suite, the Shotgun script tests (none exist), the AI
+> Team Kit fixtures, or Qt template compilation. The compiler suite is
+> offline and takes 0.2 s, so it is the cheapest of these to close.
+
 ### SW-04 — P1: Kobold notebook is test-ready code, not runtime proof
 
 [`kobold-cli/kobold-cli.ipynb`](kobold-cli/kobold-cli.ipynb) was added at
@@ -116,7 +129,7 @@ the release SHA-256. Remaining risks are explicit:
 ### SW-05 — P1: Magnet GUI is safe by default, sharp if exposed
 
 `magnet_excavator_gui.py` binds to `127.0.0.1` by default and its 142 tests
-pass. But `--host 0.0.0.0` exposes unauthenticated endpoints that can read
+pass (152 today — see the note below). But `--host 0.0.0.0` exposes unauthenticated endpoints that can read
 server-side paths, fetch caller-supplied HTTP(S) URLs, load tracker files,
 and ask qBittorrent to add magnets. The README warns about trusted
 networks, yet there is no token, no refusal to start exposed without an
@@ -124,6 +137,17 @@ explicit unsafe flag, and completed jobs in `JOBS` are never pruned.
 Recommended hardening: require an explicit `--unsafe-expose` acknowledgement
 or a per-start token for non-loopback binds, prune old jobs, and avoid
 returning raw local filesystem error text to remote callers.
+
+> **Resolved 2026-12-25.** The exposure hardening this finding asked for
+> landed in `d68316c` ("Harden application security and add regression
+> coverage"). The GUI now refuses a non-loopback bind without a token
+> (`test_non_loopback_factory_fails_closed_without_token`), enforces token
+> auth when it is enabled (`test_non_loopback_auth_is_enforced_when_enabled`),
+> bounds the job table at `MAX_JOBS = 64` instead of growing it forever,
+> and confines path access to an allowlist that rejects outside paths and
+> symlink escapes (`test_path_allowlist_rejects_outside_and_symlink_escape`).
+> A separate `test_magnet_security.py` added 10 regression tests, which is
+> why the count above reads 142: the tool now runs 152.
 
 ### SW-06 — P2: Shotgun REA scripts are evidence tools with weak rerun armour
 
@@ -209,10 +233,11 @@ style-only churn commit.
 1. Owner runs the Kobold notebook in preflight mode and reports the output;
    separately, W-021 answers Colab terms/limits before the endpoint is
    relied on.
-2. Fix SW-03's `qt_lint` missing-path false green and regenerate the
-   skills catalog bundle in the same slice.
+2. ~~Fix SW-03's `qt_lint` missing-path false green and regenerate the
+   skills catalog bundle in the same slice.~~ **Done 2026-12-25** — the exit-`2`
+   guard and the regenerated bundle landed together.
 3. AI Team Kit P0s in order: W-010 → W-015, then W-016 fixtures.
-4. Magnet GUI exposed-mode hardening (SW-05) if LAN use is actually wanted.
+4. ~~Magnet GUI exposed-mode hardening (SW-05) if LAN use is actually wanted.~~ **Done 2026-12-25** — landed in `d68316c`; 10 security regression tests added.
 5. Shotgun rerun armour (SW-06) only before the experiment is rerun.
 6. A focused GitHub Actions major-upgrade trial (SW-08), and an
    owner-named upstream dotfiles fix for SW-09 if desired.
