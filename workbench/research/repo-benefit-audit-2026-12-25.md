@@ -62,6 +62,40 @@ owner's `redraw-harness/`, `library-app/` and `manga-translator/` folders, and t
 owner's commits from 15–21 December) from `universal-modder` (also a fork, also with
 video tooling, zero owner commits).
 
+## 1a. Where the material actually lives now
+
+The survey answers *which project fits*. It does not mean the material has to sit
+in another repository to be usable. The owner directed that the work stay in
+`dionysus`, which is also the only repository the sandbox's GitHub App
+installation can write to — a real ref-creation against `koboldcpp` and
+`odysseus-fork-but-api-dev` returns `403 Resource not accessible by integration`
+even though the repository metadata reports `admin: true` for the user.
+
+So both markdowns are now **working artifacts inside this repository**, not only
+migration patches:
+
+| | Built here | What it does |
+|---|---|---|
+| `projects/litellm-gateway/` | `deploy/docker-compose.yml`, `deploy/litellm_config.yaml`, `deploy/.env.example`, `deploy/virtual_keys.json` | the deployable bundle, byte-identical to the fenced blocks in the Drive file |
+| | `tools/lint_gateway.py` | checks the bundle against every hard rule in the source documents: no floating image tag, the split Redis eviction policies, Postgres mandatory for virtual keys, `enforce_model_rate_limits` on, a fallback on a *different* provider, the combined virtual-key RPM inside the shared 60 RPM tier, no secret in the example env |
+| | `tools/gateway_yaml.py` | a standard-library YAML reader, because the gate installs no third-party packages; proven to agree with PyYAML on both real deploy files |
+| | `tests/` | 43 tests, each rule paired with a negative test proving it fires |
+| `projects/real-video-enhancer/` | `tools/runbook.py` | the runbook's exact preset enums, verified model filenames and disk rules, transcribed as data, plus the pure helpers for the two-GPU split and the pre-concat stream-signature check |
+| | `tools/lint_runbook.py` | checks a render plan against those facts before a Colab or Kaggle session is spent on it |
+| | `plans/` | two example render plans, one per backend |
+| | `tests/` | 28 tests, including a check that every transcribed enum still appears in the source Markdown |
+
+Both test suites run in the `skills-gate` CI workflow, so a bad edit fails the
+gate rather than a live session.
+
+The prepared patches for the two other repositories remain in place, under the
+folders named after the Drive files, for a later migration the owner directs.
+
+**Not verified here:** nothing was deployed and nothing was rendered. No Oracle
+VM, Docker daemon, LiteLLM process, provider call, GPU, Colab session, Kaggle
+session or FFmpeg binary was involved. The linters check the *shape and the
+rules* of a plan or a bundle, never that it runs.
+
 ## 2. Change prepared and verified
 
 ### `odysseus-fork-but-api-dev` ← the LiteLLM gateway + the handoff constraints

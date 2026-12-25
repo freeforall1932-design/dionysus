@@ -112,6 +112,18 @@ jobs:
       - name: soundboard-porter unit tests (offline, fake CDN transport)
         run: cd workbench/projects/soundboard-porter && python3 -m unittest discover -s tests -q
 
+      - name: litellm-gateway unit tests (offline; deploy bundle + constraint linter)
+        run: cd workbench/projects/litellm-gateway && python3 -m unittest discover -s tests -q
+
+      - name: litellm-gateway deploy bundle lints clean (the shipped bundle must satisfy every hard rule)
+        run: cd workbench/projects/litellm-gateway && python3 tools/lint_gateway.py
+
+      - name: real-video-enhancer unit tests (offline; runbook facts + render-plan linter)
+        run: cd workbench/projects/real-video-enhancer && python3 -m unittest discover -s tests -q
+
+      - name: real-video-enhancer render plans lint clean
+        run: cd workbench/projects/real-video-enhancer && for plan in plans/*.json; do python3 tools/lint_runbook.py "$plan"; done
+
       - name: JSON files parse (presets template, committed baselines)
         run: |
           set -e
