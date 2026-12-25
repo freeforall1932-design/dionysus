@@ -1,0 +1,3 @@
+[submodule "kazusa"]
+	path = kazusa
+	url = https://github.com/f1yingbanana/kazusa.git

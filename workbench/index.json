@@ -59,17 +59,6 @@
       "last_verified": "2026-10-18"
     },
     {
-      "id": "projects/redraw-harness",
-      "kind": "project",
-      "layer": "project",
-      "stack": "Python 3.11 + Pillow-only; foundation core + KoboldCpp/ComfyUI adapters + sequential scheduler + batch CLI (skip-if-verified, --config precedence flag>file>default, --suggest-masks review queue, --authorize-suggested-masks per-run policy D-10, edited-mask precedence D-12) + advisory vision (never auto-applied silently; sidecar precedence + mask_source audit) + browser review/remask app redraw-review (D-11: compare one-by-one, flags, brush/lasso mask drawing, auto-mask, run page/all) + Translator-shaped integration slot (D-5/D-6 standalone :5010) + synthetic-damage benchmark fixtures/scoring + pip install (redraw/redraw-slot/redraw-review) + GitHub Actions CI, 209 tests vs fake local servers; live model, slot wiring, and GPU/VRAM numbers not verified yet",
-      "entry": "projects/redraw-harness/README.md",
-      "read_when": "the task is localized 2D manga/anime redraw, mask preservation, dual model API endpoints, offline inpainting feasibility, or wiring nh-dw-2.0/koboldcpp to the redraw slot (cross-repo contract in INTEGRATION.md)",
-      "skip_when": "any other project; do not treat a model, ControlNet, GPU budget, or installer as verified before a real benchmark",
-      "session_added": "2026-12-16",
-      "last_verified": "2026-12-16"
-    },
-    {
       "id": "projects/gdrive-pdf-rescue",
       "kind": "project",
       "layer": "project",
@@ -134,6 +123,39 @@
       "skip_when": "inside-project work; the question is not about harness installation",
       "session_added": "2026-10-14",
       "last_verified": "2026-10-14"
+    },
+    {
+      "id": "research/kazusa-town-2026-12-24.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "Kazusa + repository/provider audit",
+      "entry": "research/kazusa-town-2026-12-24.md",
+      "read_when": "the task involves Kazusa, a multi-agent town/world simulation, provider quota planning, or reuse of the local AI-team/Kobold projects",
+      "skip_when": "the task is unrelated to Kazusa, agent-world simulation, or provider quota architecture",
+      "session_added": "2026-12-24",
+      "last_verified": "2026-12-24"
+    },
+    {
+      "id": "research/kazusa-local-first-authority-2026-12-24.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "Kazusa + upstream/downstream fork and authority comparison",
+      "entry": "research/kazusa-local-first-authority-2026-12-24.md",
+      "read_when": "the task compares central versus decentralized world authority, interaction approval, local-first inference with cloud fallback, or relevant upstream/downstream forks",
+      "skip_when": "the task is unrelated to Kazusa, agent-world architecture, provider routing, or fork/version selection",
+      "session_added": "2026-12-24",
+      "last_verified": "2026-12-24"
+    },
+    {
+      "id": "research/kazusa-implementation-feasibility-2026-12-24.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "Kazusa implementation feasibility and runtime gates",
+      "entry": "research/kazusa-implementation-feasibility-2026-12-24.md",
+      "read_when": "the task asks what can be implemented on Kazusa, whether a local-first prototype or large cast is feasible, or which runtime/provider gates must be checked",
+      "skip_when": "the task is unrelated to Kazusa implementation feasibility, agent-world capacity, or provider/runtime planning",
+      "session_added": "2026-12-24",
+      "last_verified": "2026-12-24"
     },
     {
       "id": "research/free-provider-integrations-2026-12-24.md",
