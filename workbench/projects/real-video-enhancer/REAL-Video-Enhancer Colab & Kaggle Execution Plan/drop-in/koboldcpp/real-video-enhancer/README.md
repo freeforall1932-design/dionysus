@@ -11,8 +11,15 @@ staged in `freeforall1932-design/dionysus` at
 
 | Document | What it is |
 |---|---|
-| `REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` | The full runbook: Colab T4 setup, a complete port to Kaggle GPU T4 ×2, encoder presets, PyTorch vs TensorRT, single- and dual-GPU render, failure-mode table, and the audit of still-unverified items |
+| [`HANDOFF.md`](HANDOFF.md) | **Start here.** The session-handoff brief for a fresh agent: what this is, the constraints, what to do next, and what is not verified |
+| [`PLAN.md`](PLAN.md) | Checkpoints CP-0…CP-6 with per-checkpoint gates, the hard constraints, and the failure modes |
+| [`BACKLOG.md`](BACKLOG.md) | Every item not shipped, in this repo's house format — IDs, status legend, depends-on column |
 | [`RESEARCH.md`](RESEARCH.md) | The reusable part — model inventory, encoder presets, platform limits, account rules |
+| `REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` | The full runbook: Colab T4 setup, a complete port to Kaggle GPU T4 ×2, encoder presets, PyTorch vs TensorRT, single- and dual-GPU render, failure-mode table, and the audit of still-unverified items |
+
+The folder follows this repository's existing companion-folder convention — the
+same shape as `library-app/` (which has `HANDOFF.md`, `WORKLIST.md`, `WORKLOG.md`)
+and `redraw-harness/` (which has `PLAN.md`, `BACKLOG.md`, `RESEARCH.md`).
 
 ---
 

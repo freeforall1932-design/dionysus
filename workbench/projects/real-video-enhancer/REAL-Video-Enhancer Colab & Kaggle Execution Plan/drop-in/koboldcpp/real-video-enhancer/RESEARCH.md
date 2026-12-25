@@ -8,6 +8,9 @@ downloaded and no encode was produced.
 (`RVEColab.ipynb`, commit `a8feeea`, 290 lines / 11.5 KB, updated 26 Feb 2026) ·
 **Models:** `TNTwise/real-video-enhancer-models` releases.
 
+**Handoff:** [HANDOFF.md](HANDOFF.md) · **Plan:** [PLAN.md](PLAN.md) ·
+**Worklist:** [BACKLOG.md](BACKLOG.md)
+
 ---
 
 ## 1. Interpolation models

@@ -29,7 +29,7 @@ cp -r <this folder>/koboldcpp/real-video-enhancer .
 git add -A && git commit -m "real-video-enhancer: capture the cloud video interpolation runbook"
 ```
 
-All three files are **new**; nothing existing is modified or deleted. Route B and
+All six files are **new**; nothing existing is modified or deleted. Route B and
 Route A produce byte-identical trees — verified against the rebuilt clone.
 
 `MANIFEST.sha256` hashes every file in `koboldcpp/`; run `sha256sum -c` from inside
@@ -39,13 +39,21 @@ that folder to verify the copy.
 
 | Destination path | State | What it is |
 |---|---|---|
+| `real-video-enhancer/HANDOFF.md` | new | **start here** — the session-handoff brief: what this is, the constraints, what to do next, what is not verified |
+| `real-video-enhancer/PLAN.md` | new | checkpoints CP-0…CP-6, each with an explicit gate, plus the hard constraints and the failure modes |
+| `real-video-enhancer/BACKLOG.md` | new | every item not shipped, in this repo's house format — IDs, status legend, depends-on column |
 | `real-video-enhancer/README.md` | new | what this adds relative to SD.cpp, the scope boundary, the account rules, what is not verified |
 | `real-video-enhancer/RESEARCH.md` | new | model inventory, encoder presets, backend rules, platform limits, failure modes |
 | `real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` | new | the full runbook — byte-identical to the Drive original and to the copy in the parent folder |
 
+The folder follows this repository's existing companion-folder convention — the same
+shape as `library-app/` (`HANDOFF.md`, `WORKLIST.md`, `WORKLOG.md`) and
+`redraw-harness/` (`PLAN.md`, `BACKLOG.md`, `RESEARCH.md`). A fresh agent session
+picks this up by reading `real-video-enhancer/HANDOFF.md` first.
+
 ## What changes in the repository's behaviour
 
-**Nothing.** Three markdown files. No runtime dependency is added, no existing file is
+**Nothing.** Six markdown files. No runtime dependency is added, no existing file is
 touched, and `otherarch/sdcpp/src/pipeline/video_upscale.cpp` is neither replaced nor
 re-implemented. This is an offline, cloud-side, bring-your-own-video pipeline; the
 upstream tool and the model weights are fetched at run time, not vendored.
@@ -65,12 +73,29 @@ The plan fills that gap, and its anime-specific weights (AnimeJaNai,
 ModernSpanimation, SPAN/Nomos, BHI) suit this repo's own 2D art projects
 (`redraw-harness/`, `manga-translator/`) better than SD.cpp's generic ESRGAN does.
 
+## The scope split — local path vs cloud path
+
+This is a **cloud companion**, not an extension of the local SD.cpp pipeline. SD.cpp's
+video path is local-GPU; the runbook is cloud-only by owner requirement. So the two
+are kept deliberately separate:
+
+| | SD.cpp (local) | This folder (cloud) |
+|---|---|---|
+| Where it runs | your own GPU | Colab / Kaggle |
+| Frame interpolation | **absent** | RIFE / GMFSS / GIMMVFI |
+| Upscaling | five local upscalers | SPAN / AnimeJaNai / Real-ESRGAN / Nomos |
+
+Adding frame interpolation to SD.cpp is a different and much larger project. It is
+tracked as **I-2** in `BACKLOG.md` and is explicitly **not** attempted here. The
+"which path do I use" decision is checkpoint **CP-6**, and it is a documentation
+checkpoint on purpose.
+
 ## Verified before shipping
 
 - Fresh clone of `concedo` (`1c314e9`) + `git am` of `real-video-enhancer.patch` →
-  clean apply, commit message preserved, all three files byte-identical to
+  clean apply, commit message preserved, all six files byte-identical to
   `MANIFEST.sha256`.
-- Route B (copy the tree) produces the same three files, byte-identical.
+- Route B (copy the tree) produces the same six files, byte-identical.
 - The plan file's sha256 matches the Drive original: `ae66b77f146024d495bf29426f716501`.
 
 ## Not done here — the owner decides

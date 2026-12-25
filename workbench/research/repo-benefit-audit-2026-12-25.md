@@ -111,7 +111,17 @@ work already in flight. It is the owner's most active repository (commits on
 2026-12-25).
 
 **What it adds.** `docs/ORACLE_A1_LITELLM_GATEWAY.md`, plus Track F in `WORKLIST.md`,
-plus a pointer from `docs/LITELLM_PIN_RESEARCH.md` and a README nav link.
+plus a pointer from `docs/LITELLM_PIN_RESEARCH.md`, a README nav link, and
+**`GATEWAY_HANDOFF.md`** — the pickup brief for a fresh agent session.
+
+**The pickup brief.** The repository's own convention is that a fresh agent reads
+`SESSION_HANDOFF.md` first and then `WORKLIST.md`. So the brief is reachable from
+both entry points: the README nav links it, and the first line of Track F names it
+as the entry point. `SESSION_HANDOFF.md` itself is deliberately **not** modified —
+it is a living document rewritten every session, and replacing it wholesale would
+risk discarding newer work. The brief adds no new task: it sequences the existing
+F1–F5 items, states the acceptance line for each, and lists what must **not** be
+claimed as verified.
 
 **What the change had to get right** — both were found by reading the repo, not the
 markdown:
@@ -129,11 +139,17 @@ markdown:
 
 **Staged for that project:** `workbench/projects/litellm-gateway/Oracle A1 LiteLLM + Redis + Postgres Configuration (v2)/` —
 a folder named after the Drive file it comes from. It holds the `git format-patch`
-(so the commit message survives `git am`), the **final-state tree** of all four
+(so the commit message survives `git am`), the **final-state tree** of all five
 destination files at their destination paths, `drop-in/APPLY.md`, and
 `drop-in/MANIFEST.sha256`. Verified end-to-end on 2026-12-25: a fresh clone of
 `main` (`683ddbc`) + `git am` of the patch reproduces the stored tree exactly.
 **Issue #36** was opened on the repo; the branch could not be pushed (see §5).
+
+The patch was re-verified against **both** `683ddbc` (the base it was built on)
+and the current `main` tip `e5238b9`, because `README.md`, `WORKLIST.md` and
+`docs/LITELLM_PIN_RESEARCH.md` are byte-identical at those two commits — so the
+patch applies cleanly either way, and the resulting tree matches the drop-in
+byte-for-byte in both cases.
 
 ### `koboldcpp` ← the video runbook, because of a verified gap
 
@@ -161,12 +177,37 @@ Two further connections are specific to this repo rather than generic:
   folder (`redraw-harness/`, `manga-translator/`, `library-app/`) with `README.md`,
   `PLAN.md`, `BACKLOG.md`, `RESEARCH.md`, a `config.example.json`, and a CI workflow.
 
+**The fit is partial, and the split is deliberate.** SD.cpp's video path is
+**local**-GPU; the runbook is **cloud-only** by owner requirement. So the runbook is
+staged in KoboldCpp as a *clearly separated cloud companion*: local SD.cpp
+encoding/upscale stays the local path, and RIFE / GMFSS / GIMMVFI interpolation is
+cloud-only. Adding frame interpolation to SD.cpp is a different and much larger
+project and is deliberately **not** attempted — it is tracked as item **I-2** in the
+drop-in's `BACKLOG.md`, and the "which path do I use" decision is checkpoint
+**CP-6**, a documentation checkpoint on purpose. No other repository in the survey
+has a stronger media/encoder/Colab home: `nh-dw-2.0` was checked and has no
+video-related path at all.
+
 **Staged for that project:** `workbench/projects/real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan/` —
 a folder named after the Drive file it comes from. It holds the `git format-patch`
-(so the commit message survives `git am`), the **final-state tree** of all three
+(so the commit message survives `git am`), the **final-state tree** of all six
 destination files at their destination paths, `drop-in/APPLY.md`, and
 `drop-in/MANIFEST.sha256`. Verified end-to-end on 2026-12-25: a fresh clone of
 `concedo` (`1c314e9`) + `git am` of the patch reproduces the stored tree exactly.
+
+**The six files form a pickup brief, not just documentation.** They follow that
+repository's existing companion-folder convention — the same shape as
+`library-app/` (`HANDOFF.md`, `WORKLIST.md`, `WORKLOG.md`) and `redraw-harness/`
+(`PLAN.md`, `BACKLOG.md`, `RESEARCH.md`):
+
+| Destination path | Role |
+|---|---|
+| `real-video-enhancer/HANDOFF.md` | **start here** — the session-handoff brief for a fresh agent |
+| `real-video-enhancer/PLAN.md` | checkpoints CP-0…CP-6, each with an explicit gate |
+| `real-video-enhancer/BACKLOG.md` | every item not shipped, in house format |
+| `real-video-enhancer/RESEARCH.md` | model inventory, encoder presets, platform limits |
+| `real-video-enhancer/README.md` | the folder guide |
+| `real-video-enhancer/REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` | the runbook, byte-identical to the Drive original |
 
 ### The handoff report ← fits no application repository, by design
 
@@ -181,6 +222,23 @@ tables. Those are extracted into
 `workbench/research/cloud-video-llm-gateway-handoff-2026-12-25/` — also a folder named
 after the Drive file — with a table mapping **each constraint to the prepared change
 that implements it**, so no rule is lost and each one is traceable.
+
+**Retention decision: kept, not deleted.** It is not a third application change and
+it is not a pending task. Its section 5 "Refinement Backlog for Next Agent" carries
+four items, and each is now traceable into a prepared drop-in — so keeping the report
+loses nothing operationally:
+
+| Section 5 item | Where it lives now |
+|---|---|
+| 1. `cosign` signature + active OpenAI/Gemini slugs | `odysseus-fork-but-api-dev` → `WORKLIST.md` **F1** |
+| 2. `asyncio`/Redis worker queue, backoff, jitter, Batch API dispatch | `odysseus-fork-but-api-dev` → `WORKLIST.md` **F3** |
+| 3. Test the RVE runbook's Cell 2 (`requirements.txt`, `--help`) | `koboldcpp` → `real-video-enhancer/BACKLOG.md` **V-0**, and the **CP-0** gate |
+| 4. Daily off-VM `pg_dump` | `odysseus-fork-but-api-dev` → `WORKLIST.md` **F2** |
+
+What only the report holds is the *rejection history* — why local-GPU encoding, a
+GitHub-Actions encoding target and a datacenter VPN/rotating-IP proxy were ruled
+out. That is exactly the content a future agent would otherwise re-propose, so
+deleting it would make the other two changes less trustworthy, not more.
 
 ## 3. Real fit, but not the owner's work
 

@@ -28,6 +28,47 @@
   render — the linter checks a plan against the runbook's *stated* facts, not
   whether a video was produced
 
+## Where this lands, and the local/cloud split
+
+The survey of all 62 `freeforall1932-design` repositories put this work in
+**`freeforall1932-design/koboldcpp`** — the strongest fit of the 62, because
+that repo already owns the owner's Colab GPU work (`colab.ipynb` at the root,
+plus the `library-app/`, `manga-translator/` and `redraw-harness/` companions)
+and already ships local video upscaling under `otherarch/sdcpp/`. No other
+repository in the survey has a comparable media/encoder surface; `nh-dw-2.0`
+has no video-related path at all.
+
+**But the fit is partial, and the split is deliberate.** SD.cpp can upscale
+locally and cannot interpolate at all — a source-wide search for RIFE, GMFSS,
+GIMMVFI or any frame-interpolation path returns nothing. So:
+
+| | KoboldCpp's SD.cpp path | This runbook |
+|---|---|---|
+| Where it runs | **local**, on your own GPU | **cloud** (Colab / Kaggle) |
+| Frame interpolation | **none** | RIFE / GMFSS / GIMMVFI |
+| Upscaling | 5 local upscalers | SPAN / AnimeJaNai / Real-ESRGAN / Nomos |
+
+The runbook is therefore staged in KoboldCpp as a **clearly separated cloud
+companion**: local SD.cpp encoding/upscale stays the local path, and
+interpolation is cloud-only. Adding frame interpolation to SD.cpp is a
+different and much larger project and is deliberately **not** attempted — it is
+tracked as item **I-2** in the drop-in's `BACKLOG.md`, and the "which path do
+I use" decision is checkpoint **CP-6**, a documentation checkpoint on purpose.
+
+The prepared drop-in is a **six-file companion folder** at
+`real-video-enhancer/`, following that repository's existing house convention
+(the same shape as `library-app/`'s `HANDOFF.md`/`WORKLIST.md`/`WORKLOG.md` and
+`redraw-harness/`'s `PLAN.md`/`BACKLOG.md`/`RESEARCH.md`):
+
+| File | Role |
+|---|---|
+| `HANDOFF.md` | **start here** — the session-handoff brief for a fresh agent |
+| `PLAN.md` | checkpoints CP-0…CP-6, each with an explicit gate |
+| `BACKLOG.md` | every item not shipped, in house format |
+| `RESEARCH.md` | model inventory, encoder presets, platform limits |
+| `README.md` | the folder guide |
+| `REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` | the runbook, byte-identical to the Drive original |
+
 ## The source
 
 `REAL-Video-Enhancer Colab & Kaggle Execution Plan.md` is the owner's runbook,

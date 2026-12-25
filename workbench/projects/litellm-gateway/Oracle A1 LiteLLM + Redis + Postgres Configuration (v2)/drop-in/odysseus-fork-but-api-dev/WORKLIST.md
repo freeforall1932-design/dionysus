@@ -336,7 +336,8 @@ n-reference idea for later. Never on the host holding API keys; never rebuilt in
 
 ## Track F — Standalone LiteLLM gateway (Oracle A1) — *documented, not built*
 
-Context: `docs/ORACLE_A1_LITELLM_GATEWAY.md` (new, 2026-12-25). The owner captured an audited
+Context: `GATEWAY_HANDOFF.md` (**start here** — the pickup brief for a fresh agent session)
+and `docs/ORACLE_A1_LITELLM_GATEWAY.md` (new, 2026-12-25). The owner captured an audited
 LiteLLM-proxy configuration for an Oracle Cloud Always Free instance, serving a customer-service
 backend and a 400-entity NPC/world simulation from two budgeted virtual keys. This track records
 what still has to be decided and built. **Nothing here is deployed and nothing has been run.**
@@ -357,7 +358,7 @@ this. See `docs/ORACLE_A1_LITELLM_GATEWAY.md` §2 for the isolation boundary.
 - [ ] Daily off-VM `pg_dump` cron; back up `LITELLM_SALT_KEY` off-host (losing it makes the encrypted Postgres credentials unreadable).
 
 **F3 — Put the async worker queue in front of the NPC simulation** · M · gateway host + NPC app
-- [ ] The 400-entity simulation must not call the gateway directly: LiteLLM answers `429` at the rpm cap, and a rate limiter is not a job queue. Needs an async worker queue (RQ / Celery / `asyncio`+Redis) with exponential backoff and jitter.
+- [ ] The 400-entity simulation must not call the gateway directly: LiteLLM answers `429` at the rpm cap, and a rate limiter is not a job queue. Needs an async worker queue (RQ / Celery / `asyncio`+Redis) with exponential backoff and jitter, plus Batch API dispatch so the 300 characters + 100 NPCs are amortised rather than sent one request at a time.
 - [ ] Confirm the two key RPM caps (45 + 15 = 60) stay inside the shared Gemini project tier when the queue is under load.
 
 **F4 — Wire the consumers** · M each
