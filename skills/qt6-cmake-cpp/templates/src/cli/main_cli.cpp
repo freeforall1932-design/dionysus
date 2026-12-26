@@ -63,9 +63,9 @@ int main(int argc, char* argv[]) {
   for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
 
   app::core::CliOptions options;
-  std::string error;
-  if (!app::core::parseCliOptions(args, options, error)) {
-    QTextStream(stderr) << programName << ": " << QString::fromStdString(error) << "\n\n"
+  std::string parseError;
+  if (!app::core::parseCliOptions(args, options, parseError)) {
+    QTextStream(stderr) << programName << ": " << QString::fromStdString(parseError) << "\n\n"
                          << QString::fromStdString(app::core::cliUsage(programName.toStdString()));
     return static_cast<int>(app::core::ExitCode::Usage);
   }
@@ -118,9 +118,12 @@ int main(int argc, char* argv[]) {
 
   // `finished` alone misses FailedToStart, which never emits it. Both are
   // connected (references/subprocess-engine.md §4).
+  //
+  // The lambda's parameter is not named "error": that would shadow the
+  // outer `parseError`-style variable, which -Wshadow (and -Werror) rejects.
   QProcess::ProcessError processError = QProcess::UnknownError;
   QObject::connect(&process, &QProcess::errorOccurred, &process,
-                   [&processError](QProcess::ProcessError error) { processError = error; });
+                   [&processError](QProcess::ProcessError kind) { processError = kind; });
 
   process.start();
 
