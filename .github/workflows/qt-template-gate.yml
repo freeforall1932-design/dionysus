@@ -68,10 +68,13 @@ jobs:
         # The compiler's diagnostics are pushed out as workflow annotations
         # and into the job summary, so a failure is readable without
         # downloading the job log.
+        #
+        # The step runs under `bash -e`, so a failing pipeline would abort
+        # the step before the diagnostics are emitted. `|| status=$?` keeps
+        # the script alive long enough to report.
         run: |
-          set -o pipefail
-          cmake --build build --parallel 2>&1 | tee build/build.log
-          status=${PIPESTATUS[0]}
+          status=0
+          cmake --build build --parallel 2>&1 | tee build/build.log || status=$?
           {
             echo '## Build log'
             echo '```'
