@@ -215,17 +215,19 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --quiet --disable-pip-version-check aqtinstall
-          # aqt is a native Windows program: it needs a native output path,
-          # not the MSYS one bash uses.
-          OUT="$(cygpath -w "$PWD/.qt")"
+          # The SDK goes to the runner's temp directory, never into the
+          # source tree: a downloaded Qt is not the project's code, and the
+          # lint would report findings in Qt's own CMake files.
+          QT_ROOT_MSYS="$(cygpath -u "$RUNNER_TEMP")/qt"
+          OUT="$(cygpath -w "$QT_ROOT_MSYS")"
           aqt install-qt windows desktop "$QT_VERSION" win64_mingw -O "$OUT"
           aqt install-tool windows desktop "$QT_TOOLCHAIN" -O "$OUT"
           # Three spellings of the same directories:
           #   MSYS   — for shell globs;
           #   native — for $GITHUB_PATH and for a spawned Windows process;
           #   mixed  — for CMake's CMAKE_PREFIX_PATH.
-          QT_PREFIX_MSYS="$(ls -d "$PWD"/.qt/6.*/mingw_64)"
-          MINGW_BIN_MSYS="$(ls -d "$PWD"/.qt/Tools/mingw*/bin | head -n 1)"
+          QT_PREFIX_MSYS="$(ls -d "$QT_ROOT_MSYS"/6.*/mingw_64)"
+          MINGW_BIN_MSYS="$(ls -d "$QT_ROOT_MSYS"/Tools/mingw*/bin | head -n 1)"
           {
             echo "QT_PREFIX=$QT_PREFIX_MSYS"
             echo "QT_PREFIX_CMAKE=$(cygpath -m "$QT_PREFIX_MSYS")"

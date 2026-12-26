@@ -412,7 +412,17 @@ def iter_files(paths: list[str]) -> Iterable[tuple[str, str]]:
             yield p, display_path(p)
             continue
         for root, dirs, files in os.walk(p):
-            dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("build"))
+            # A downloaded SDK or a virtual environment is not the project's
+            # code: scanning it produces findings about somebody else's
+            # CMake files. Hidden directories are skipped for the same
+            # reason.
+            dirs[:] = sorted(
+                d for d in dirs
+                if d not in skip_dirs
+                and not d.startswith("build")
+                and not d.startswith(".")
+                and d not in {"venv", "__pycache__", "vendor", "third_party"}
+            )
             for fn in sorted(files):
                 full = os.path.join(root, fn)
                 yield full, display_path(full)
