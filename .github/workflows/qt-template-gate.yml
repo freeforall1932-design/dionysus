@@ -81,7 +81,7 @@ jobs:
             head -c 60000 build/build.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          tail -n 40 build/build.log | cut -c1-200 \
+          tail -n 8 build/build.log | cut -c1-200 \
             | while IFS= read -r line; do echo "::error::$line"; done
           exit "$status"
 
@@ -94,10 +94,9 @@ jobs:
           APP_TEST_FIXTURES: ${{ github.workspace }}/skills/qt6-cmake-cpp/templates/build/fixtures
         run: |
           if [ ! -x build/test_gui_offscreen ]; then
-            echo "::error::harness binary missing (Qt not found at configure?)"
-            echo "::error::pwd: $(pwd)"
-            ls -la build 2>&1 | head -20 | cut -c1-200 | while IFS= read -r l; do echo "::error::$l"; done
-            find build -maxdepth 2 -name 'test_gui*' -o -maxdepth 2 -name 'MyApp' 2>&1 | head -10 | while IFS= read -r l; do echo "::error::found $l"; done
+            echo "::error::harness binary missing. build/ holds: $(ls -A build | tr '\n' ' ')"
+            echo "::error::ninja targets: $(ninja -C build -t targets all 2>/dev/null | cut -d: -f1 | tr '\n' ' ' | cut -c1-180)"
+            echo "::error::find: $(find build -maxdepth 1 -name 'test_gui*' -o -maxdepth 1 -name 'MyApp' -o -maxdepth 1 -name 'app-cli' | tr '\n' ' ')"
             exit 1
           fi
           set -o pipefail
