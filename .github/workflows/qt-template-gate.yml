@@ -281,14 +281,39 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           APP_TEST_FIXTURES: ${{ github.workspace }}/skills/qt6-cmake-cpp/templates/build/fixtures
         run: |
-          set -euo pipefail
+          set -uo pipefail
           # The Qt DLLs and the MinGW runtime live outside the build tree.
           export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          # A diagnostics file the run's artifacts carry: a Windows binary
+          # that cannot start says nothing about what is missing, so the
+          # environment around it is recorded as well.
+          {
+            echo "=== PATH ==="
+            echo "$PATH" | tr ':' '\n'
+            echo "=== QT_PREFIX ==="
+            echo "$QT_PREFIX"
+            ls "$QT_PREFIX/bin" | head -n 30
+            echo "=== platform plugins ==="
+            ls "$QT_PREFIX/plugins/platforms" 2>&1 | head -n 10
+            echo "=== mingw runtime ==="
+            ls "$MINGW_BIN_MSYS" | grep -iE 'libstdc|libgcc|libwinpthread' || echo "(none found)"
+            echo "=== build dir ==="
+            ls -A build | head -n 40
+          } > build/windows-diagnostics.txt 2>&1
+          status=0
           if [ ! -x build/test_gui_offscreen.exe ]; then
             echo "::error::harness binary missing. build/ holds: $(ls -A build | tr '\n' ' ')"
             exit 1
           fi
-          build/test_gui_offscreen.exe 2>&1 | tee build/gui_offscreen.log
+          build/test_gui_offscreen.exe > build/gui_offscreen.log 2>&1 || status=$?
+          {
+            echo "=== harness output ==="
+            cat build/gui_offscreen.log
+          } >> build/windows-diagnostics.txt
+          tail -n 8 build/gui_offscreen.log | cut -c1-200 \
+            | while IFS= read -r line; do echo "::error::$line"; done
+          echo "::error::harness exit code: $status"
+          exit "$status"
 
       - name: The harness reported no failures
         run: |
@@ -357,7 +382,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: qt-template-gui-offscreen-log-windows
-          path: skills/qt6-cmake-cpp/templates/build/gui_offscreen.log
+          path: |
+            skills/qt6-cmake-cpp/templates/build/gui_offscreen.log
+            skills/qt6-cmake-cpp/templates/build/windows-diagnostics.txt
           if-no-files-found: ignore
           retention-days: 7
 
