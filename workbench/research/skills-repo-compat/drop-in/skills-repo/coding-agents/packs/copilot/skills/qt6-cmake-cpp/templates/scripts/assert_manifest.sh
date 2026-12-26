@@ -29,7 +29,19 @@ if [ -d "$TARGET" ]; then
 elif [ -f "$TARGET" ]; then
   ROOT="$(mktemp -d)"
   CLEANUP="$ROOT"
-  unzip -q "$TARGET" -d "$ROOT"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$TARGET" -d "$ROOT"
+  else
+    # Not every machine has unzip (some Windows CI images do not). Python's
+    # zipfile extracts the same archive.
+    PY=""
+    for candidate in python3 python; do
+      if command -v "$candidate" >/dev/null 2>&1; then PY="$candidate"; break; fi
+    done
+    [ -n "$PY" ] || die "neither unzip nor python is available to read the archive"
+    "$PY" -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+      "$TARGET" "$ROOT"
+  fi
 else
   die "neither a directory nor an archive: $TARGET"
 fi
@@ -46,10 +58,19 @@ while IFS= read -r entry || [ -n "$entry" ]; do
     ""|\#*) continue ;;
   esac
   count=$((count + 1))
-  if [ ! -f "$ROOT/$entry" ]; then
+  # Windows packages the executables with an .exe suffix; the manifest stays
+  # platform-independent, so both spellings are accepted.
+  if [ -f "$ROOT/$entry" ]; then
+    present="$ROOT/$entry"
+  elif [ -f "$ROOT/$entry.exe" ]; then
+    present="$ROOT/$entry.exe"
+  else
+    present=""
+  fi
+  if [ -z "$present" ]; then
     echo "assert_manifest: missing $entry" >&2
     missing=$((missing + 1))
-  elif [ ! -s "$ROOT/$entry" ]; then
+  elif [ ! -s "$present" ]; then
     echo "assert_manifest: empty $entry" >&2
     missing=$((missing + 1))
   fi

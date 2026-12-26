@@ -48,11 +48,19 @@ while IFS= read -r entry || [ -n "$entry" ]; do
   esac
 
   source_path="$BUILD_DIR/$entry"
+  staged_name="$entry"
+  if [ ! -f "$source_path" ] && [ -f "$BUILD_DIR/$entry.exe" ]; then
+    # Windows names executables with an .exe suffix. The manifest stays
+    # platform-independent: the same list works on both lanes, and the
+    # packaged file keeps the name it had in the build tree.
+    source_path="$BUILD_DIR/$entry.exe"
+    staged_name="$entry.exe"
+  fi
   [ -f "$source_path" ] || die "required file missing from the build tree: $entry"
   [ -s "$source_path" ] || die "required file is empty: $entry"
 
-  mkdir -p "$STAGING/$(dirname "$entry")"
-  cp "$source_path" "$STAGING/$entry"
+  mkdir -p "$STAGING/$(dirname "$staged_name")"
+  cp "$source_path" "$STAGING/$staged_name"
 done < "$MANIFEST"
 
 # ---- 3. record where this package came from
@@ -74,7 +82,28 @@ done < "$MANIFEST"
 
 ARCHIVE="$OUTPUT_DIR/${ARCHIVE_NAME}.zip"
 rm -f "$ARCHIVE"
-( cd "$STAGING" && zip -r -q "$ARCHIVE" . )
+if command -v zip >/dev/null 2>&1; then
+  ( cd "$STAGING" && zip -r -q "$ARCHIVE" . )
+else
+  # Not every machine has zip (some Windows CI images do not). Python's
+  # zipfile produces the same archive layout, and a CI image that can run
+  # the lint step can run python.
+  PY=""
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1; then PY="$candidate"; break; fi
+  done
+  [ -n "$PY" ] || die "neither zip nor python is available to build the archive"
+  "$PY" - "$STAGING" "$ARCHIVE" <<'PY'
+import os, sys, zipfile
+
+root, archive = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+    for base, _dirs, files in os.walk(root):
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            zf.write(path, os.path.relpath(path, root))
+PY
+fi
 cp "$STAGING/SHA256SUMS.txt" "$OUTPUT_DIR/SHA256SUMS.txt"
 
 echo "package_portable: archive $ARCHIVE"

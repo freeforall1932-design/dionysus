@@ -15,3 +15,8 @@ node_modules/
 
 # trading-stack: temporary materialized checkouts (patched layers, build/test only)
 workbench/projects/trading-stack/materialized/
+
+# Qt template: CMake build trees and the aqt download are generated, never source
+/skills/qt6-cmake-cpp/templates/build/
+/skills/qt6-cmake-cpp/templates/build-*/
+/skills/qt6-cmake-cpp/templates/.qt/

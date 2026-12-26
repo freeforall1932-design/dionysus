@@ -43,9 +43,41 @@ bash "$SCRIPT_DIR/assert_manifest.sh" dist/package-portable.zip package-manifest
 pass "the manifest assertion passes on a whole package"
 
 # ---- the archive carries its own checksum list
-unzip -l dist/package-portable.zip | grep -q 'SHA256SUMS.txt' \
+# Listing goes through unzip when it exists and through python when it does
+# not, so this test runs on the same machines as the scripts themselves.
+list_archive() {
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -l "$1"
+  else
+    for candidate in python3 python; do
+      if command -v "$candidate" >/dev/null 2>&1; then
+        "$candidate" -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"
+        return 0
+      fi
+    done
+    return 1
+  fi
+}
+list_archive dist/package-portable.zip | grep -q 'SHA256SUMS.txt' \
   || fail "the archive must contain its own SHA256SUMS.txt"
 pass "the archive contains its own checksum list"
+
+# ---- a Windows-style build tree: the manifest names the binaries without
+#      the .exe suffix, the build tree has them with it. The packager must
+#      find them and keep their real name in the package.
+rm -rf build-win dist-win
+mkdir -p build-win
+printf 'binary\n' > build-win/MyApp.exe
+printf 'binary\n' > build-win/app-cli.exe
+printf 'binary\n' > build-win/fake_engine_ok.exe
+printf 'MIT\n' > build-win/LICENSE
+bash "$SCRIPT_DIR/package_portable.sh" build-win dist-win package-manifest.txt > win.log 2>&1 \
+  || { cat win.log; fail "a build tree with .exe executables must package"; }
+list_archive dist-win/package-portable.zip | grep -q 'MyApp.exe' \
+  || fail "the packaged archive must keep the .exe name"
+bash "$SCRIPT_DIR/assert_manifest.sh" dist-win/package-portable.zip package-manifest.txt > win-assert.log 2>&1 \
+  || { cat win-assert.log; fail "the manifest assertion must accept the .exe spellings"; }
+pass "a build tree with .exe executables packages and verifies"
 
 # ---- NEGATIVE 1: a required file missing from the build tree
 rm -rf build2 dist2

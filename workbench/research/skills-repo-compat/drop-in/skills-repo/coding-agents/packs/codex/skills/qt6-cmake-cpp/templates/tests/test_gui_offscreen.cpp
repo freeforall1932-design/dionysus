@@ -134,7 +134,13 @@ QString executableDir() {
 }
 
 QString fakeEnginePath(const char* name) {
-  return executableDir() + QLatin1Char('/') + QLatin1String(name);
+  QString path = executableDir() + QLatin1Char('/') + QLatin1String(name);
+#ifdef Q_OS_WIN
+  // Windows builds the fixtures as name.exe; the suffix is spelled out
+  // instead of relying on CreateProcess appending it.
+  path += QLatin1String(".exe");
+#endif
+  return path;
 }
 
 /// Run the shell, then wait until the outcome is reported AND the shell is
