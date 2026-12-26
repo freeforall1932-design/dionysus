@@ -145,8 +145,12 @@ jobs:
         run: |
           set -e
           cd workbench/research/skills-repo-compat/drop-in/skills-repo/coding-agents
-          python3 -m pip install --quiet --disable-pip-version-check pytest \
-            || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pytest
+          # test_compile.py imports yaml, so PyYAML is needed here too. The
+          # bundle's own APPLY.md says "pip install pytest pyyaml"; install
+          # both rather than relying on the runner image happening to have
+          # PyYAML preinstalled.
+          python3 -m pip install --quiet --disable-pip-version-check pytest pyyaml \
+            || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pytest pyyaml
           python3 -m pytest tests -q
           # The packs are generated. Recompiling must not change a byte, or the
           # committed bundle has drifted from its own compiler.
