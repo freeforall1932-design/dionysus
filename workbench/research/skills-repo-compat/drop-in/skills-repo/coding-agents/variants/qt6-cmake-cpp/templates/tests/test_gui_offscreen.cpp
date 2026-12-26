@@ -219,17 +219,19 @@ int main(int argc, char* argv[]) {
     // engine write the final file directly.
     const app::core::Command command =
         window.buildCommand(engine->text(), input->text(), QStringLiteral("/tmp/out.gif.partial"));
-    const auto argv = command.argv();
-    CHECK(argv.size() >= 3);
-    CHECK(argv[0] == fakeEnginePath("fake_engine_ok").toStdString());
+    // Not named "argv": that would shadow main's parameter (-Wshadow is an
+    // error in this project).
+    const auto engineArgv = command.argv();
+    CHECK(engineArgv.size() >= 3);
+    CHECK(engineArgv[0] == fakeEnginePath("fake_engine_ok").toStdString());
     // The input is the last operand, and it is a separate token.
-    CHECK(argv.back() == inputFixture.toStdString());
+    CHECK(engineArgv.back() == inputFixture.toStdString());
     // The engine is told to write to a temporary path, never the final one.
     bool hasOutput = false;
-    for (size_t i = 0; i + 1 < argv.size(); ++i) {
-      if (argv[i] == "--output") {
+    for (size_t i = 0; i + 1 < engineArgv.size(); ++i) {
+      if (engineArgv[i] == "--output") {
         hasOutput = true;
-        CHECK(argv[i + 1].find(".partial") != std::string::npos);
+        CHECK(engineArgv[i + 1].find(".partial") != std::string::npos);
       }
     }
     CHECK(hasOutput);

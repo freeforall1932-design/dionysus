@@ -250,12 +250,12 @@ void MainWindow::startRun(const QString& inputPath) {
   commandPane_->setPlainText(QString::fromStdString(command.display()));
 
   // argv is a LIST. Nothing is passed through a shell.
-  const auto argv = command.argv();
-  process_->setProgram(QString::fromStdString(argv.front()));
+  const auto engineArgv = command.argv();
+  process_->setProgram(QString::fromStdString(engineArgv.front()));
   QStringList arguments;
-  arguments.reserve(static_cast<qsizetype>(argv.size()) - 1);
-  for (size_t i = 1; i < argv.size(); ++i) {
-    arguments << QString::fromStdString(argv[i]);
+  arguments.reserve(static_cast<qsizetype>(engineArgv.size()) - 1);
+  for (size_t i = 1; i < engineArgv.size(); ++i) {
+    arguments << QString::fromStdString(engineArgv[i]);
   }
   process_->setArguments(arguments);
 

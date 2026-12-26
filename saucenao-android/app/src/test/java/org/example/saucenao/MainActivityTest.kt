@@ -41,7 +41,9 @@ class MainActivityTest {
         val bundle = Bundle().apply {
             putString(MainActivity.STATE_SELECTED_URI, "content://media/images/1")
         }
-        val controller = Robolectric.buildActivity(MainActivity::class.java, bundle).setup()
+        // Robolectric.buildActivity only takes an Intent; the saved state is
+        // handed over through setup(Bundle), which is the restore path.
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup(bundle)
         val activity = controller.get()
 
         val statusViews = ArrayList<View>()
@@ -74,10 +76,9 @@ class MainActivityTest {
         assertTrue(traceOption.isChecked)
 
         val bundle = Bundle()
-        controller.saveInstanceState(bundle)
-        controller.pause().stop().destroy()
+        controller.pause().stop().saveInstanceState(bundle).destroy()
 
-        val restored = Robolectric.buildActivity(MainActivity::class.java, bundle).setup()
+        val restored = Robolectric.buildActivity(MainActivity::class.java).setup(bundle)
         val restoredActivity = restored.get()
         val restoredOption =
             restoredActivity.findViewById<RadioButton>(SearchProvider.TRACE_MOE.radioId)
@@ -143,9 +144,9 @@ class MainActivityTest {
     fun selectingOneAlternativeDoesNotStartSearch() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        val traceOptions = ArrayList<View>()
-        activity.window.decorView.findViewsWithText(traceOptions, "trace.moe", View.FIND_VIEWS_WITH_TEXT)
-        val traceOption = traceOptions.filterIsInstance<RadioButton>().single()
+        // The radio button's label is "<service> — <description>", so it is
+        // looked up by id rather than by its exact text.
+        val traceOption = activity.findViewById<RadioButton>(SearchProvider.TRACE_MOE.radioId)
         traceOption.performClick()
 
         val searchButtons = ArrayList<View>()
