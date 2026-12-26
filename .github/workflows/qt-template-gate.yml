@@ -367,12 +367,20 @@ jobs:
 
       - name: Package and verify the package
         run: |
-          set -euo pipefail
+          set -uo pipefail
           export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
-          mkdir -p build/pkg
-          cp build/MyApp.exe build/app-cli.exe build/fake_engine_ok.exe build/pkg/
-          bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
-          bash scripts/assert_manifest.sh build/dist/package-portable.zip package-manifest.txt
+          status=0
+          {
+            set -euo pipefail
+            mkdir -p build/pkg
+            cp build/MyApp.exe build/app-cli.exe build/fake_engine_ok.exe build/pkg/
+            bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
+            bash scripts/assert_manifest.sh build/dist/package-portable.zip package-manifest.txt
+          } > build/package.log 2>&1 || status=$?
+          tail -n 8 build/package.log | cut -c1-200 \
+            | while IFS= read -r line; do echo "::error::$line"; done
+          echo "::error::packaging exit code: $status"
+          exit "$status"
 
       - name: Lint (Qt anti-patterns; the templates must be clean, not baselined)
         run: python ../scripts/qt_lint.py . --fail-on warning
