@@ -11,6 +11,17 @@
 #
 # Written 2026-10-13; the skeleton was completed and compiled on 2026-12-26 in
 # the dionysus repository (see .github/workflows/qt-template-gate.yml there).
+# That repository runs BOTH lanes of this file for real: the Linux job and
+# the Windows job. Copy the path handling from there — the Windows recipe
+# below is the one that actually works:
+#
+#   * aqt is a native Windows program, so it needs a NATIVE output path;
+#   * the Qt and MinGW DLLs live outside the build tree, and a binary that
+#     cannot find them exits 127 without saying why;
+#   * $GITHUB_PATH wants the native spelling of a directory;
+#   * a downloaded SDK must not land in the source tree — the lint walks it.
+#
+# The Qt version the dionysus gate pins is 6.8.3 with tools_mingw1310.
 
 name: Build and test
 
@@ -85,18 +96,34 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install Qt 6 + MinGW (aqt)
         run: |
+          set -euo pipefail
           pip install aqtinstall
-          aqt install-qt windows desktop <QT_VERSION> win64_mingw -O "$RUNNER_TEMP/qt"
-          aqt install-tool windows desktop tools_mingw1310 -O "$RUNNER_TEMP/qt"
-          QT_PREFIX=$(ls -d "$RUNNER_TEMP"/qt/6.*/mingw_64)
-          echo "QT_PREFIX=$QT_PREFIX" >> "$GITHUB_ENV"
-          echo "$QT_PREFIX/bin" >> "$GITHUB_PATH"
-          ls -d "$RUNNER_TEMP"/qt/Tools/mingw*/bin >> "$GITHUB_PATH"
+          # The SDK goes to the runner's temp directory, never into the
+          # source tree: a downloaded Qt is not the project's code.
+          QT_ROOT_MSYS="$(cygpath -u "$RUNNER_TEMP")/qt"
+          OUT="$(cygpath -w "$QT_ROOT_MSYS")"
+          aqt install-qt windows desktop <QT_VERSION> win64_mingw -O "$OUT"
+          aqt install-tool windows desktop tools_mingw1310 -O "$OUT"
+          # MSYS for shell globs, native for $GITHUB_PATH and for a spawned
+          # Windows process, mixed for CMake's CMAKE_PREFIX_PATH.
+          QT_PREFIX_MSYS="$(ls -d "$QT_ROOT_MSYS"/6.*/mingw_64)"
+          MINGW_BIN_MSYS="$(ls -d "$QT_ROOT_MSYS"/Tools/mingw*/bin | head -n 1)"
+          {
+            echo "QT_PREFIX=$QT_PREFIX_MSYS"
+            echo "QT_PREFIX_CMAKE=$(cygpath -m "$QT_PREFIX_MSYS")"
+            echo "QT_BIN_WIN=$(cygpath -w "$QT_PREFIX_MSYS/bin")"
+            echo "MINGW_BIN_MSYS=$MINGW_BIN_MSYS"
+            echo "MINGW_BIN_WIN=$(cygpath -w "$MINGW_BIN_MSYS")"
+          } >> "$GITHUB_ENV"
+          echo "$(cygpath -w "$QT_PREFIX_MSYS/bin")" >> "$GITHUB_PATH"
+          echo "$(cygpath -w "$MINGW_BIN_MSYS")" >> "$GITHUB_PATH"
       - name: Toolchain identity (diagnostic only)
         run: g++ --version; cmake --version; qmake6 -v || true
       - name: Configure + build (MinGW, Ninja)
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX"
+          set -euo pipefail
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX_CMAKE"
           cmake --build build --parallel
       - name: Core unit tests (4-byte long here — the LLP64 class)
         run: ctest --test-dir build --output-on-failure -R '^core$'
@@ -105,11 +132,18 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           APP_TEST_FIXTURES: ${{ github.workspace }}/build/fixtures
         run: |
+          set -euo pipefail
+          # The Qt DLLs and the MinGW runtime live outside the build tree;
+          # without them the binary exits 127 and says nothing about why.
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           test -x build/test_gui_offscreen.exe || { echo "::error::harness binary missing"; exit 1; }
           set -o pipefail
           build/test_gui_offscreen.exe 2>&1 | tee build/gui_offscreen.log
       - name: Package portable (fail closed, manifest asserted inside the script)
-        run: bash scripts/package_portable.sh build dist package-manifest.txt
+        run: |
+          set -euo pipefail
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          bash scripts/package_portable.sh build dist package-manifest.txt
       - name: Assert package manifest (second, independent check)
         run: bash scripts/assert_manifest.sh dist/package-portable.zip package-manifest.txt
       - name: The packaging guard can fail (negative tests)
@@ -120,6 +154,14 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
+  # NOTE: the fixture engine is a MinGW program, so the package it comes
+  # from must ship the MinGW runtime (libstdc++-6.dll and friends) for this
+  # job to run it on a machine with no toolchain. The skeleton's
+  # package-manifest.txt deliberately lists only the three binaries, and its
+  # comment says that a real project adds the runtime and the Qt plugins
+  # there. Add them before trusting this job — otherwise the program exits
+  # 127 with no message, which looks like a broken package rather than a
+  # missing runtime.
   package-smoke:
     needs: windows
     runs-on: windows-2022

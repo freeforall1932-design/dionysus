@@ -76,7 +76,7 @@ one outcome.
 |---|---|
 | [`skills/qt6-cmake-cpp/SKILL.md`](skills/qt6-cmake-cpp/SKILL.md) | The skill: reference index, quick patterns, review checklist |
 | [`skills/qt6-cmake-cpp/templates/`](skills/qt6-cmake-cpp/templates/) | The drop-in tree (`CMakeLists.txt`, `src/`, `tests/`, `scripts/`) |
-| [`.github/workflows/qt-template-gate.yml`](.github/workflows/qt-template-gate.yml) | Compiles and tests the template on Ubuntu with system Qt 6 |
+| [`.github/workflows/qt-template-gate.yml`](.github/workflows/qt-template-gate.yml) | Compiles and tests the template on Ubuntu with system Qt 6 **and on Windows with MinGW-w64** |
 
 ## Source of truth and policy
 
@@ -131,6 +131,15 @@ The GUI half needs Qt 6 and is built by
 the offscreen harness, the CLI exit-code contract, the packaging round trip, an
 ASan/UBSan lane and the lint. That workflow is the only proof the Widgets
 target compiles — a green local `--BUILD_GUI=OFF` run is not.
+
+Both lanes are green: **Linux** (Qt 6 from apt, warnings as errors) and
+**Windows** (Qt 6.8.3 via `aqt`, MinGW-w64). Each runs the offscreen harness
+(9 blocks, 58 checks), the CLI exit-code contract, the fail-closed packaging
+guard with its negative tests, the packaging round trip with an independent
+manifest assertion, and the lint. What that does **not** prove: the macOS
+lane (no macOS runner is configured), MSVC (only MinGW-w64 is exercised), a
+real desktop session (every GUI run uses `QT_QPA_PLATFORM=offscreen`), and a
+clean consumer machine (the package is asserted on the runner that built it).
 
 The current application security/regression sweep, its verified test results,
 and its remaining browser/Android/build/CI limitations are recorded in

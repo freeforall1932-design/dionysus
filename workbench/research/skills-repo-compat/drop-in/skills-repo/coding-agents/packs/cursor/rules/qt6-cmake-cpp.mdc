@@ -32,14 +32,19 @@ Written fresh for this skill (the reference repository that inspired the
 pattern carries no license, so none of its files were copied).
 
 **Verification status (2026-12-26):** the whole tree is now compiled and
-tested by `.github/workflows/qt-template-gate.yml` in this repository — the
-Qt-free core suite, the offscreen GUI harness (nine blocks: argv, startup
-failure, non-zero exit, crash, success, streaming, cancel, timeout, plus the
-defaults), the CLI exit-code contract, the packaging guard and its negative
-tests, an ASan/UBSan lane, and `qt_lint.py`. The Qt-free half
-(`app_core`, the fixture engines) also builds and passes locally with
-warnings-as-errors. What is **not** proven here: a real desktop session, a
-clean consumer machine, and the Windows/macOS lanes.
+tested by `.github/workflows/qt-template-gate.yml` in this repository, on
+**two lanes** — Linux (Qt 6 from apt, warnings as errors) and **Windows**
+(Qt 6.8.3 via `aqt`, MinGW-w64). Both are green. Each runs the Qt-free core
+suite, the offscreen GUI harness (nine blocks: argv, startup failure,
+non-zero exit, crash, success, streaming, cancel, timeout, plus the
+defaults — 58 checks), the CLI exit-code contract, the packaging guard and
+its negative tests, the packaging round trip with an independent manifest
+assertion, and `qt_lint.py`; the Linux lane adds an ASan/UBSan lane. The
+Qt-free half (`app_core`, the fixture engines) also builds and passes
+locally with warnings-as-errors. What is **not** proven here: a real
+desktop session (every GUI run is offscreen), a clean consumer machine, the
+**macOS** lane (no macOS runner is configured), and **MSVC** (only
+MinGW-w64 is exercised).
 
 | File | Purpose |
 |---|---|
