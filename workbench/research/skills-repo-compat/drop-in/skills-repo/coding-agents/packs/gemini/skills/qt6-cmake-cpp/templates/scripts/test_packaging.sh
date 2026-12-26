@@ -79,6 +79,18 @@ bash "$SCRIPT_DIR/assert_manifest.sh" dist-win/package-portable.zip package-mani
   || { cat win-assert.log; fail "the manifest assertion must accept the .exe spellings"; }
 pass "a build tree with .exe executables packages and verifies"
 
+# ---- a manifest edited on Windows: CRLF endings. The stray CR must not
+#      become part of a file name — that made a file that plainly existed
+#      look missing.
+rm -rf build-crlf dist-crlf
+cp -r build build-crlf
+sed 's/$/\r/' package-manifest.txt > manifest-crlf.txt
+bash "$SCRIPT_DIR/package_portable.sh" build-crlf dist-crlf manifest-crlf.txt > crlf.log 2>&1 \
+  || { cat crlf.log; fail "a CRLF manifest must still package"; }
+bash "$SCRIPT_DIR/assert_manifest.sh" dist-crlf/package-portable.zip manifest-crlf.txt > crlf-assert.log 2>&1 \
+  || { cat crlf-assert.log; fail "the manifest assertion must accept a CRLF manifest"; }
+pass "a CRLF manifest packages and verifies"
+
 # ---- NEGATIVE 1: a required file missing from the build tree
 rm -rf build2 dist2
 cp -r build build2

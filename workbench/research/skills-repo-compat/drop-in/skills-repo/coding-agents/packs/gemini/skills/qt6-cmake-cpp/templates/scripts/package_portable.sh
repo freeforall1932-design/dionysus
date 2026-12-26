@@ -43,6 +43,10 @@ mkdir -p "$STAGING"
 
 # ---- 2. copy from the manifest, failing closed on anything missing or empty
 while IFS= read -r entry || [ -n "$entry" ]; do
+  # A manifest edited on Windows has CRLF endings, and the stray CR would
+  # become part of the file name: the packager would then report a file
+  # that plainly exists as missing.
+  entry="${entry%$'\r'}"
   case "$entry" in
     ""|\#*) continue ;;
   esac

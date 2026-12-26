@@ -1,0 +1,15 @@
+# Line endings for a project that copies this skeleton.
+#
+# A checkout on Windows turns text files into CRLF, and a stray CR in a
+# manifest becomes part of a file name: the packager then reports a
+# required file as missing while it plainly exists. The same class of bug
+# breaks a shell script outright.
+#
+# Text is checked out with LF everywhere. The Windows script formats are
+# the exception: cmd.exe and PowerShell are happier with CRLF.
+
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

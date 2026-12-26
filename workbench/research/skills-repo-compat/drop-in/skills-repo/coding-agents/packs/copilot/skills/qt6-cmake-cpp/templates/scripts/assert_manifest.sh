@@ -54,6 +54,9 @@ trap cleanup EXIT
 missing=0
 count=0
 while IFS= read -r entry || [ -n "$entry" ]; do
+  # A manifest edited on Windows has CRLF endings; the stray CR would
+  # become part of the file name.
+  entry="${entry%$'\r'}"
   case "$entry" in
     ""|\#*) continue ;;
   esac
