@@ -65,7 +65,22 @@ jobs:
           echo "source tree untouched by configure"
 
       - name: Build
-        run: cmake --build build --parallel
+        # The compiler's diagnostics are pushed out as workflow annotations
+        # and into the job summary, so a failure is readable without
+        # downloading the job log.
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2>&1 | tee build/build.log
+          status=${PIPESTATUS[0]}
+          {
+            echo '## Build log'
+            echo '```'
+            head -c 60000 build/build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E '(error|Error):' build/build.log | head -30 | cut -c1-220 \
+            | while IFS= read -r line; do echo "::error::$line"; done
+          exit "$status"
 
       - name: Core unit tests (Qt-free, so they prove app_core needs no Qt)
         run: ctest --test-dir build --output-on-failure -R '^core$'
