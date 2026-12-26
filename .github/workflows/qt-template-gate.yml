@@ -93,7 +93,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           APP_TEST_FIXTURES: ${{ github.workspace }}/skills/qt6-cmake-cpp/templates/build/fixtures
         run: |
-          test -x build/test_gui_offscreen || { echo "::error::harness binary missing (Qt not found at configure?)"; exit 1; }
+          if [ ! -x build/test_gui_offscreen ]; then
+            echo "::error::harness binary missing (Qt not found at configure?)"
+            echo "::error::pwd: $(pwd)"
+            ls -la build 2>&1 | head -20 | cut -c1-200 | while IFS= read -r l; do echo "::error::$l"; done
+            find build -maxdepth 2 -name 'test_gui*' -o -maxdepth 2 -name 'MyApp' 2>&1 | head -10 | while IFS= read -r l; do echo "::error::found $l"; done
+            exit 1
+          fi
           set -o pipefail
           build/test_gui_offscreen 2>&1 | tee build/gui_offscreen.log
 
