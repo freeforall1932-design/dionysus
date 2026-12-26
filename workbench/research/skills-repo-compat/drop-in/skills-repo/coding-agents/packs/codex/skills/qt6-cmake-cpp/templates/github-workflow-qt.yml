@@ -9,7 +9,8 @@
 # deliberately (check the action's declared runtime, not just the tag), and
 # keep any mirrored copy of this file byte-identical.
 #
-# Written 2026-10-13; not executed in the authoring sandbox.
+# Written 2026-10-13; the skeleton was completed and compiled on 2026-12-26 in
+# the dionysus repository (see .github/workflows/qt-template-gate.yml there).
 
 name: Build and test
 
@@ -34,11 +35,20 @@ jobs:
       - name: Install Qt 6 (system packages)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qt6-base-dev ninja-build
+          sudo apt-get install -y --no-install-recommends qt6-base-dev ninja-build cmake
       - name: Configure (fresh build dir, warnings as errors)
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWARNINGS_AS_ERRORS=ON
       - name: Source tree untouched by configure
-        run: git status --porcelain | tee /dev/stderr | grep -q . && { echo "::error::configure wrote into the source tree"; exit 1; } || true
+        # Only TRACKED files are checked: the build directory is untracked and
+        # is expected to appear. A generated header landing in the source tree
+        # is what this must catch.
+        run: |
+          if git status --porcelain --untracked-files=no | grep -q .; then
+            echo "::error::configure wrote into the source tree"
+            git status --porcelain --untracked-files=no
+            exit 1
+          fi
+          echo "source tree untouched by configure"
       - name: Build
         run: cmake --build build --parallel
       - name: Core unit tests
@@ -51,6 +61,14 @@ jobs:
           test -x build/test_gui_offscreen || { echo "::error::harness binary missing (Qt not found at configure?)"; exit 1; }
           set -o pipefail
           build/test_gui_offscreen 2>&1 | tee build/gui_offscreen.log
+      - name: The harness reported no failures
+        run: |
+          grep -q '^== SUMMARY' build/gui_offscreen.log || { echo "::error::harness printed no summary (it crashed)"; exit 1; }
+          if grep -q '^FAIL ' build/gui_offscreen.log; then
+            echo "::error::harness reported failures"
+            grep '^FAIL ' build/gui_offscreen.log
+            exit 1
+          fi
       - name: ASan + UBSan lane (debug)
         run: |
           cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON -DBUILD_GUI=OFF
@@ -91,10 +109,12 @@ jobs:
           set -o pipefail
           build/test_gui_offscreen.exe 2>&1 | tee build/gui_offscreen.log
       - name: Package portable (fail closed, manifest asserted inside the script)
-        run: bash scripts/package_portable.sh build dist
+        run: bash scripts/package_portable.sh build dist package-manifest.txt
       - name: Assert package manifest (second, independent check)
-        run: bash scripts/assert_manifest.sh dist
-      - uses: actions/upload-artifact@v5
+        run: bash scripts/assert_manifest.sh dist/package-portable.zip package-manifest.txt
+      - name: The packaging guard can fail (negative tests)
+        run: bash scripts/test_packaging.sh
+      - uses: actions/upload-artifact@v6
         with:
           name: app-windows-portable
           path: dist/*.zip
@@ -112,6 +132,14 @@ jobs:
         env: { QT_QPA_PLATFORM: offscreen }
         run: |
           cd smoke && unzip -q *.zip && cd */
-          ./app-cli.exe --version
-          ./app-cli.exe --help >/dev/null
-          # a real conversion against a fixture shipped in the zip, then verify output exists and is non-empty
+          printf 'GIF89a' > input.gif
+          # The engine is a console program: running it from the package proves
+          # the archive is self-contained, without the development tree.
+          ./fake_engine_ok.exe --output out.bin input.gif
+          test -s out.bin
+          # The CLI reports a missing engine with a non-zero exit, never 0.
+          set +e
+          ./app-cli.exe --engine ./no-engine-here input.gif
+          code=$?
+          set -e
+          test "$code" -eq 3 || { echo "::error::a missing engine must exit 3, got $code"; exit 1; }

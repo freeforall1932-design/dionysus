@@ -23,20 +23,39 @@ and the lint baseline records it (v4 §13.4).
 ## Drop-in templates (`templates/`)
 
 Written fresh for this skill (the reference repository that inspired the
-pattern carries no license, so none of its files were copied). **Not compiled
-in the session that wrote them — the sandbox had no Qt 6 or CMake.** First use
-must build them in CI or on a Qt machine and record the result in
-`projects/<name>/`.
+pattern carries no license, so none of its files were copied).
+
+**Verification status (2026-12-26):** the whole tree is now compiled and
+tested by `.github/workflows/qt-template-gate.yml` in this repository — the
+Qt-free core suite, the offscreen GUI harness (nine blocks: argv, startup
+failure, non-zero exit, crash, success, streaming, cancel, timeout, plus the
+defaults), the CLI exit-code contract, the packaging guard and its negative
+tests, an ASan/UBSan lane, and `qt_lint.py`. The Qt-free half
+(`app_core`, the fixture engines) also builds and passes locally with
+warnings-as-errors. What is **not** proven here: a real desktop session, a
+clean consumer machine, and the Windows/macOS lanes.
 
 | File | Purpose |
 |---|---|
-| `templates/CMakeLists.txt` | Cross-platform skeleton: core INTERFACE/STATIC lib, `qt_add_executable(… WIN32 MACOSX_BUNDLE)`, offscreen test target with `QT_QPA_PLATFORM`, optional ASan/UBSan, warnings, deploy script hook |
+| `templates/CMakeLists.txt` | Cross-platform skeleton: Qt-free `app_core` static lib, `qt_add_executable(… WIN32 MACOSX_BUNDLE)`, the `app-cli` port, an offscreen test target with `QT_QPA_PLATFORM`, optional ASan/UBSan, warnings |
 | `templates/VERSION` + `templates/cmake/version.h.in` | The single version source the skeleton reads (`MAJOR.MINOR.PATCH`) and the header it generates **into the build tree only** (`app::version::string`) |
-| `templates/CMakePresets.json` | `linux-gcc`, `linux-clang-asan`, `windows-mingw`, `windows-msvc`, `macos` configure presets + build/test presets; Qt location via `CMAKE_PREFIX_PATH` from an env var, never a literal path |
-| `templates/thread_guard.h` | `ASSERT_THREAD(obj)` — thread-affinity assertion that logs class/method/threads before `Q_ASSERT_X` |
-| `templates/logging.h` | Per-module `QLoggingCategory` declarations, a one-line structured message handler, a bounded ring buffer for crash records |
-| `templates/offscreen_test_main.cpp` | House-style offscreen harness skeleton: CHECK counter, non-zero exit, modal-dialog auto-closer, objectName lookup helper, fixture directory from env |
-| `templates/github-workflow-qt.yml` | Linux (apt `qt6-base-dev`) + Windows (aqt, MinGW) jobs that build, run unit + offscreen tests, package, and assert the package manifest |
+| `templates/CMakePresets.json` | `linux-gcc`, `linux-debug`, `linux-clang-asan`, `linux-ci`, `windows-mingw`, `windows-msvc`, `macos` configure presets + build/test presets; Qt location via `CMAKE_PREFIX_PATH` from an env var, never a literal path |
+| `templates/src/core/Command.{h,cpp}` | The argv builder. `EngineOptions` + `buildEngineCommand()` is the **only** place the argv is assembled, so the GUI and the CLI cannot drift apart |
+| `templates/src/core/CliOptions.{h,cpp}` | The CLI's argument parsing and the documented exit-code contract (0 ok · 1 engine failed · 2 usage · 3 engine missing · 4 timeout) |
+| `templates/src/core/EngineDiscovery.{h,cpp}` | The engine lookup: override → next to the app → PATH, with the winning source reported |
+| `templates/src/core/Settings.{h,cpp}` | The persisted settings, parsed with per-line warnings and validated |
+| `templates/src/ui/MainWindow.{h,cpp}` | The GUI shell: streaming stdout/stderr, a watchdog that terminates→kills→reaps, cancel and timeout as **latches** (one run reports exactly one outcome), and staging→verify→promote for the output |
+| `templates/src/cli/main_cli.cpp` | The CLI port of the same contract. Qt Core only, for the process runner |
+| `templates/src/logging.h` | Per-module `QLoggingCategory` declarations, a one-line structured message handler, a bounded ring buffer for crash records |
+| `templates/src/thread_guard.h` | `ASSERT_THREAD(obj)` — thread-affinity assertion that logs class/method/threads before `Q_ASSERT_X` |
+| `templates/tests/test_core.cpp` | The Qt-free unit suite. Linking only `app_core` is the proof that the core really is Qt-free |
+| `templates/tests/test_gui_offscreen.cpp` | The house-style offscreen harness: CHECK counter, non-zero exit, modal-dialog auto-closer, objectName lookup helper, fixture directory from env |
+| `templates/tests/fake_engine_*.cpp` | Real-process fixtures the harness launches: `ok` (writes the output), `fail` (exits 2, leaves an **empty** output), `crash` (aborts), `slow` (streams, never finishes) |
+| `templates/scripts/package_portable.sh` | Fail-closed packaging: fresh staging, manifest-driven copy, `BUILD_INFO.txt`, archive plus internal `SHA256SUMS.txt` |
+| `templates/scripts/assert_manifest.sh` | The **second, independent** check: unpack the archive and assert every manifest entry is present, non-empty and matches the package's own checksums |
+| `templates/scripts/test_packaging.sh` | The negative tests: the guard must be able to fail (missing file, empty file, hole in the archive, empty manifest, tampered package) |
+| `templates/package-manifest.txt` | The required-file list the packager enforces |
+| `templates/github-workflow-qt.yml` | Linux (apt `qt6-base-dev`) + Windows (aqt, MinGW) jobs that build, run unit + offscreen tests, package, assert the package manifest, and smoke the package in a fresh job |
 
 ## Mechanical check (`scripts/qt_lint.py`)
 
@@ -63,7 +82,7 @@ It is a grep with a parser for `connect(` arguments, not a compiler: it finds
 *candidates*, the human reads the site. A rule's finding is never a status flip
 on its own (v4 §6).
 
-## Quick patterns (the ten things to get right on this stack)
+## Quick patterns (the eleven things to get right on this stack)
 
 1. **Build entry:** `cmake_minimum_required(VERSION 3.21)` (Qt 6 CMake API floor;
    older minimums work for simple trees but presets v6 and `qt_standard_project_setup`
@@ -87,16 +106,23 @@ on its own (v4 §6).
    `finished` *and* `errorOccurred`, drain stdout/stderr continuously, write to
    a temp path and promote atomically only after exit 0 **and** output
    verification; cancel = kill + reap + keep the previous good output.
-7. **Tests run headless:** `QT_QPA_PLATFORM=offscreen` on the test property or
+   **One run reports exactly one outcome**: cancel and timeout are *latches*
+   set before the child is killed, so the child's own `finished` handler only
+   cleans up and never reports a second time or promotes a partial file.
+7. **One exit-code contract, every port.** The GUI and the CLI map their
+   outcomes onto the same numbers (0 ok · 1 engine failed · 2 usage ·
+   3 engine missing · 4 timeout), and the mapping lives in the Qt-free core
+   so a test can assert both ports agree.
+8. **Tests run headless:** `QT_QPA_PLATFORM=offscreen` on the test property or
    in the harness; widgets are found by `objectName` — treat object names as a
    public test API and keep them across redesigns.
-8. **Deployment is part of the build:** the `platforms/` plugin, `imageformats/`
+9. **Deployment is part of the build:** the `platforms/` plugin, `imageformats/`
    the app actually loads, `styles/` if used, LGPL notices for Qt, the engine
    binary; verify the staged package in a fresh job, not only the build tree.
-9. **Diagnosability by default:** logging categories per module, one-line log
+10. **Diagnosability by default:** logging categories per module, one-line log
    format, a thread-affinity assert in thread-sensitive methods, sanitizer
    preset in CI, a crash record a reader can grep.
-10. **Linux is Wayland and X11; Windows is MinGW *and* MSVC.** Do not assume one.
+11. **Linux is Wayland and X11; Windows is MinGW *and* MSVC.** Do not assume one.
     `long` is 4 bytes on Windows; paths are UTF-16 there; the console subsystem
     opens a window unless `WIN32` is set.
 
@@ -132,6 +158,27 @@ Relative paths above resolve inside `.qwen/skills/qt6-cmake-cpp/` (install the s
 - `.qwen/skills/qt6-cmake-cpp/templates/VERSION`
 - `.qwen/skills/qt6-cmake-cpp/templates/cmake/version.h.in`
 - `.qwen/skills/qt6-cmake-cpp/templates/github-workflow-qt.yml`
-- `.qwen/skills/qt6-cmake-cpp/templates/logging.h`
-- `.qwen/skills/qt6-cmake-cpp/templates/offscreen_test_main.cpp`
-- `.qwen/skills/qt6-cmake-cpp/templates/thread_guard.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/package-manifest.txt`
+- `.qwen/skills/qt6-cmake-cpp/templates/scripts/assert_manifest.sh`
+- `.qwen/skills/qt6-cmake-cpp/templates/scripts/package_portable.sh`
+- `.qwen/skills/qt6-cmake-cpp/templates/scripts/test_packaging.sh`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/cli/main_cli.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/CliOptions.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/CliOptions.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/Command.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/Command.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/EngineDiscovery.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/EngineDiscovery.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/Settings.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/Settings.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/logging.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/main.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/thread_guard.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/ui/MainWindow.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/ui/MainWindow.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/tests/fake_engine_crash.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/tests/fake_engine_fail.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/tests/fake_engine_ok.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/tests/fake_engine_slow.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/tests/test_core.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/tests/test_gui_offscreen.cpp`

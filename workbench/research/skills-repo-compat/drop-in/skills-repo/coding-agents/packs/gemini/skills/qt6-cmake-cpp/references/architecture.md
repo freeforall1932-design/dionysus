@@ -101,7 +101,7 @@ Preferred shapes:
 
 `ASSERT_THREAD(this)` at the top of methods that touch member state from a
 worker-capable class turns a wrong-thread call into a logged assertion instead
-of heap corruption three minutes later (`templates/thread_guard.h`).
+of heap corruption three minutes later (`templates/src/thread_guard.h`).
 
 ## 5. Error reporting — one path, structured
 
@@ -124,7 +124,7 @@ Per module, not per class: `core.lifecycle`, `core.process`, `ui.main`,
 messages, key=value pairs for context. Mandatory events: object created /
 destroyed for long-lived services, thread transfers, process start/exit with
 pid and exit code, state transitions, every error-bus event, timer start/stop
-for long timers. See `templates/logging.h`.
+for long timers. See `templates/src/logging.h`.
 
 Enable at run time without a rebuild: `QT_LOGGING_RULES="core.process.debug=true"`.
 
