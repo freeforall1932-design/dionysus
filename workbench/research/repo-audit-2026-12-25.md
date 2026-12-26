@@ -98,6 +98,15 @@ suite, recompiles, and fails if a single tracked pack byte moves.
 Verified in both directions: it passes on the committed tree, and it detects
 drift when the *source* variant is perturbed and recompiled.
 
+The step installs `pytest` **and** `pyyaml`, because `test_compile.py` imports
+`yaml` at module level and the bundle's own `APPLY.md` says
+`pip install pytest pyyaml`. The first version of the step installed only
+pytest and passed only because the GitHub runner image happens to carry
+PyYAML — the same class of ambient-dependency assumption that made the
+LiteLLM equivalence proof skip silently. Reproduced in a clean virtualenv
+without PyYAML: the old install fails at collection, the corrected one passes
+35/35.
+
 ### 2.6 Stale test counts and byte sizes across the documentation
 
 | Document | Claimed | Actual |
