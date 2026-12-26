@@ -164,6 +164,7 @@ jobs:
       - name: Package and verify the package
         run: |
           set -euo pipefail
+          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           mkdir -p build/pkg
           cp build/MyApp build/app-cli build/fake_engine_ok build/pkg/
           bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
@@ -220,22 +221,34 @@ jobs:
           OUT="$(cygpath -w "$PWD/.qt")"
           aqt install-qt windows desktop "$QT_VERSION" win64_mingw -O "$OUT"
           aqt install-tool windows desktop "$QT_TOOLCHAIN" -O "$OUT"
-          # Two spellings of the same directory: MSYS for PATH and shell
-          # globs, native with forward slashes for CMake.
-          echo "QT_PREFIX=$(ls -d "$PWD"/.qt/6.*/mingw_64)" >> "$GITHUB_ENV"
-          echo "QT_PREFIX_CMAKE=$(cygpath -m "$PWD"/.qt/6.*/mingw_64)" >> "$GITHUB_ENV"
+          # Three spellings of the same directories:
+          #   MSYS   — for shell globs;
+          #   native — for $GITHUB_PATH and for a spawned Windows process;
+          #   mixed  — for CMake's CMAKE_PREFIX_PATH.
+          QT_PREFIX_MSYS="$(ls -d "$PWD"/.qt/6.*/mingw_64)"
+          MINGW_BIN_MSYS="$(ls -d "$PWD"/.qt/Tools/mingw*/bin | head -n 1)"
+          {
+            echo "QT_PREFIX=$QT_PREFIX_MSYS"
+            echo "QT_PREFIX_CMAKE=$(cygpath -m "$QT_PREFIX_MSYS")"
+            echo "QT_BIN_WIN=$(cygpath -w "$QT_PREFIX_MSYS/bin")"
+            echo "MINGW_BIN_WIN=$(cygpath -w "$MINGW_BIN_MSYS")"
+          } >> "$GITHUB_ENV"
+          # The native spelling is the one a Windows process understands;
+          # an MSYS path in $GITHUB_PATH leaves the Qt DLLs unfindable and
+          # the binaries fail with exit 127.
+          echo "$(cygpath -w "$QT_PREFIX_MSYS/bin")" >> "$GITHUB_PATH"
+          echo "$(cygpath -w "$MINGW_BIN_MSYS")" >> "$GITHUB_PATH"
 
       - name: Toolchain identity (diagnostic only)
         run: |
           echo "QT_PREFIX=$QT_PREFIX"
+          echo "QT_BIN_WIN=$QT_BIN_WIN"
           ls "$QT_PREFIX/bin" | head -n 20
 
       - name: Configure (MinGW, Ninja)
         run: |
           set -euo pipefail
-          export PATH="$QT_PREFIX/bin:$(ls -d "$PWD"/.qt/Tools/mingw*/bin | head -n 1):$PATH"
-          echo "$QT_PREFIX/bin" >> "$GITHUB_PATH"
-          ls -d "$PWD"/.qt/Tools/mingw*/bin | head -n 1 >> "$GITHUB_PATH"
+          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           g++ --version
           cmake --version
           cmake -S . -B build -G Ninja \
@@ -269,6 +282,8 @@ jobs:
           APP_TEST_FIXTURES: ${{ github.workspace }}/skills/qt6-cmake-cpp/templates/build/fixtures
         run: |
           set -euo pipefail
+          # The Qt DLLs and the MinGW runtime live outside the build tree.
+          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           if [ ! -x build/test_gui_offscreen.exe ]; then
             echo "::error::harness binary missing. build/ holds: $(ls -A build | tr '\n' ' ')"
             exit 1
@@ -287,6 +302,7 @@ jobs:
       - name: The CLI honours its exit-code contract
         run: |
           set -euo pipefail
+          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           mkdir -p build/cli
           printf 'GIF89a' > build/cli/input.gif
 
@@ -327,6 +343,7 @@ jobs:
       - name: Package and verify the package
         run: |
           set -euo pipefail
+          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           mkdir -p build/pkg
           cp build/MyApp.exe build/app-cli.exe build/fake_engine_ok.exe build/pkg/
           bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
