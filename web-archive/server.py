@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import crawler
+import fetch_ytdlp
 from crawler import (
     ARCHIVES_DIR,
     BIN_DIR,
@@ -32,6 +34,7 @@ from crawler import (
     public_options,
     resolve_job_dir,
 )
+from fetch_ytdlp import YTDLP_VERSION
 
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
@@ -54,6 +57,34 @@ def is_loopback_host(host: str) -> bool:
 
 def json_bytes(payload: Any) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+
+def crawler_allows_private() -> bool:
+    """True when the crawler may fetch non-public (loopback/LAN) addresses."""
+    return bool(crawler.ALLOW_PRIVATE)
+
+
+def int_field(
+    body: dict[str, Any],
+    key: str,
+    default: int,
+    minimum: int,
+    maximum: int,
+) -> int:
+    """Coerce a JSON field to a bounded int.
+
+    Raises ValueError (never TypeError) for a non-numeric value so the route
+    can answer 400. Without this a malformed body raised out of the handler and
+    the client saw a dropped connection instead of a status code.
+    """
+    raw = body.get(key, default)
+    if isinstance(raw, bool):
+        raise ValueError(f"{key} must be a number")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{key} must be a number") from exc
+    return max(minimum, min(value, maximum))
 
 
 class ArchiveHandler(BaseHTTPRequestHandler):
@@ -113,11 +144,15 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         if not path.is_file():
             self._send_json({"error": "File not found"}, status=404)
             return
-        data = path.read_bytes()
+        try:
+            size = path.stat().st_size
+        except OSError:
+            self._send_json({"error": "File not found"}, status=404)
+            return
         ctype = content_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(size))
         if sandbox:
             # Prevent archived third-party JS from calling /api/* on this origin
             self.send_header(
@@ -128,10 +163,24 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         if download_name:
             self.send_header("Content-Disposition", f'attachment; filename="{download_name}"')
         self.end_headers()
-        self.wfile.write(data)
+        # Streamed, never read whole: an archived page, asset or media file can
+        # be hundreds of megabytes, and ThreadingHTTPServer serves requests
+        # concurrently.
+        with path.open("rb") as handle:
+            while True:
+                chunk = handle.read(1024 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
 
     def _read_json_body(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length", "0"))
+        raw_length = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_length)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid Content-Length header") from exc
+        if length < 0:
+            raise ValueError("Invalid Content-Length header")
         if length <= 0:
             return {}
         if length > MAX_BODY_BYTES:
@@ -177,6 +226,7 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                     "archives_dir": str(ARCHIVES_DIR),
                     "storage_bytes": total_bytes,
                     "dedup_saved_bytes": dedup_saved_bytes,
+                    "allow_private_addresses": crawler_allows_private(),
                 }
             )
             return
@@ -376,22 +426,26 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             if not url:
                 self._send_json({"error": "Please enter a URL"}, status=400)
                 return
-            options = {
-                "engine": body.get("engine", "python"),
-                "max_depth": max(0, min(int(body.get("max_depth", CONFIG.get("default_depth", 2))), 10)),
-                "max_pages": max(1, min(int(body.get("max_pages", CONFIG.get("default_max_pages", 30))), 500)),
-                "same_domain": bool(body.get("same_domain", True)),
-                "save_assets": bool(body.get("save_assets", True)),
-                "use_ytdlp": bool(body.get("use_ytdlp", False)),
-                "tags": (body.get("tags") or "").strip(),
-                "include_pattern": (body.get("include_pattern") or "").strip(),
-                "exclude_pattern": (body.get("exclude_pattern") or "").strip(),
-                "cookie_text": (body.get("cookie_text") or "").strip(),
-                "mode": body.get("mode", "all"),
-                "min_size_kb": max(0, int(body.get("min_size_kb", 0))),
-                "delay_ms": max(0, min(int(body.get("delay_ms", CONFIG.get("default_delay_ms", 0))), 10000)),
-                "dedup": bool(body.get("dedup", CONFIG.get("dedup_enabled", True))),
-            }
+            try:
+                options = {
+                    "engine": body.get("engine", "python"),
+                    "max_depth": int_field(body, "max_depth", int(CONFIG.get("default_depth", 2)), 0, 10),
+                    "max_pages": int_field(body, "max_pages", int(CONFIG.get("default_max_pages", 30)), 1, 500),
+                    "same_domain": bool(body.get("same_domain", True)),
+                    "save_assets": bool(body.get("save_assets", True)),
+                    "use_ytdlp": bool(body.get("use_ytdlp", False)),
+                    "tags": (body.get("tags") or "").strip(),
+                    "include_pattern": (body.get("include_pattern") or "").strip(),
+                    "exclude_pattern": (body.get("exclude_pattern") or "").strip(),
+                    "cookie_text": (body.get("cookie_text") or "").strip(),
+                    "mode": body.get("mode", "all"),
+                    "min_size_kb": int_field(body, "min_size_kb", 0, 0, 1 << 30),
+                    "delay_ms": int_field(body, "delay_ms", int(CONFIG.get("default_delay_ms", 0)), 0, 10000),
+                    "dedup": bool(body.get("dedup", CONFIG.get("dedup_enabled", True))),
+                }
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+                return
             try:
                 job_id = manager.start_job(url, options)
             except ValueError as exc:
@@ -422,19 +476,23 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "No valid URLs found in input."}, status=400)
                 return
 
-            max_import = max(1, min(int(body.get("limit", 15)), 50))
+            try:
+                max_import = int_field(body, "limit", 15, 1, 50)
+                options = {
+                    "engine": body.get("engine", "python"),
+                    "max_depth": int_field(body, "max_depth", 0, 0, 5),
+                    "max_pages": int_field(body, "max_pages", int(CONFIG.get("default_max_pages", 10)), 1, 100),
+                    "same_domain": bool(body.get("same_domain", True)),
+                    "save_assets": bool(body.get("save_assets", True)),
+                    "use_ytdlp": bool(body.get("use_ytdlp", False)),
+                    "tags": (body.get("tags") or "import").strip(),
+                    "include_pattern": "",
+                    "exclude_pattern": "",
+                }
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+                return
             urls = urls[:max_import]
-            options = {
-                "engine": body.get("engine", "python"),
-                "max_depth": max(0, min(int(body.get("max_depth", 0)), 5)),
-                "max_pages": max(1, min(int(body.get("max_pages", CONFIG.get("default_max_pages", 10))), 100)),
-                "same_domain": bool(body.get("same_domain", True)),
-                "save_assets": bool(body.get("save_assets", True)),
-                "use_ytdlp": bool(body.get("use_ytdlp", False)),
-                "tags": (body.get("tags") or "import").strip(),
-                "include_pattern": "",
-                "exclude_pattern": "",
-            }
             created_ids = []
             for u in urls:
                 try:
@@ -447,7 +505,11 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/jobs/") and path.endswith("/tags"):
             parts = path.strip("/").split("/")
             if len(parts) == 4:
-                body = self._read_json_body()
+                try:
+                    body = self._read_json_body()
+                except Exception:
+                    self._send_json({"error": "Invalid JSON body"}, status=400)
+                    return
                 tags = (body.get("tags") or "").strip()
                 db_exec("UPDATE jobs SET tags=? WHERE id=?", (tags, parts[2]))
                 self._send_json({"ok": True, "tags": tags})
@@ -500,22 +562,40 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             if ytdlp:
                 self._send_json({"ok": True, "path": ytdlp, "version": get_ytdlp_version()})
                 return
+            notes: list[str] = []
+            # 1. the pinned release asset, verified against its published SHA-256
             try:
-                res = subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "--user", "yt-dlp"],
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                )
-                self._send_json(
-                    {
-                        "ok": res.returncode == 0 and bool(find_ytdlp()),
-                        "version": get_ytdlp_version(),
-                        "output": (res.stdout + "\n" + res.stderr)[-600:],
-                    }
-                )
-            except Exception as exc:
-                self._send_json({"ok": False, "error": str(exc)}, status=500)
+                fetch_ytdlp.install(BIN_DIR)
+            except SystemExit as exc:
+                notes.append(str(exc))
+            except Exception as exc:  # noqa: BLE001 — reported to the UI
+                notes.append(f"verified download failed: {exc}")
+            if not find_ytdlp():
+                # 2. the same pinned release from PyPI as a fallback
+                try:
+                    res = subprocess.run(
+                        [
+                            sys.executable,
+                            "-m",
+                            "pip",
+                            "install",
+                            "--user",
+                            f"yt-dlp=={YTDLP_VERSION}",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=180,
+                    )
+                    notes.append((res.stdout + "\n" + res.stderr)[-600:])
+                except Exception as exc:  # noqa: BLE001
+                    notes.append(f"pip install failed: {exc}")
+            self._send_json(
+                {
+                    "ok": bool(find_ytdlp()),
+                    "version": get_ytdlp_version(),
+                    "output": "\n".join(notes)[-1200:],
+                }
+            )
             return
 
         self._send_json({"error": "Not found"}, status=404)

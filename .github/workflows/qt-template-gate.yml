@@ -1,0 +1,174 @@
+name: qt-template-gate
+
+# Compiles and tests the Qt 6 template in skills/qt6-cmake-cpp/templates.
+#
+# The template is a drop-in skeleton, so its own correctness is the thing
+# this job checks: it must configure, build without warnings, pass the
+# Qt-free core suite, pass the offscreen GUI harness, and build under
+# ASan/UBSan. A green job means the skeleton a consumer copies actually
+# works — not that a consumer's own app works.
+#
+# The Linux lane installs Qt 6 from apt (a system Qt, not a downloaded one),
+# which is also the configuration the template's own workflow documents.
+on:
+  push:
+    paths:
+      - "skills/qt6-cmake-cpp/templates/**"
+      - "skills/qt6-cmake-cpp/scripts/qt_lint.py"
+      - ".github/workflows/qt-template-gate.yml"
+  pull_request:
+    paths:
+      - "skills/qt6-cmake-cpp/templates/**"
+      - "skills/qt6-cmake-cpp/scripts/qt_lint.py"
+      - ".github/workflows/qt-template-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Qt template on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: skills/qt6-cmake-cpp/templates
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Qt 6 and the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev ninja-build cmake
+
+      - name: Toolchain identity (diagnostic only)
+        run: |
+          cmake --version
+          g++ --version
+          dpkg -l qt6-base-dev | tail -n 1
+
+      - name: Configure (fresh build dir, warnings as errors)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWARNINGS_AS_ERRORS=ON
+
+      - name: Configure wrote nothing into the source tree
+        run: |
+          if git status --porcelain -- skills/qt6-cmake-cpp/templates | grep -v '^?? skills/qt6-cmake-cpp/templates/build/' | grep -q .; then
+            echo "::error::configure wrote into the source tree"
+            git status --porcelain -- skills/qt6-cmake-cpp/templates
+            exit 1
+          fi
+          echo "source tree untouched by configure"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Core unit tests (Qt-free, so they prove app_core needs no Qt)
+        run: ctest --test-dir build --output-on-failure -R '^core$'
+
+      - name: Offscreen GUI harness (a crash prints no FAIL lines — check the exit status)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          APP_TEST_FIXTURES: ${{ github.workspace }}/skills/qt6-cmake-cpp/templates/build/fixtures
+        run: |
+          test -x build/test_gui_offscreen || { echo "::error::harness binary missing (Qt not found at configure?)"; exit 1; }
+          set -o pipefail
+          build/test_gui_offscreen 2>&1 | tee build/gui_offscreen.log
+
+      - name: The harness reported no failures
+        run: |
+          grep -q '^== SUMMARY' build/gui_offscreen.log || { echo "::error::harness printed no summary (it crashed)"; exit 1; }
+          if grep -q '^FAIL ' build/gui_offscreen.log; then
+            echo "::error::harness reported failures"
+            grep '^FAIL ' build/gui_offscreen.log
+            exit 1
+          fi
+
+      - name: The GUI test also runs under ctest
+        run: ctest --test-dir build --output-on-failure
+
+      - name: The CLI honours its exit-code contract
+        # 0 ok · 1 engine failed · 2 usage · 3 engine missing · 4 timeout.
+        # The contract is shared with the GUI, so it is asserted here.
+        run: |
+          set -euo pipefail
+          mkdir -p build/cli
+          printf 'GIF89a' > build/cli/input.gif
+
+          # 0: the engine succeeds and the output is promoted.
+          build/app-cli --engine "$PWD/build/fake_engine_ok" --output build/cli/ok.out build/cli/input.gif
+          test -s build/cli/ok.out
+          test ! -e build/cli/ok.out.partial
+
+          # 1: the engine fails; the previous output survives.
+          printf 'previous good output\n' > build/cli/kept.out
+          set +e
+          build/app-cli --engine "$PWD/build/fake_engine_fail" --output build/cli/kept.out build/cli/input.gif
+          code=$?
+          set -e
+          test "$code" -eq 1 || { echo "::error::a failing engine must exit 1, got $code"; exit 1; }
+          grep -q 'previous good output' build/cli/kept.out
+
+          # 2: an unknown option is a usage error, never a silent 0.
+          set +e
+          build/app-cli --not-an-option build/cli/input.gif >/dev/null 2>&1
+          code=$?
+          set -e
+          test "$code" -eq 2 || { echo "::error::an unknown option must exit 2, got $code"; exit 1; }
+
+          # 3: the engine is missing — the package's own negative test.
+          set +e
+          build/app-cli --engine "$PWD/build/there-is-no-engine" build/cli/input.gif >/dev/null 2>&1
+          code=$?
+          set -e
+          test "$code" -eq 3 || { echo "::error::a missing engine must exit 3, got $code"; exit 1; }
+
+          # 4: the watchdog fires.
+          set +e
+          build/app-cli --engine "$PWD/build/fake_engine_slow" --timeout 1 --output build/cli/slow.out build/cli/input.gif >/dev/null 2>&1
+          code=$?
+          set -e
+          test "$code" -eq 4 || { echo "::error::a hung engine must exit 4, got $code"; exit 1; }
+          test ! -e build/cli/slow.out
+
+      - name: The packaging scripts fail closed (the guard must be able to fail)
+        run: bash scripts/test_packaging.sh
+
+      - name: Package and verify the package
+        run: |
+          set -euo pipefail
+          mkdir -p build/pkg
+          cp build/MyApp build/app-cli build/fake_engine_ok build/pkg/
+          bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
+          bash scripts/assert_manifest.sh build/dist/package-portable.zip package-manifest.txt
+
+      - name: ASan + UBSan lane (debug, GUI off so the sanitizers stay fast)
+        run: |
+          cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON -DBUILD_GUI=OFF
+          cmake --build build-asan --parallel
+          ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
+
+      - name: Lint (Qt anti-patterns; the templates must be clean, not baselined)
+        run: python3 ../scripts/qt_lint.py . --fail-on warning
+
+      - name: Upload the offscreen harness log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: qt-template-gui-offscreen-log
+          path: skills/qt6-cmake-cpp/templates/build/gui_offscreen.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the packaged artifact
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: qt-template-portable-package
+          path: skills/qt6-cmake-cpp/templates/build/dist/package-portable.zip
+          if-no-files-found: ignore
+          retention-days: 7

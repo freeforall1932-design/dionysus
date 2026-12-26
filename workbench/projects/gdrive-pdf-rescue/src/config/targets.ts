@@ -6,11 +6,9 @@
  * runtime checks cannot drift apart.
  */
 
-export const PREVIEW_HOSTNAMES = [
-  "drive.google.com",
-  "docs.google.com",
-  "classroom.google.com",
-] as const;
+import targetConfig from "./targets.json";
+
+export const PREVIEW_HOSTNAMES: readonly string[] = targetConfig.previewHosts;
 
 /** UserScript / content-script match patterns, one per preview host. */
 export const INJECTION_MATCHES: string[] = PREVIEW_HOSTNAMES.map(

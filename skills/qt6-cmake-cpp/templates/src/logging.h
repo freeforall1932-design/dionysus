@@ -22,6 +22,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QLoggingCategory>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QString>
@@ -116,14 +117,17 @@ class Logging {
         if (type >= QtWarningMsg) ts.flush();
       }
     }
-    std::fprintf(stderr, "%s\n", qPrintable(line));
 
     if (type == QtFatalMsg) {
       // Write the crash record BEFORE Qt aborts. Hook your companion-file writer here.
       flush();
     }
-    // Do not chain to the previous handler for fatal messages: Qt's default
-    // aborts, and we want our flush to have happened first (it has, above).
+    // Chain to the previous handler, so the platform log still receives the
+    // message and so a fatal message still aborts the process the way Qt's
+    // own handler does.
+    if (L.previous_) {
+      L.previous_(type, ctx, msg);
+    }
   }
 
   QMutex mutex_;

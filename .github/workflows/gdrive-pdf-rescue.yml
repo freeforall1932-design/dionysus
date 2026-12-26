@@ -1,8 +1,13 @@
 name: gdrive-pdf-rescue-tests
 
-# The source tree currently has unit tests and strict type checking, but its
-# documented build/build.mjs and extension sources are absent. Do not call the
-# release smoke test green until those sources are restored; see SWEEP_AUDIT.md.
+# Unit tests, strict type checking, and the release build gate.
+#
+# The release gate is the important one: it builds the shipped artefacts
+# (userscript, 1DM userscript, console bundle, bookmarklet, MV3 extension),
+# then refuses to call the build green if any bundle uses @require, eval(),
+# new Function() or a CDN, if a metadata block is incomplete, or if a bundle
+# stops parsing. The smoke test then drives the *built* bundle through a
+# simulated Drive viewer and parses the produced PDF back with pdf.js.
 on:
   push:
     paths:
@@ -42,3 +47,41 @@ jobs:
         run: npm test
       - name: Strict TypeScript check
         run: npx tsc -p tsconfig.json --noEmit
+
+  release-build:
+    name: Release build and smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: workbench/projects/gdrive-pdf-rescue
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: workbench/projects/gdrive-pdf-rescue/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the release artefacts (with the release gate)
+        run: npm run build:release
+      - name: Smoke test the built bundles
+        run: npm run smoke
+      - name: The build is reproducible
+        run: |
+          cp dist/SHA256SUMS.txt /tmp/sums-first.txt
+          npm run build:release >/dev/null
+          diff -u /tmp/sums-first.txt dist/SHA256SUMS.txt
+      - name: Upload the built artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdrive-pdf-rescue-dist
+          path: |
+            workbench/projects/gdrive-pdf-rescue/dist/gdrive-pdf-rescue.user.js
+            workbench/projects/gdrive-pdf-rescue/dist/gdrive-pdf-rescue.1dm.user.js
+            workbench/projects/gdrive-pdf-rescue/dist/gdrive-pdf-rescue.console.js
+            workbench/projects/gdrive-pdf-rescue/dist/bookmarklet.txt
+            workbench/projects/gdrive-pdf-rescue/dist/extension
+            workbench/projects/gdrive-pdf-rescue/dist/SHA256SUMS.txt
+          if-no-files-found: error

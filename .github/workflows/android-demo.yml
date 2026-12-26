@@ -7,6 +7,10 @@ on:
     paths:
       - "saucenao-android/**"
       - ".github/workflows/android-demo.yml"
+  pull_request:
+    paths:
+      - "saucenao-android/**"
+      - ".github/workflows/android-demo.yml"
   workflow_dispatch:
 
 permissions:
@@ -107,6 +111,65 @@ jobs:
           path: ${{ runner.temp }}/gradle.log
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: The Robolectric suites actually ran
+        # A green `testDebugUnitTest` can also mean "the Robolectric classes
+        # were skipped" — e.g. a missing SDK artifact, a changed runner, or a
+        # filter. These suites carry the lifecycle and bitmap regressions, so
+        # their absence must fail the gate rather than read as success.
+        run: |
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report_dir = "app/build/test-results/testDebugUnitTest"
+          reports = sorted(glob.glob(f"{report_dir}/TEST-*.xml"))
+          if not reports:
+              print(f"FAIL: no JUnit XML reports under {report_dir}")
+              sys.exit(1)
+
+          executed = {}
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  cls = case.get("classname") or ""
+                  skipped = case.find("skipped") is not None
+                  failed = case.find("failure") is not None or case.find("error") is not None
+                  bucket = executed.setdefault(cls, {"total": 0, "skipped": 0, "failed": 0})
+                  bucket["total"] += 1
+                  if skipped:
+                      bucket["skipped"] += 1
+                  if failed:
+                      bucket["failed"] += 1
+
+          required = {
+              "org.example.saucenao.MainActivityTest",
+              "org.example.saucenao.ImagePipelineTest",
+          }
+          missing = sorted(required - set(executed))
+          if missing:
+              print(f"FAIL: these Robolectric suites did not report any test case: {missing}")
+              print("       classes seen: " + (", ".join(sorted(executed)) or "(none)"))
+              sys.exit(1)
+
+          problems = []
+          for cls in sorted(required):
+              stats = executed[cls]
+              print(f"{cls}: {stats['total']} case(s), {stats['skipped']} skipped, {stats['failed']} failed")
+              if stats["total"] == 0:
+                  problems.append(f"{cls} reported no test case")
+              if stats["skipped"] == stats["total"]:
+                  problems.append(f"{cls} was entirely skipped")
+              if stats["failed"]:
+                  problems.append(f"{cls} had {stats['failed']} failing case(s)")
+
+          if problems:
+              for problem in problems:
+                  print(f"FAIL: {problem}")
+              sys.exit(1)
+          print("Robolectric suites executed")
+          PY
 
       - name: Verify debug APK signature
         run: |

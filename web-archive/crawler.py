@@ -7,12 +7,14 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import hashlib
 import html
 import html.parser
+import ipaddress
 import json
 import mimetypes
 import os
 import posixpath
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import threading
@@ -256,6 +258,97 @@ def normalize_url(raw: str) -> str | None:
     return urllib.parse.urldefrag(s)[0]
 
 
+# --- network address policy -------------------------------------------------
+# The archiver fetches a URL a user pastes in, plus every link it finds along
+# the way. Left unguarded that is a server-side request forgery primitive: it
+# would happily reach a loopback service, an RFC1918 host, or a cloud metadata
+# endpoint — and, with save_assets on, copy the response into the archive where
+# anyone who can open /view/ can read it.
+#
+# Non-routable addresses (loopback, private, link-local, CGNAT, multicast,
+# reserved) are refused by default. Set ARCHIVE_ALLOW_PRIVATE=1 to archive a
+# host on your own network.
+
+ALLOW_PRIVATE = os.environ.get("ARCHIVE_ALLOW_PRIVATE", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+
+_address_cache: dict[str, bool] = {}
+
+
+def _addresses_for(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """Resolve a hostname to every address it maps to (IP literals included)."""
+    try:
+        return [ipaddress.ip_address(host)]
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return []
+    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+    for info in infos:
+        try:
+            addresses.append(ipaddress.ip_address(info[4][0]))
+        except ValueError:
+            continue
+    return addresses
+
+
+def host_is_public(host: str) -> bool:
+    """True when *host* is not known to be a non-public address.
+
+    Every address the name maps to is checked, so a host that resolves to both
+    a public and a private address is treated as private. A name that does not
+    resolve at all is not treated as private: there is no address to fetch, the
+    request will fail on its own, and refusing it here would only produce a
+    confusing error for an offline or unreachable host.
+    """
+    key = str(host or "").strip().lower().rstrip(".")
+    if not key:
+        return False
+    cached = _address_cache.get(key)
+    if cached is not None:
+        return cached
+    addresses = _addresses_for(key)
+    public = True if not addresses else all(addr.is_global for addr in addresses)
+    _address_cache[key] = public
+    return public
+
+
+def clear_address_cache() -> None:
+    """Forget cached DNS answers (used by tests and long-running processes)."""
+    _address_cache.clear()
+
+
+def ensure_public_url(url: str) -> None:
+    """Raise ValueError when *url* points at a non-public address."""
+    if ALLOW_PRIVATE:
+        return
+    host = urllib.parse.urlparse(url).hostname
+    if not host:
+        raise ValueError(f"Refusing to fetch a URL without a host: {url}")
+    if not host_is_public(host):
+        raise ValueError(
+            f"Refusing to fetch a non-public address ({host}). "
+            "Set ARCHIVE_ALLOW_PRIVATE=1 to archive a host on your own network."
+        )
+
+
+class _PublicOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect that lands on a non-public address."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        ensure_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_PUBLIC_OPENER = urllib.request.build_opener(_PublicOnlyRedirectHandler())
+
+
 def extract_urls_from_text(content: str) -> list[str]:
     """Extract unique HTTP(S) URLs from plain text, Netscape bookmarks HTML, or RSS/Atom XML."""
     found: list[str] = []
@@ -300,8 +393,9 @@ def fetch_rss_urls(feed_url: str) -> list[str]:
     norm = normalize_url(feed_url)
     if not norm:
         return []
+    ensure_public_url(norm)
     req = urllib.request.Request(norm, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with _PUBLIC_OPENER.open(req, timeout=15) as resp:
         raw = resp.read(5 * 1024 * 1024).decode("utf-8", errors="replace")
     return extract_urls_from_text(raw)
 
@@ -509,6 +603,9 @@ class CrawlManager:
         norm = normalize_url(seed_url)
         if not norm:
             raise ValueError("Invalid URL")
+        # A non-public seed is refused before a job row exists, so the UI gets a
+        # 400 with the reason instead of a job that fails on its first fetch.
+        ensure_public_url(norm)
         seed_url = norm
 
         options = dict(options)
@@ -750,11 +847,14 @@ class CrawlManager:
         return False
 
     def _fetch(self, url: str, timeout: int = 15, cookie_header: str = "") -> tuple[bytes, str, int]:
+        # The address policy is enforced on every hop: the seed, every linked
+        # page, every asset, and every redirect in between.
+        ensure_public_url(url)
         headers = {"User-Agent": USER_AGENT}
         if cookie_header:
             headers["Cookie"] = cookie_header
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _PUBLIC_OPENER.open(req, timeout=timeout) as resp:
             ctype = resp.headers.get("Content-Type", "")
             status = getattr(resp, "status", 200)
             data = resp.read(MAX_FETCH_BYTES + 1)
@@ -815,6 +915,12 @@ class CrawlManager:
         job_dir = resolve_job_dir(job_id)
         files_dir = job_dir / "files"
         media_dir = job_dir / "media"
+
+        # The seed is checked against the address policy here. Note the limit of
+        # this engine: wget follows redirects on its own, so the per-hop check
+        # that guards the python engine cannot be applied to it. Use the python
+        # engine (the default) when the server is reachable from another host.
+        ensure_public_url(seed_url)
 
         cmd = [
             wget_bin,

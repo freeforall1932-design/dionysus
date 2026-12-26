@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>gdrive-pdf-rescue</title>
+    <style>
+      body {
+        width: 260px;
+        margin: 0;
+        padding: 12px;
+        font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: #202124;
+        background: #ffffff;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 14px;
+      }
+      p {
+        margin: 0 0 10px;
+        color: #5f6368;
+      }
+      button {
+        display: block;
+        width: 100%;
+        margin: 0 0 8px;
+        padding: 9px 10px;
+        border: 1px solid #dadce0;
+        border-radius: 8px;
+        background: #f8f9fa;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #f1f3f4;
+      }
+      button[disabled] {
+        opacity: 0.55;
+        cursor: default;
+      }
+      #gdpr-popup-status {
+        margin: 6px 0 0;
+        min-height: 1.45em;
+        color: #5f6368;
+      }
+      #gdpr-popup-status[data-tone="error"] {
+        color: #b3261e;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Rescue PDF</h1>
+    <p>Open a Google Drive / Docs / Classroom preview first, then pick a mode.</p>
+    <button id="gdpr-popup-panel" type="button">Open the settings panel</button>
+    <button id="gdpr-popup-fast" type="button">Start rescue — fast</button>
+    <button id="gdpr-popup-hq" type="button">Start rescue — high quality</button>
+    <p id="gdpr-popup-status" role="status" aria-live="polite"></p>
+    <script src="popup.js"></script>
+  </body>
+</html>

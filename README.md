@@ -58,6 +58,26 @@ was migrated to `freeforall1932-design/koboldcpp` and the redraw endpoint to
 migration evidence and remaining verification limits, are in
 `workbench/research/`.
 
+## Qt 6 / CMake template (in `skills/qt6-cmake-cpp/templates/`)
+
+A self-contained, cross-platform Qt 6 skeleton: a Qt-free `app_core` library
+(argv builder, settings, engine discovery, the CLI exit-code contract), a
+Widgets GUI that drives a command-line engine through `QProcess`, a CLI port
+of the same contract, real-process fixture engines, and an offscreen GUI
+harness that drives the real window by `objectName`.
+
+The engine is always invoked with a structured argv (never a shell string);
+output is written to a pending path and promoted only after exit code 0 **and**
+output verification, so the previous good output survives a failure, a crash, a
+cancel and a timeout. Cancel and timeout are latches: one run reports exactly
+one outcome.
+
+| Where | What |
+|---|---|
+| [`skills/qt6-cmake-cpp/SKILL.md`](skills/qt6-cmake-cpp/SKILL.md) | The skill: reference index, quick patterns, review checklist |
+| [`skills/qt6-cmake-cpp/templates/`](skills/qt6-cmake-cpp/templates/) | The drop-in tree (`CMakeLists.txt`, `src/`, `tests/`, `scripts/`) |
+| [`.github/workflows/qt-template-gate.yml`](.github/workflows/qt-template-gate.yml) | Compiles and tests the template on Ubuntu with system Qt 6 |
+
 ## Source of truth and policy
 
 - Root `skills/` is the live reusable catalog here. Test fixes here; promote a
@@ -87,6 +107,30 @@ independent skills installation. Packaging verifies every archived byte after
 extraction, rejects symlinks inside payloads, and validates the extracted skills
 without access to workbench. None of these commands run a live game or certify
 Qt template compilation. See MIGRATION_SESSION.md for earlier migration history.
+
+The Qt template has its own checks, and they are the ones that say something
+about the template:
+
+```sh
+# Qt-free half: the core library, the fixture engines, the unit suite.
+cmake -S skills/qt6-cmake-cpp/templates -B /tmp/qt-build \
+      -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DWARNINGS_AS_ERRORS=ON
+cmake --build /tmp/qt-build --parallel
+ctest --test-dir /tmp/qt-build --output-on-failure
+
+# The packaging guard must be able to fail.
+bash skills/qt6-cmake-cpp/templates/scripts/test_packaging.sh
+
+# The Qt anti-pattern scanner (exit 2 means it could not do the job).
+python3 skills/qt6-cmake-cpp/scripts/qt_lint.py skills/qt6-cmake-cpp/templates --fail-on warning
+python3 skills/qt6-cmake-cpp/scripts/qt_lint.py --selftest
+```
+
+The GUI half needs Qt 6 and is built by
+[`.github/workflows/qt-template-gate.yml`](.github/workflows/qt-template-gate.yml):
+the offscreen harness, the CLI exit-code contract, the packaging round trip, an
+ASan/UBSan lane and the lint. That workflow is the only proof the Widgets
+target compiles — a green local `--BUILD_GUI=OFF` run is not.
 
 The current application security/regression sweep, its verified test results,
 and its remaining browser/Android/build/CI limitations are recorded in

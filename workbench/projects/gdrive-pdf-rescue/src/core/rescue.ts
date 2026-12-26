@@ -29,6 +29,7 @@ import { extractTextItems } from "./text-layer";
 import { findScrollContainer, probeViewer } from "./viewer";
 import { zoomIn, zoomOut } from "./zoom";
 import { readDocumentTitle, sanitizeFilename, saveBytes, dataUrlToBytes, mimeFor } from "./output";
+import { IS_1DM } from "../config/build";
 import type {
   CapturedPage,
   DownloadOptions,
@@ -67,6 +68,10 @@ function resolveOptions(options: DownloadOptions): ResolvedOptions {
   merged.pages = options.pages ?? null;
   merged.onProgress = options.onProgress ?? (() => void 0);
   merged.expectedPageCount = options.expectedPageCount ?? null;
+  // The 1DM build always saves through the manager's GM_download: on Android a
+  // page-initiated anchor click is frequently swallowed by the WebView, so the
+  // blob: URL route is the only one that reaches the download dialog.
+  if (IS_1DM) merged.preferNativeDownload = true;
   if (!(merged.imageQuality > 0 && merged.imageQuality <= 1)) {
     fail(ERRORS.INVALID_OPTION, "imageQuality must be between 0 and 1.");
   }

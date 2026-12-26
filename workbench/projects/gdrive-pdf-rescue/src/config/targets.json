@@ -1,0 +1,4 @@
+{
+  "$comment": "Single source of truth for the hosts the rescue engine may touch. src/config/targets.ts derives the runtime checks from it and build/build.mjs derives the userscript @match block and the extension manifest from it, so the three cannot drift apart.",
+  "previewHosts": ["drive.google.com", "docs.google.com", "classroom.google.com"]
+}

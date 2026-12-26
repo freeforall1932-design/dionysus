@@ -2,6 +2,7 @@ package org.example.saucenao
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
@@ -25,6 +26,66 @@ class MainActivityTest {
         assertFalse(MainActivity.isRestorableImageUri(Uri.parse("file:///tmp/private.jpg")))
         assertFalse(MainActivity.isRestorableImageUri(Uri.parse("content:///missing-authority")))
         assertFalse(MainActivity.isRestorableImageUri(Uri.parse("https://example.com/image.jpg")))
+    }
+
+    @Test
+    fun aReadGrantIsOnlyHonouredForTheUriItWasTakenFor() {
+        val granted = listOf(Uri.parse("content://media/images/1"))
+        assertTrue(MainActivity.hasReadGrant(granted, Uri.parse("content://media/images/1")))
+        assertFalse(MainActivity.hasReadGrant(granted, Uri.parse("content://media/images/2")))
+        assertFalse(MainActivity.hasReadGrant(emptyList(), Uri.parse("content://media/images/1")))
+    }
+
+    @Test
+    fun aRestoredImageWithoutAPersistedGrantIsNotLoaded() {
+        val bundle = Bundle().apply {
+            putString(MainActivity.STATE_SELECTED_URI, "content://media/images/1")
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java, bundle).setup()
+        val activity = controller.get()
+
+        val statusViews = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(
+            statusViews,
+            "The saved image permission is no longer available. Choose the image again.",
+            View.FIND_VIEWS_WITH_TEXT,
+        )
+        assertTrue(
+            "a restored URI without a persisted grant must say so",
+            statusViews.isNotEmpty(),
+        )
+
+        val placeholders = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(
+            placeholders,
+            "No image selected",
+            View.FIND_VIEWS_WITH_TEXT,
+        )
+        assertTrue("no image may be loaded from an ungranted URI", placeholders.isNotEmpty())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun theSelectedProviderSurvivesARecreate() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val traceOption = activity.findViewById<RadioButton>(SearchProvider.TRACE_MOE.radioId)
+        traceOption.performClick()
+        assertTrue(traceOption.isChecked)
+
+        val bundle = Bundle()
+        controller.saveInstanceState(bundle)
+        controller.pause().stop().destroy()
+
+        val restored = Robolectric.buildActivity(MainActivity::class.java, bundle).setup()
+        val restoredActivity = restored.get()
+        val restoredOption =
+            restoredActivity.findViewById<RadioButton>(SearchProvider.TRACE_MOE.radioId)
+        assertTrue("the chosen provider must survive a configuration change", restoredOption.isChecked)
+        assertFalse(
+            restoredActivity.findViewById<RadioButton>(SearchProvider.SAUCENAO.radioId).isChecked,
+        )
+        restored.pause().stop().destroy()
     }
 
     @Test
