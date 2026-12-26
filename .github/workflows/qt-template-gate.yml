@@ -78,7 +78,7 @@ jobs:
             head -c 60000 build/build.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          grep -E '(error|Error):' build/build.log | head -30 | cut -c1-220 \
+          tail -n 40 build/build.log | cut -c1-200 \
             | while IFS= read -r line; do echo "::error::$line"; done
           exit "$status"
 
