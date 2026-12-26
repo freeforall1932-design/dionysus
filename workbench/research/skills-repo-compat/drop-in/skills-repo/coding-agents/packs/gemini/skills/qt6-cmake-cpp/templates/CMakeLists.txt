@@ -78,6 +78,7 @@ add_library(app_core STATIC
   src/core/Command.cpp
   src/core/CliOptions.cpp
   src/core/EngineDiscovery.cpp
+  src/core/EngineOutcome.cpp
 )
 target_include_directories(app_core PUBLIC
   "${CMAKE_BINARY_DIR}/generated"   # generated FIRST so a committed fallback never wins

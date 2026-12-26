@@ -169,6 +169,8 @@ Relative paths above resolve inside `.qwen/skills/qt6-cmake-cpp/` (install the s
 - `.qwen/skills/qt6-cmake-cpp/templates/src/core/Command.h`
 - `.qwen/skills/qt6-cmake-cpp/templates/src/core/EngineDiscovery.cpp`
 - `.qwen/skills/qt6-cmake-cpp/templates/src/core/EngineDiscovery.h`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/EngineOutcome.cpp`
+- `.qwen/skills/qt6-cmake-cpp/templates/src/core/EngineOutcome.h`
 - `.qwen/skills/qt6-cmake-cpp/templates/src/core/Settings.cpp`
 - `.qwen/skills/qt6-cmake-cpp/templates/src/core/Settings.h`
 - `.qwen/skills/qt6-cmake-cpp/templates/src/logging.h`

@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "core/CliOptions.h"
+#include "core/EngineOutcome.h"
 #include "core/Command.h"
 #include "core/EngineDiscovery.h"
 
@@ -157,14 +158,19 @@ int main(int argc, char* argv[]) {
     return static_cast<int>(app::core::ExitCode::TimedOut);
   }
 
+  // The shared classification: a crash is a crash on every platform, and
+  // an ordinary nonzero exit is a failure, never a crash
+  // (references/subprocess-engine.md §5).
   const QProcess::ExitStatus exitStatus = process.exitStatus();
   const int exitCode = process.exitCode();
-  if (exitStatus == QProcess::CrashExit) {
+  const app::core::EngineOutcome outcome =
+      app::core::classifyEngineOutcome(exitCode, exitStatus == QProcess::CrashExit);
+  if (outcome == app::core::EngineOutcome::Crashed) {
     QTextStream(stderr) << programName << ": the engine crashed\n";
     QFile::remove(pendingPath);
     return static_cast<int>(app::core::ExitCode::EngineFailed);
   }
-  if (exitCode != 0) {
+  if (outcome == app::core::EngineOutcome::Failed) {
     QTextStream(stderr) << programName << ": the engine failed (exit " << exitCode << ")\n";
     QFile::remove(pendingPath);
     return static_cast<int>(app::core::ExitCode::EngineFailed);

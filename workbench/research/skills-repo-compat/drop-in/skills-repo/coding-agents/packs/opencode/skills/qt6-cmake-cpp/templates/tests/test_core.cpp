@@ -17,6 +17,7 @@
 #include "core/CliOptions.h"
 #include "core/Command.h"
 #include "core/EngineDiscovery.h"
+#include "core/EngineOutcome.h"
 #include "core/Settings.h"
 
 namespace {
@@ -305,6 +306,42 @@ void engineDiscoveryFollowsTheOrder() {
   std::filesystem::remove_all(temporary, ec);
 }
 
+/// A crash is a crash on every platform, and an ordinary nonzero exit is
+/// a failure. The Windows NTSTATUS range is the case that used to be
+/// missed: masking 0xC0000005 with & 0xff yields 5, which reads like an
+/// ordinary error code (references/subprocess-engine.md §5).
+void crashClassificationIsPlatformIndependent() {
+  CHECK(app::core::classifyEngineOutcome(0, false) == app::core::EngineOutcome::Completed);
+  CHECK(app::core::classifyEngineOutcome(1, false) == app::core::EngineOutcome::Failed);
+  CHECK(app::core::classifyEngineOutcome(255, false) == app::core::EngineOutcome::Failed);
+
+  // The platform said it died abnormally.
+  CHECK(app::core::classifyEngineOutcome(0, true) == app::core::EngineOutcome::Crashed);
+  CHECK(app::core::classifyEngineOutcome(1, true) == app::core::EngineOutcome::Crashed);
+
+  // An NTSTATUS, even when the platform did not flag it.
+  CHECK(app::core::isCrashStatusCode(static_cast<int>(0xC0000005u)));
+  CHECK(app::core::isCrashStatusCode(static_cast<int>(0xC0000409u)));
+  CHECK(app::core::classifyEngineOutcome(static_cast<int>(0xC0000005u), false) ==
+        app::core::EngineOutcome::Crashed);
+  CHECK(app::core::classifyEngineOutcome(static_cast<int>(0xC0000409u), false) ==
+        app::core::EngineOutcome::Crashed);
+
+  // Ordinary codes are NOT crashes, however large.
+  CHECK(!app::core::isCrashStatusCode(5));
+  CHECK(!app::core::isCrashStatusCode(127));
+  CHECK(!app::core::isCrashStatusCode(0x7FFFFFFFu));
+  CHECK(!app::core::isCrashStatusCode(static_cast<int>(0xD0000000u)));
+  CHECK(!app::core::isCrashStatusCode(static_cast<int>(0xE0000000u)));
+
+  // The masking trap: the low byte of an NTSTATUS must never decide.
+  CHECK(app::core::classifyEngineOutcome(static_cast<int>(0xC0000005u), false) !=
+        app::core::EngineOutcome::Completed);
+
+  CHECK(std::string(app::core::describeEngineOutcome(app::core::EngineOutcome::Crashed)) ==
+        "crashed");
+}
+
 }  // namespace
 
 int main() {
@@ -321,6 +358,7 @@ int main() {
   validationRejectsNonsense();
 
   std::fprintf(stderr, "== core: the shared contract\n");
+  crashClassificationIsPlatformIndependent();
   thePortsBuildTheSameArgv();
   unknownCliOptionIsAUsageError();
   malformedCliValuesAreUsageErrors();

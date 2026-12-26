@@ -11,6 +11,8 @@
 
 #include "ui/MainWindow.h"
 
+#include "core/EngineOutcome.h"
+
 #ifdef Q_OS_WIN
 #  include <windows.h>  // CREATE_NO_WINDOW, STARTUPINFO
 #endif
@@ -280,13 +282,19 @@ void MainWindow::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
     return;
   }
 
-  if (status == QProcess::CrashExit) {
+  // The classification is the shared one: the GUI and the CLI must not
+  // disagree about what a crash is, and on Windows a crash is an NTSTATUS
+  // rather than a signal (references/subprocess-engine.md §5).
+  const app::core::EngineOutcome outcome =
+      app::core::classifyEngineOutcome(exitCode, status == QProcess::CrashExit);
+
+  if (outcome == app::core::EngineOutcome::Crashed) {
     QFile::remove(pendingOutputPath_);
     settle(Outcome::Crashed, QStringLiteral("The engine crashed. The previous output was kept."));
     return;
   }
 
-  if (exitCode != 0) {
+  if (outcome == app::core::EngineOutcome::Failed) {
     QFile::remove(pendingOutputPath_);
     const QString message =
         exitCode == kEngineRefused

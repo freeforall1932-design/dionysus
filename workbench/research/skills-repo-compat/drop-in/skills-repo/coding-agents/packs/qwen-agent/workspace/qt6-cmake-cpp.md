@@ -169,6 +169,8 @@ Upload the skill directory `packs/claude/skills/qt6-cmake-cpp/` to the workspace
 - `qt6-cmake-cpp/templates/src/core/Command.h`
 - `qt6-cmake-cpp/templates/src/core/EngineDiscovery.cpp`
 - `qt6-cmake-cpp/templates/src/core/EngineDiscovery.h`
+- `qt6-cmake-cpp/templates/src/core/EngineOutcome.cpp`
+- `qt6-cmake-cpp/templates/src/core/EngineOutcome.h`
 - `qt6-cmake-cpp/templates/src/core/Settings.cpp`
 - `qt6-cmake-cpp/templates/src/core/Settings.h`
 - `qt6-cmake-cpp/templates/src/logging.h`

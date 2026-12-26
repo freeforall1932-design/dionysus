@@ -169,6 +169,8 @@ Relative paths above resolve inside `.opencode/skills/qt6-cmake-cpp/` (install t
 - `.opencode/skills/qt6-cmake-cpp/templates/src/core/Command.h`
 - `.opencode/skills/qt6-cmake-cpp/templates/src/core/EngineDiscovery.cpp`
 - `.opencode/skills/qt6-cmake-cpp/templates/src/core/EngineDiscovery.h`
+- `.opencode/skills/qt6-cmake-cpp/templates/src/core/EngineOutcome.cpp`
+- `.opencode/skills/qt6-cmake-cpp/templates/src/core/EngineOutcome.h`
 - `.opencode/skills/qt6-cmake-cpp/templates/src/core/Settings.cpp`
 - `.opencode/skills/qt6-cmake-cpp/templates/src/core/Settings.h`
 - `.opencode/skills/qt6-cmake-cpp/templates/src/logging.h`
