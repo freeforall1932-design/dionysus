@@ -164,7 +164,6 @@ jobs:
       - name: Package and verify the package
         run: |
           set -euo pipefail
-          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           mkdir -p build/pkg
           cp build/MyApp build/app-cli build/fake_engine_ok build/pkg/
           bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
@@ -231,6 +230,7 @@ jobs:
             echo "QT_PREFIX=$QT_PREFIX_MSYS"
             echo "QT_PREFIX_CMAKE=$(cygpath -m "$QT_PREFIX_MSYS")"
             echo "QT_BIN_WIN=$(cygpath -w "$QT_PREFIX_MSYS/bin")"
+            echo "MINGW_BIN_MSYS=$MINGW_BIN_MSYS"
             echo "MINGW_BIN_WIN=$(cygpath -w "$MINGW_BIN_MSYS")"
           } >> "$GITHUB_ENV"
           # The native spelling is the one a Windows process understands;
@@ -248,7 +248,7 @@ jobs:
       - name: Configure (MinGW, Ninja)
         run: |
           set -euo pipefail
-          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           g++ --version
           cmake --version
           cmake -S . -B build -G Ninja \
@@ -283,7 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           # The Qt DLLs and the MinGW runtime live outside the build tree.
-          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           if [ ! -x build/test_gui_offscreen.exe ]; then
             echo "::error::harness binary missing. build/ holds: $(ls -A build | tr '\n' ' ')"
             exit 1
@@ -302,7 +302,7 @@ jobs:
       - name: The CLI honours its exit-code contract
         run: |
           set -euo pipefail
-          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           mkdir -p build/cli
           printf 'GIF89a' > build/cli/input.gif
 
@@ -343,7 +343,7 @@ jobs:
       - name: Package and verify the package
         run: |
           set -euo pipefail
-          export PATH="$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
+          export PATH="$QT_PREFIX/bin:$MINGW_BIN_MSYS:$QT_BIN_WIN:$MINGW_BIN_WIN:$PATH"
           mkdir -p build/pkg
           cp build/MyApp.exe build/app-cli.exe build/fake_engine_ok.exe build/pkg/
           bash scripts/package_portable.sh build/pkg build/dist package-manifest.txt
