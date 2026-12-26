@@ -176,7 +176,7 @@ the runbook's exact enums offline live in the sibling repository:
 
 - `freeforall1932-design/dionysus` → `workbench/projects/real-video-enhancer/`
   — the plan facts as code (`tools/runbook.py`), the linter
-  (`tools/lint_runbook.py`), two example plans, 28 tests, and the survey
+  (`tools/lint_runbook.py`), two example plans, 37 tests, and the survey
   `workbench/research/repo-benefit-audit-2026-12-25.md`.
 
 The linter checks the *plan* against the runbook's stated facts. It never

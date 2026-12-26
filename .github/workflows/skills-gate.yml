@@ -113,10 +113,51 @@ jobs:
         run: cd workbench/projects/soundboard-porter && python3 -m unittest discover -s tests -q
 
       - name: litellm-gateway unit tests (offline; deploy bundle + constraint linter)
-        run: cd workbench/projects/litellm-gateway && python3 -m unittest discover -s tests -q
+        run: |
+          set -e
+          cd workbench/projects/litellm-gateway
+          # The shipped tools are stdlib-only. PyYAML is installed here as a
+          # TEST-ONLY dependency so the stdlib YAML reader can be proven
+          # equivalent to it on the real bundle; without it those two
+          # equivalence tests skip silently.
+          python3 -m pip install --quiet --disable-pip-version-check pyyaml \
+            || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pyyaml
+          python3 -m unittest discover -s tests -q
+          # The stdlib YAML reader is the deliverable; PyYAML is only the
+          # oracle. Fail loudly if the equivalence proof was skipped, so it
+          # can never lapse silently.
+          python3 - <<'PY'
+          import unittest
+          loader = unittest.TestLoader()
+          suite = loader.loadTestsFromName("tests.test_gateway_yaml.TestAgainstRealBundle")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              raise SystemExit("FAIL: the PyYAML equivalence proof was skipped")
+          if not result.wasSuccessful():
+              raise SystemExit("FAIL: the PyYAML equivalence proof failed")
+          print("PyYAML equivalence proof executed, not skipped")
+          PY
 
       - name: litellm-gateway deploy bundle lints clean (the shipped bundle must satisfy every hard rule)
         run: cd workbench/projects/litellm-gateway && python3 tools/lint_gateway.py
+
+      - name: skills-repo compiler suite (offline; the drop-in packs must match compile.py)
+        run: |
+          set -e
+          cd workbench/research/skills-repo-compat/drop-in/skills-repo/coding-agents
+          python3 -m pip install --quiet --disable-pip-version-check pytest \
+            || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pytest
+          python3 -m pytest tests -q
+          # The packs are generated. Recompiling must not change a byte, or the
+          # committed bundle has drifted from its own compiler.
+          python3 compile.py
+          cd ../..
+          if [ -n "$(git status --porcelain --untracked-files=no -- skills-repo/coding-agents/packs)" ]; then
+            echo "FAIL: the committed packs are not what compile.py generates" >&2
+            git status --porcelain --untracked-files=no -- skills-repo/coding-agents/packs >&2
+            exit 1
+          fi
+          echo "skills-repo packs are reproducible from compile.py"
 
       - name: real-video-enhancer unit tests (offline; runbook facts + render-plan linter)
         run: cd workbench/projects/real-video-enhancer && python3 -m unittest discover -s tests -q

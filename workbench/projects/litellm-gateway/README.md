@@ -11,7 +11,7 @@
 > **Status (2026-12-25):** the deploy bundle and a constraint linter are built
 > and tested here. `deploy/` holds the three files the VM needs; `tools/` holds
 > a linter that checks the bundle against every hard rule in the source
-> documents; `tests/` holds 43 tests, all passing offline. **Not deployed** —
+> documents; `tests/` holds 56 tests, all passing offline. **Not deployed** —
 > no Oracle VM, no Docker daemon, no provider keys, no LiteLLM process has run.
 
 ## Open this when
@@ -96,7 +96,7 @@ cd workbench/projects/litellm-gateway
 python3 -m unittest discover -s tests -q
 ```
 
-43 tests: the reader's behaviour on fixtures, the shipped bundle passing every
+56 tests: the reader's behaviour on fixtures, the shipped bundle passing every
 rule, and — for each rule — a negative test that breaks it and asserts the
 expected finding. A linter that cannot fail is not a linter, so every check
 has a test proving it fires.

@@ -9,6 +9,7 @@ Two things are proved here:
 """
 
 import json
+import pathlib
 import os
 import shutil
 import sys
@@ -21,6 +22,7 @@ from tools import lint_gateway  # noqa: E402
 from tools.gateway_yaml import load_file  # noqa: E402
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LINTER_FILE = os.path.join(PROJECT_DIR, "tools", "lint_gateway.py")
 DEPLOY_DIR = os.path.join(PROJECT_DIR, "deploy")
 
 
@@ -232,6 +234,95 @@ class TestMemoryRules(BundleFixture):
         self.assertEqual(lint_gateway._to_mb(None), 0)
 
 
+class TestRemainingRuleCoverage(BundleFixture):
+    """Every remaining rule code must be provably reachable.
+
+    Each of these rules had no mutation test, so a regression in any of them
+    would have gone unnoticed while the suite still reported green.
+    """
+
+    # -- images ----------------------------------------------------------
+    def test_service_without_an_image_is_an_error(self):
+        text = self.read_yaml("docker-compose.yml")
+        text = text.replace("    image: postgres:16-alpine\n", "")
+        self.write_yaml("docker-compose.yml", text)
+        self.assertIn("image-missing", codes(self.lint()))
+
+    def test_non_exact_version_tag_on_the_litellm_image_is_flagged(self):
+        text = self.read_yaml("docker-compose.yml")
+        text = text.replace(
+            "ghcr.io/berriai/litellm-database:v1.108.35",
+            "ghcr.io/berriai/litellm-database:v1.108",
+        )
+        self.write_yaml("docker-compose.yml", text)
+        self.assertIn("image-not-exact-pin", codes(self.lint()))
+
+    # -- topology --------------------------------------------------------
+    def test_missing_postgres_service_is_an_error(self):
+        text = self.read_yaml("docker-compose.yml")
+        start = text.index("\n  postgres:\n")
+        end = text.index("\n  redis-cache:\n")
+        text = text[:start + 1] + text[end + 1:]
+        self.write_yaml("docker-compose.yml", text)
+        self.assertIn("postgres-missing", codes(self.lint()))
+
+    def test_merging_the_two_redis_services_is_an_error(self):
+        text = self.read_yaml("docker-compose.yml")
+        start = text.index("\n  redis-state:\n")
+        end = text.index("\n  litellm:\n")
+        text = text[:start + 1] + text[end + 1:]
+        self.write_yaml("docker-compose.yml", text)
+        self.assertIn("redis-not-split", codes(self.lint()))
+
+    # -- persistence -----------------------------------------------------
+    def test_turning_off_store_model_in_db_is_flagged(self):
+        text = self.read_yaml("litellm_config.yaml")
+        text = text.replace("  store_model_in_db: true", "  store_model_in_db: false")
+        self.write_yaml("litellm_config.yaml", text)
+        self.assertIn("store-model-in-db-off", codes(self.lint()))
+
+    # -- virtual keys ----------------------------------------------------
+    def test_a_virtual_key_with_no_models_is_an_error(self):
+        payload = json.loads(self.read_yaml("virtual_keys.json"))
+        payload["keys"][0]["models"] = []
+        self.write_json("virtual_keys.json", payload)
+        self.assertIn("virtual-key-no-models", codes(self.lint()))
+
+    def test_a_budget_without_a_duration_is_flagged(self):
+        payload = json.loads(self.read_yaml("virtual_keys.json"))
+        payload["keys"][0].pop("budget_duration", None)
+        self.write_json("virtual_keys.json", payload)
+        self.assertIn("virtual-key-no-budget-duration", codes(self.lint()))
+
+    # -- fallbacks -------------------------------------------------------
+    def test_a_fallback_from_an_unknown_model_is_an_error(self):
+        text = self.read_yaml("litellm_config.yaml")
+        text = text.replace('    - cs-primary: ["fallback-model"]',
+                            '    - ghost-model: ["fallback-model"]')
+        self.write_yaml("litellm_config.yaml", text)
+        self.assertIn("fallback-source-unknown", codes(self.lint()))
+
+    def test_a_fallback_to_an_unknown_model_is_an_error(self):
+        text = self.read_yaml("litellm_config.yaml")
+        text = text.replace('    - cs-primary: ["fallback-model"]',
+                            '    - cs-primary: ["ghost-fallback"]')
+        self.write_yaml("litellm_config.yaml", text)
+        self.assertIn("fallback-target-unknown", codes(self.lint()))
+
+    # -- per-model limits ------------------------------------------------
+    def test_a_model_without_an_rpm_limit_is_flagged(self):
+        text = self.read_yaml("litellm_config.yaml")
+        text = text.replace("      rpm: 60\n", "")
+        self.write_yaml("litellm_config.yaml", text)
+        self.assertIn("model-rpm-unset", codes(self.lint()))
+
+    # -- informational ----------------------------------------------------
+    def test_an_openai_model_is_reported_as_information(self):
+        """The shipped fallback is a direct OpenAI key; the linter must say so."""
+        levels = {f.code: f.level for f in self.lint()}
+        self.assertEqual(levels.get("model-openai"), "info")
+
+
 class TestMissingBundle(BundleFixture):
     def test_missing_file_is_an_error(self):
         os.remove(os.path.join(self.deploy, "litellm_config.yaml"))
@@ -279,3 +370,41 @@ class TestEntryPoint(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEveryRuleIsTested(unittest.TestCase):
+    """No rule may exist without a test that proves it fires.
+
+    A linter rule that nothing exercises is a rule that can silently break.
+    This walks the linter's source for every ``Finding(level, "code", ...)``
+    call and asserts each code is exercised somewhere in this test module.
+    """
+
+    def _rule_codes(self):
+        import ast
+        source = pathlib.Path(LINTER_FILE).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=LINTER_FILE)
+        codes = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = getattr(func, "id", None) or getattr(func, "attr", None)
+            if name != "Finding":
+                continue
+            if len(node.args) < 2:
+                continue
+            arg = node.args[1]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                codes.add(arg.value)
+        return codes
+
+    def test_each_rule_code_is_exercised_by_some_test(self):
+        test_source = pathlib.Path(__file__).read_text(encoding="utf-8")
+        codes = self._rule_codes()
+        self.assertTrue(codes, "no rule codes found - the linter's calling convention changed")
+        uncovered = sorted(c for c in codes if c not in test_source)
+        self.assertEqual(
+            uncovered, [],
+            "these linter rules have no test: %s. Add a mutation test for each." % (uncovered,),
+        )

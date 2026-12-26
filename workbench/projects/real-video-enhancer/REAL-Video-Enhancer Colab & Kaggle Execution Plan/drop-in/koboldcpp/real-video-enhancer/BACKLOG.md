@@ -27,7 +27,7 @@ been executed. See [PLAN.md](PLAN.md) for the checkpoints and their gates.
 | **R-2** | Model inventory, encoder presets, backend rules, platform limits, failure modes | **review** | R-1 | `RESEARCH.md` |
 | **R-3** | Checkpoint plan with per-checkpoint gates, in this repo's house format | **review** | R-1 | `PLAN.md` — CP-0…CP-6 |
 | **R-4** | This backlog | **review** | R-3 | — |
-| **R-5** | Reusable linter + runbook facts, kept in `freeforall1932-design/dionysus` | **review** | R-1 | `workbench/projects/real-video-enhancer/tools/` — 28 tests; checks presets, models, disk and the two-GPU split arithmetic offline |
+| **R-5** | Reusable linter + runbook facts, kept in `freeforall1932-design/dionysus` | **review** | R-1 | `workbench/projects/real-video-enhancer/tools/` — 37 tests; checks presets, models, disk and the two-GPU split arithmetic offline |
 
 ## B. First run (CP-0)
 

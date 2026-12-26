@@ -1,30 +1,23 @@
-From b5800bc6eb66c3bcc1114e2dca0fc221abcbfadd Mon Sep 17 00:00:00 2001
+From 485fb6b2ec9bb18a48a6428eebfae0f079fa46b8 Mon Sep 17 00:00:00 2001
 From: freeforall1932-design <freeforall1932-design@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 15:46:32 +0000
-Subject: [PATCH] =?UTF-8?q?This=20repo=20already=20upscales=20video=20loca?=
- =?UTF-8?q?lly=20=E2=80=94=20SD.cpp=20ships=20five=20upscalers=20under=20o?=
- =?UTF-8?q?therarch/sdcpp/src/model/upscaler/=20(esrgan.hpp,=20flash=5Fvsr?=
- =?UTF-8?q?.hpp,=20plus=20three=20latent=20upscalers)=20and=20the=20video?=
- =?UTF-8?q?=20pipeline=20at=20otherarch/sdcpp/src/pipeline/video=5Fupscale?=
- =?UTF-8?q?.cpp.=20It=20has=20no=20frame=20interpolation=20at=20all:=20a?=
- =?UTF-8?q?=20source-wide=20search=20for=20RIFE,=20GMFSS,=20GIMMVFI=20or?=
- =?UTF-8?q?=20any=20frame-=20interpolation=20path=20returns=20nothing,=20a?=
- =?UTF-8?q?nd=20every=20"interpolate"=20hit=20in=20the=20tree=20is=20tenso?=
- =?UTF-8?q?r/positional=20math,=20never=20optical-flow=20frame=20synthesis?=
- =?UTF-8?q?.?=
+Date: Fri, 25 Dec 2026 20:30:21 +0000
+Subject: [PATCH] =?UTF-8?q?So=20the=20repo=20can=20make=20a=20low-resoluti?=
+ =?UTF-8?q?on=20clip=20bigger=20but=20cannot=20make=20a=2024=20fps=20clip?=
+ =?UTF-8?q?=20smooth=20=E2=80=94=20no=20slow=20motion,=20no=20frame-rate?=
+ =?UTF-8?q?=20conversion,=20no=20judder=20removal.=20This=20adds=20the=20o?=
+ =?UTF-8?q?wner's=20captured=20runbook=20for=20TNTwise/REAL-Video-Enhancer?=
+ =?UTF-8?q?-Colab,=20which=20fills=20exactly=20that=20gap=20on=20Colab=20T?=
+ =?UTF-8?q?4=20/=20Kaggle=20GPU=20T4=20x2:=20RIFE=204.6/4.7/4.18/4.22/4.25?=
+ =?UTF-8?q?,=20GMFSS,=20GMFSS=5FPRO=20and=20GIMMVFI=5FRAFT=20for=20interpo?=
+ =?UTF-8?q?lation,=20plus=20the=20anime-specific=202x/4x=20weights=20(Anim?=
+ =?UTF-8?q?eJaNai,=20ModernSpanimation,=20SPAN/Nomos,=20BHI)=20that=20SD.c?=
+ =?UTF-8?q?pp's=20generic=20ESRGAN=20does=20not=20cover=20=E2=80=94=20whic?=
+ =?UTF-8?q?h=20matters=20because=20this=20repo's=20own=20art-side=20projec?=
+ =?UTF-8?q?ts=20are=202D=20manga/anime=20(redraw-harness/,=20manga-transla?=
+ =?UTF-8?q?tor/).?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
-
-So the repo can make a low-resolution clip bigger but cannot make a 24 fps
-clip smooth — no slow motion, no frame-rate conversion, no judder removal.
-This adds the owner's captured runbook for TNTwise/REAL-Video-Enhancer-Colab,
-which fills exactly that gap on Colab T4 / Kaggle GPU T4 x2: RIFE
-4.6/4.7/4.18/4.22/4.25, GMFSS, GMFSS_PRO and GIMMVFI_RAFT for interpolation,
-plus the anime-specific 2x/4x weights (AnimeJaNai, ModernSpanimation,
-SPAN/Nomos, BHI) that SD.cpp's generic ESRGAN does not cover — which matters
-because this repo's own art-side projects are 2D manga/anime (redraw-harness/,
-manga-translator/).
 
 Three files:
 - REAL-Video-Enhancer Colab & Kaggle Execution Plan.md — the full runbook
@@ -85,7 +78,7 @@ the Terms of Use (22 June 2025).
 
 diff --git a/real-video-enhancer/BACKLOG.md b/real-video-enhancer/BACKLOG.md
 new file mode 100644
-index 0000000..46a2239
+index 0000000..c8d3863
 --- /dev/null
 +++ b/real-video-enhancer/BACKLOG.md
 @@ -0,0 +1,78 @@
@@ -118,7 +111,7 @@ index 0000000..46a2239
 +| **R-2** | Model inventory, encoder presets, backend rules, platform limits, failure modes | **review** | R-1 | `RESEARCH.md` |
 +| **R-3** | Checkpoint plan with per-checkpoint gates, in this repo's house format | **review** | R-1 | `PLAN.md` — CP-0…CP-6 |
 +| **R-4** | This backlog | **review** | R-3 | — |
-+| **R-5** | Reusable linter + runbook facts, kept in `freeforall1932-design/dionysus` | **review** | R-1 | `workbench/projects/real-video-enhancer/tools/` — 28 tests; checks presets, models, disk and the two-GPU split arithmetic offline |
++| **R-5** | Reusable linter + runbook facts, kept in `freeforall1932-design/dionysus` | **review** | R-1 | `workbench/projects/real-video-enhancer/tools/` — 37 tests; checks presets, models, disk and the two-GPU split arithmetic offline |
 +
 +## B. First run (CP-0)
 +
@@ -169,7 +162,7 @@ index 0000000..46a2239
 +- **Local-GPU encoding.** Excluded by owner requirement, not by capability.
 diff --git a/real-video-enhancer/HANDOFF.md b/real-video-enhancer/HANDOFF.md
 new file mode 100644
-index 0000000..7e039d4
+index 0000000..be582a3
 --- /dev/null
 +++ b/real-video-enhancer/HANDOFF.md
 @@ -0,0 +1,183 @@
@@ -351,7 +344,7 @@ index 0000000..7e039d4
 +
 +- `freeforall1932-design/dionysus` → `workbench/projects/real-video-enhancer/`
 +  — the plan facts as code (`tools/runbook.py`), the linter
-+  (`tools/lint_runbook.py`), two example plans, 28 tests, and the survey
++  (`tools/lint_runbook.py`), two example plans, 37 tests, and the survey
 +  `workbench/research/repo-benefit-audit-2026-12-25.md`.
 +
 +The linter checks the *plan* against the runbook's stated facts. It never

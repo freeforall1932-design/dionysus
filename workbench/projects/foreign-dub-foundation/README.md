@@ -32,7 +32,7 @@
 cd workbench/projects/foreign-dub-foundation/prototype
 python3 run_web.py --host 0.0.0.0 --port 8765
 # browser: http://127.0.0.1:8765/
-python3 -m unittest discover -s tests -v   # 23 tests, no API key
+python3 -m unittest discover -s tests -v   # 67 tests, no API key
 ```
 
 **Desktop shell (optional, needs Qt + display):**
@@ -134,7 +134,7 @@ python3 package_webui.py --out DIST
 
 ## Evidence / limits
 
-- **Tested here:** 22 unit tests (SRT/VTT integrity, mock, overrun, batching, web API); web index + sample/translate/export paths hit headless; PySide6 installs in `.venv`.
+- **Tested here:** 67 unit tests (SRT/VTT integrity, mock, overrun, batching, web API, download sandbox, containment); web index + sample/translate/export paths hit headless; PySide6 installs in `.venv`.
 - **Not verifiable here:** interactive Qt window (`libGL` missing); live Google quotas; Live Translate free/paid on your project; Windows loopback. Web UI **is** verified headless (HTTP smoke + tests).
 - **License:** original prototype code for this project. Prior art cited only (SubTranslator MIT patterns, VideoLingo Apache-2.0 chunking idea) — no AGPL/unknown-license code copied.
 

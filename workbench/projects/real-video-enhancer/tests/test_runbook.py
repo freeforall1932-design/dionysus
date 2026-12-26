@@ -10,6 +10,7 @@ cannot silently drift away from this code.
 """
 
 import json
+import pathlib
 import os
 import re
 import sys
@@ -20,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools import lint_runbook, runbook  # noqa: E402
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LINTER_FILE = os.path.join(PROJECT_DIR, "tools", "lint_runbook.py")
 RUNBOOK_MD = os.path.join(
     PROJECT_DIR, "REAL-Video-Enhancer Colab & Kaggle Execution Plan.md"
 )
@@ -228,6 +230,67 @@ class TestLinterFires(unittest.TestCase):
         self.assertIn("plan-not-an-object", codes(lint_runbook.lint([])))
 
 
+class TestRemainingRuleCoverage(unittest.TestCase):
+    """Every remaining rule code must be provably reachable.
+
+    Each of these rules had no test, so a regression in any of them would have
+    gone unnoticed while the suite still reported green.
+    """
+
+    def lint(self, **overrides):
+        plan = {
+            "backend": "pytorch",
+            "video_encoder": "libx264",
+            "audio_encoder": "copy_audio",
+            "subtitle_encoder": "copy_subtitle",
+            "interpolate_model": "rife4.25.pkl",
+            "interpolate_factor": 2,
+            "upscale_model": "2x_AnimeJaNai_V2_Compact_36k.pth",
+            "scene_detect_method": "pyscenedetect",
+            "scene_detect_threshold": 3.5,
+            "output_container": "mkv",
+            "free_disk_gb": 50,
+        }
+        plan.update(overrides)
+        return lint_runbook.lint(plan)
+
+    def test_an_unusual_interpolation_factor_is_flagged(self):
+        # 8x is accepted by the helper but the runbook only uses 2x
+        self.assertIn("interpolate-factor-unusual",
+                      codes(self.lint(interpolate_factor=8)))
+
+    def test_a_bare_model_filename_reports_its_download_url(self):
+        """The models are fetched at run time; the linter must say from where."""
+        self.assertIn("model-download-url",
+                      codes(self.lint(interpolate_model="rife4.25.pkl")))
+
+    def test_copying_subtitles_into_mp4_is_flagged(self):
+        self.assertIn("mp4-copy-subtitle-risk",
+                      codes(self.lint(output_container="mp4")))
+
+    def test_an_nvenc_preset_without_a_preflight_result_is_flagged(self):
+        """x264_nvenc with no recorded nvenc_ok means the preflight never ran."""
+        self.assertIn("nvenc-preset-unverified",
+                      codes(self.lint(video_encoder="x264_nvenc")))
+
+    def test_a_negative_scene_threshold_is_rejected(self):
+        self.assertIn("scene-detect-threshold-negative",
+                      codes(self.lint(scene_detect_threshold=-1)))
+
+    def test_an_over_sensitive_scene_threshold_is_flagged(self):
+        # below the runbook's 3.5 default but still a legal value
+        self.assertIn("scene-detect-threshold-sensitive",
+                      codes(self.lint(scene_detect_threshold=2.0)))
+
+    def test_tensorrt_first_compile_cost_is_flagged(self):
+        self.assertIn("tensorrt-slow-first-compile",
+                      codes(self.lint(backend="tensorrt")))
+
+    def test_a_wrong_two_gpu_segment_count_is_flagged(self):
+        self.assertIn("two-gpu-part-count",
+                      codes(self.lint(two_gpu=True, expected_parts=3)))
+
+
 class TestEntryPoint(unittest.TestCase):
     def test_json_output_is_parseable(self):
         import contextlib
@@ -250,3 +313,41 @@ class TestEntryPoint(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEveryRuleIsTested(unittest.TestCase):
+    """No rule may exist without a test that proves it fires.
+
+    A linter rule that nothing exercises is a rule that can silently break.
+    This walks the linter's source for every ``Finding(level, "code", ...)``
+    call and asserts each code is exercised somewhere in this test module.
+    """
+
+    def _rule_codes(self):
+        import ast
+        source = pathlib.Path(LINTER_FILE).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=LINTER_FILE)
+        codes = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = getattr(func, "id", None) or getattr(func, "attr", None)
+            if name != "Finding":
+                continue
+            if len(node.args) < 2:
+                continue
+            arg = node.args[1]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                codes.add(arg.value)
+        return codes
+
+    def test_each_rule_code_is_exercised_by_some_test(self):
+        test_source = pathlib.Path(__file__).read_text(encoding="utf-8")
+        codes = self._rule_codes()
+        self.assertTrue(codes, "no rule codes found - the linter's calling convention changed")
+        uncovered = sorted(c for c in codes if c not in test_source)
+        self.assertEqual(
+            uncovered, [],
+            "these linter rules have no test: %s. Add a mutation test for each." % (uncovered,),
+        )

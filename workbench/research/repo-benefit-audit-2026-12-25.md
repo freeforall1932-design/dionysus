@@ -79,11 +79,11 @@ migration patches:
 | `projects/litellm-gateway/` | `deploy/docker-compose.yml`, `deploy/litellm_config.yaml`, `deploy/.env.example`, `deploy/virtual_keys.json` | the deployable bundle, byte-identical to the fenced blocks in the Drive file |
 | | `tools/lint_gateway.py` | checks the bundle against every hard rule in the source documents: no floating image tag, the split Redis eviction policies, Postgres mandatory for virtual keys, `enforce_model_rate_limits` on, a fallback on a *different* provider, the combined virtual-key RPM inside the shared 60 RPM tier, no secret in the example env |
 | | `tools/gateway_yaml.py` | a standard-library YAML reader, because the gate installs no third-party packages; proven to agree with PyYAML on both real deploy files |
-| | `tests/` | 43 tests, each rule paired with a negative test proving it fires |
+| | `tests/` | 56 tests, each rule paired with a negative test proving it fires |
 | `projects/real-video-enhancer/` | `tools/runbook.py` | the runbook's exact preset enums, verified model filenames and disk rules, transcribed as data, plus the pure helpers for the two-GPU split and the pre-concat stream-signature check |
 | | `tools/lint_runbook.py` | checks a render plan against those facts before a Colab or Kaggle session is spent on it |
 | | `plans/` | two example render plans, one per backend |
-| | `tests/` | 28 tests, including a check that every transcribed enum still appears in the source Markdown |
+| | `tests/` | 37 tests, including a check that every transcribed enum still appears in the source Markdown |
 
 Both test suites run in the `skills-gate` CI workflow, so a bad edit fails the
 gate rather than a live session.

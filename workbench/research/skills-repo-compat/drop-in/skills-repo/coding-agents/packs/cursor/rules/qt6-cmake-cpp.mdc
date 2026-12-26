@@ -59,6 +59,12 @@ python3 skills/qt6-cmake-cpp/scripts/qt_lint.py src --baseline qt_lint.baseline.
 python3 skills/qt6-cmake-cpp/scripts/qt_lint.py --selftest
 ```
 
+Exit codes: `0` clean (or nothing above `--fail-on`), `1` a finding at or
+above `--fail-on`, `2` the tool could not do the job — an input path that does
+not exist, or a scan that found no lintable file. Exit `2` exists so a typo in
+a CI path or a directory with nothing lintable in it cannot read as a clean
+result; it is an error, never "no findings".
+
 It is a grep with a parser for `connect(` arguments, not a compiler: it finds
 *candidates*, the human reads the site. A rule's finding is never a status flip
 on its own (v4 §6).
