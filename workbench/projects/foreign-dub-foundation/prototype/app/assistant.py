@@ -4,8 +4,8 @@ Feasibility (owner question):
 - Deterministic commands (shift timing, set language, retry translate) work OFFLINE
   with no API key — always available.
 - Free-form “revise this line / explain / fix audio job” needs a text model.
-  Offline: mock revisions. With GEMINI_API_KEY: same path, gated until M0 wires
-  a real Gemini text call.
+  Offline: mock revisions. Subtitle retranslation can use the live Gemini
+  provider with an API key; free-form chat remains a separate mock path.
 - Safety: only allowlisted actions mutate app state. Chat cannot run shell.
 
 Commands (also parsed from chat text):
@@ -15,7 +15,7 @@ Commands (also parsed from chat text):
   retry video                        re-run last video job message (if any)
   set language <code>                change target language then retranslate
   help                               list commands
-  anything else                      free chat → mock reply (or Gemini after M0)
+  anything else                      free chat → mock reply (subtitle Gemini is separate)
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ HELP_TEXT = (
     "  set language fr\n"
     "  retry video\n"
     "  help\n"
-    "Or type free text (mock reply offline; Gemini after M0 + API key)."
+    "Or type free text (mock chat; Gemini is used for subtitle translation)."
 )
 
 
@@ -228,9 +228,14 @@ def handle_command(
             if (w := overrun_message(c.translated_text or "", c))
         ]
         note = (" " + " | ".join(warns[:3])) if warns else ""
-        # Gemini path note
-        if (provider_name or settings.provider) == "gemini" and not gemini_available:
-            note += " (Gemini revise still M0-gated — applied offline polish only.)"
+        # Revise is deliberately offline even when subtitle translation has a
+        # live provider; say so instead of implying that it called Gemini.
+        if (provider_name or settings.provider) == "gemini":
+            note += (
+                " (Gemini subtitle translation is available; this revise command uses offline polish.)"
+                if gemini_available
+                else " (Gemini API key unavailable; applied offline polish only.)"
+            )
         return AssistantReply(
             True,
             f"Revised {len(targets)} cue(s) → lang={lang}.{note}",
@@ -253,7 +258,7 @@ def handle_command(
             return AssistantReply(
                 True,
                 f"Revised cue {cue.id}: “{cue.translated_text}” "
-                "(offline polish; Gemini after M0).",
+                "(offline polish; free-form Gemini chat is not wired).",
                 actions=["revise"],
                 mutated=True,
             )
@@ -261,14 +266,14 @@ def handle_command(
     # generic free chat
     if gemini_available:
         return AssistantReply(
-            False,
-            "Gemini chat is not wired yet (M0). Try a command from `help`.",
+            True,
+            "Gemini is available for subtitle translation, but free-form chat remains offline mock. Try a command from `help`.",
             chat=True,
         )
     return AssistantReply(
         True,
         (
-            f"Offline assistant (no API key / M0 pending). I understood: “{raw[:120]}”.\n"
+            f"Offline assistant (free-form chat is mock). I understood: “{raw[:120]}”.\n"
             "I can run allowlisted commands: revise, shift, retranslate, set language, "
             "retry video. Type `help`."
         ),

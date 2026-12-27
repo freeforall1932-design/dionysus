@@ -1,7 +1,11 @@
 # Foreign → English Subtitles & Dubbing — Foundation Plan
 
-**Status:** foundation + P1 GUI prototype (M0 research still open)  
-**Date checked:** 2026-11-30  
+**Status:** foundation + P1 GUI prototype; the Gemini subtitle provider is implemented, but live-service verification and M0 research remain open
+
+**Date checked:** 2026-12-27
+
+**Current implementation note:** the `gemini` subtitle provider makes an HTTP `generateContent` request when configured with an API key. Offline tests use an injected transport; no live Google request was made. Mock remains the default, and free-form chat, ASR, and speech-to-speech are not thereby enabled. The phase gates below describe the original research plan, not a claim that their live demos have passed.
+
 **Target first platform:** Windows  
 **Later platform:** Android (after Windows core is useful)  
 **Owner of execution:** a GitHub coding/research agent  
@@ -324,7 +328,7 @@ Full survey: [`RELATED_PROJECTS.md`](RELATED_PROJECTS.md).
 | Fork a full app? | **No** — wrong stack / scope / license mix |
 | Copy AGPL or unknown-license code? | **No** (dubbie AGPL; dub-studio NOASSERTION) |
 | GUI approach | **Write our own simple PySide6 GUI** under `prototype/`, patterns credited to SubTranslator + VideoLingo chunking idea |
-| Prototype status | P1 Subtitles tab works offline with **mock** provider; Gemini stub gated on M0; Listen/Dub tabs are placeholders |
+| Prototype status | P1 Subtitles tab works with **mock** by default and has an implemented Gemini subtitle provider (API key required; live verification pending); free-form chat and Listen/Dub remain separate/mock or placeholders |
 
 ### Prototype entry
 
@@ -333,11 +337,11 @@ cd workbench/projects/foreign-dub-foundation/prototype
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python run.py
-python -m unittest discover -s tests -v   # 67 tests, no key/Qt needed for core
+python -m unittest discover -s tests -v   # 80 tests in the 2026-12-27 run; no key/Qt needed for core
 ```
 
 **Sandbox note:** core tests pass headless. Full Qt window needs desktop libs (`libGL` etc.) — verified compile + dependency install here; interactive window must be opened on a normal Windows/Linux desktop.
 
 ### Next action after this foundation
 
-Open a GitHub issue from `PLAN.md` §6 agent brief → **M0 research spike** (verify Google model IDs/quotas) while using `prototype/` as the M1 shell.
+Complete the **M0 research spike** (verify Google model IDs, quotas, and privacy terms), then run a real-key, non-sensitive subtitle demo through the existing provider. Keep Live Translate and free-form chat as separate verification items; mocked tests do not close them.

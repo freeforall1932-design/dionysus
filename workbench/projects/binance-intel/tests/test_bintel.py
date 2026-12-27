@@ -10,7 +10,9 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -87,23 +89,48 @@ class HttpTests(unittest.TestCase):
         with self.assertRaises(HttpError):
             client(fail_first=5).call("spot.ping")
 
-    def test_unreachable_host_fails_fast(self):
+    def test_unreachable_host_cools_down_and_recovers(self):
         calls = []
+        now = [100.0]
 
-        def down(m, u, h, b):
+        def flaky(m, u, h, b):
             calls.append(u)
-            raise OSError("TLS/SSL connection has been closed")
-        c = Client(down, min_interval=0, sleep=lambda s: None, retries=1)
+            if len(calls) <= 4:
+                raise OSError("TLS/SSL connection has been closed")
+            return 200, b"{}", {}
+
+        c = Client(flaky, min_interval=0, sleep=lambda s: None, retries=1,
+                   host_down_cooldown=30, clock=lambda: now[0])
         with self.assertRaises(BintelError):
             c.call("spot.ping")
         self.assertEqual(len(calls), 2)  # first try + 1 retry
         with self.assertRaisesRegex(BintelError, "unreachable earlier"):
             c.call("spot.time")
-        self.assertEqual(len(calls), 2)  # no new network attempt
-        # other hosts are unaffected:
+        self.assertEqual(len(calls), 2)  # no new network attempt during cooldown
+        # Other hosts are unaffected.
         with self.assertRaises(BintelError):
             c.call("fut.ticker_price")
         self.assertEqual(len(calls), 4)
+
+        now[0] += 31
+        self.assertEqual(c.call("spot.time"), {})  # recovery probe
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(c.call("spot.ping"), {})
+        self.assertEqual(len(calls), 6)  # recovery cleared the circuit breaker
+
+    def test_raw_store_never_overwrites_same_timestamp_snapshots(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = RawStore(d)
+            frozen = datetime(2026, 1, 2, 3, 4, 5, 6, tzinfo=timezone.utc)
+            with patch("bintel.http.datetime") as clock:
+                clock.now.return_value = frozen
+                first = store.save("spot.ping", "https://example.test/ping", {"x": 1}, {"value": "first"})
+                second = store.save("spot.ping", "https://example.test/ping", {"x": 1}, {"value": "second"})
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.parent, second.parent)
+            self.assertEqual(json.loads(first.read_text())["payload"], {"value": "first"})
+            self.assertEqual(json.loads(second.read_text())["payload"], {"value": "second"})
+            self.assertEqual(len(list(Path(d).rglob("*.json"))), 2)
 
     def test_apikey_endpoint_requires_key(self):
         os.environ.pop("BINANCE_API_KEY", None)

@@ -340,6 +340,22 @@ def ensure_public_url(url: str) -> None:
         )
 
 
+def ensure_external_fetch_allowed(engine: str = "python", use_ytdlp: bool = False) -> None:
+    """Fail closed when an external fetcher cannot enforce our URL policy.
+
+    wget and yt-dlp perform their own redirects and resource discovery.  A
+    seed-only check is not a network security boundary, so these engines are
+    available only under the same explicit private-network opt-in used by the
+    rest of the crawler.  The built-in Python engine remains the default.
+    """
+    if not ALLOW_PRIVATE and (engine == "wget" or use_ytdlp):
+        raise ValueError(
+            "wget and yt-dlp require ARCHIVE_ALLOW_PRIVATE=1 because they "
+            "cannot enforce per-hop public-address checks; use the Python "
+            "engine for a default-deny crawl."
+        )
+
+
 class _PublicOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse a redirect that lands on a non-public address."""
 
@@ -625,6 +641,9 @@ class CrawlManager:
         if engine not in ("python", "wget"):
             engine = "python"
         options["engine"] = engine
+        ensure_external_fetch_allowed(
+            engine, bool(options.get("use_ytdlp", False))
+        )
         mode = str(options.get("mode", "all")).lower().replace("-", "_")
         if mode not in {"all", "links_only", "links", "images", "image", "gif", "videos", "video", "audio", "archives", "archive"}:
             raise ValueError("unknown asset filter mode")
@@ -875,6 +894,7 @@ class CrawlManager:
             return data, ctype, status
 
     def _run_ytdlp(self, job_id: str, url: str, media_dir: Path) -> bool:
+        ensure_external_fetch_allowed(use_ytdlp=True)
         ytdlp = find_ytdlp()
         if not ytdlp:
             return False
@@ -908,6 +928,9 @@ class CrawlManager:
         cancel_event: threading.Event,
         pause_event: threading.Event,
     ) -> None:
+        ensure_external_fetch_allowed(
+            "wget", bool(options.get("use_ytdlp", False))
+        )
         wget_bin = shutil.which("wget")
         if not wget_bin:
             add_log(job_id, "error", "wget is not installed on this system.")
@@ -1146,6 +1169,7 @@ class CrawlManager:
         same_domain = bool(options.get("same_domain", True))
         save_assets = bool(options.get("save_assets", True))
         use_ytdlp = bool(options.get("use_ytdlp", False))
+        ensure_external_fetch_allowed("python", use_ytdlp)
         include_pattern = options.get("include_pattern", "")
         exclude_pattern = options.get("exclude_pattern", "")
         mode = str(options.get("mode", "all")).lower().replace("-", "_")

@@ -58,8 +58,9 @@ list_archive() {
     return 1
   fi
 }
-list_archive dist/package-portable.zip | grep -q 'SHA256SUMS.txt' \
-  || fail "the archive must contain its own SHA256SUMS.txt"
+list_archive dist/package-portable.zip > archive-contents.txt
+grep -q 'SHA256SUMS.txt' archive-contents.txt \
+  || { cat archive-contents.txt; fail "the archive must contain its own SHA256SUMS.txt"; }
 pass "the archive contains its own checksum list"
 
 # ---- a Windows-style build tree: the manifest names the binaries without
@@ -73,8 +74,9 @@ printf 'binary\n' > build-win/fake_engine_ok.exe
 printf 'MIT\n' > build-win/LICENSE
 bash "$SCRIPT_DIR/package_portable.sh" build-win dist-win package-manifest.txt > win.log 2>&1 \
   || { cat win.log; fail "a build tree with .exe executables must package"; }
-list_archive dist-win/package-portable.zip | grep -q 'MyApp.exe' \
-  || fail "the packaged archive must keep the .exe name"
+list_archive dist-win/package-portable.zip > archive-contents-win.txt
+grep -q 'MyApp.exe' archive-contents-win.txt \
+  || { cat archive-contents-win.txt; fail "the packaged archive must keep the .exe name"; }
 bash "$SCRIPT_DIR/assert_manifest.sh" dist-win/package-portable.zip package-manifest.txt > win-assert.log 2>&1 \
   || { cat win-assert.log; fail "the manifest assertion must accept the .exe spellings"; }
 pass "a build tree with .exe executables packages and verifies"
@@ -140,5 +142,130 @@ if bash "$SCRIPT_DIR/assert_manifest.sh" corrupt package-manifest.txt > neg5.log
 fi
 grep -q "checksums" neg5.log || { cat neg5.log; fail "the failure must mention the checksums"; }
 pass "a tampered package fails the checksum verification"
+
+# ---- NEGATIVE 6: a parent-component manifest entry cannot write outside
+rm -rf traversal-build traversal-dist
+mkdir -p traversal-build
+printf 'outside-secret\n' > outside.txt
+printf '../outside.txt\n' > traversal-manifest.txt
+if bash "$SCRIPT_DIR/package_portable.sh" traversal-build traversal-dist traversal-manifest.txt > neg6.log 2>&1; then
+  fail "a parent-component manifest entry must fail the packager"
+fi
+[ ! -e traversal-dist/outside.txt ] || fail "traversal must not write outside staging"
+grep -q "parent component" neg6.log || { cat neg6.log; fail "traversal failure must be explicit"; }
+pass "parent-component manifest entries are rejected"
+
+# ---- NEGATIVE 7: a source symlink cannot smuggle an outside file into a ZIP
+rm -rf symlink-build symlink-dist
+mkdir -p symlink-build
+ln -s "$WORK/outside.txt" symlink-build/link.txt
+printf 'link.txt\n' > symlink-manifest.txt
+if bash "$SCRIPT_DIR/package_portable.sh" symlink-build symlink-dist symlink-manifest.txt > neg7.log 2>&1; then
+  fail "a source symlink must fail the packager"
+fi
+grep -q "symlink" neg7.log || { cat neg7.log; fail "symlink failure must be explicit"; }
+pass "source symlinks are rejected"
+
+# ---- NEGATIVE 8: an intermediate directory symlink cannot escape either
+rm -rf symlink-dir-build symlink-dir-dist
+mkdir -p symlink-dir-build
+ln -s "$WORK" symlink-dir-build/escape
+printf 'escape/outside.txt\n' > symlink-dir-manifest.txt
+if bash "$SCRIPT_DIR/package_portable.sh" symlink-dir-build symlink-dir-dist symlink-dir-manifest.txt > neg8.log 2>&1; then
+  fail "an intermediate directory symlink must fail the packager"
+fi
+grep -q "escapes the build directory" neg8.log || { cat neg8.log; fail "directory escape must be explicit"; }
+pass "intermediate directory symlink escapes are rejected"
+
+# ---- NEGATIVE 9: archive member names are checked before extraction
+if command -v python3 >/dev/null 2>&1; then PY=python3
+elif command -v python >/dev/null 2>&1; then PY=python
+else PY=""
+fi
+if [ -n "$PY" ]; then
+  rm -rf unsafe-archive unsafe-archive-out
+  mkdir -p unsafe-archive
+  cp build/MyApp build/app-cli build/fake_engine_ok build/LICENSE unsafe-archive/
+  "$PY" - "$WORK" <<'PY'
+import sys
+import zipfile
+from pathlib import Path
+root = Path(sys.argv[1])
+with zipfile.ZipFile(root / "unsafe.zip", "w") as zf:
+    zf.writestr("../outside-archive.txt", "outside-secret")
+    for path in (root / "unsafe-archive").iterdir():
+        zf.write(path, path.name)
+PY
+  if bash "$SCRIPT_DIR/assert_manifest.sh" unsafe.zip package-manifest.txt > neg9.log 2>&1; then
+    fail "an archive with a parent-component member must fail verification"
+  fi
+  [ ! -e outside-archive.txt ] || fail "unsafe archive member was extracted"
+  grep -q "parent component" neg9.log || { cat neg9.log; fail "archive member failure must be explicit"; }
+  pass "unsafe archive members are rejected before extraction"
+else
+  echo "skip unsafe archive member check (no Python available)"
+fi
+
+# ---- NEGATIVE 10: a symlink member is rejected before nested extraction
+if [ -n "$PY" ]; then
+  rm -rf symlink-archive symlink-archive-out outside
+  mkdir -p symlink-archive outside
+  cp build/MyApp build/app-cli build/fake_engine_ok build/LICENSE symlink-archive/
+  "$PY" - "$WORK" <<'PY'
+import stat
+import sys
+import zipfile
+from pathlib import Path
+
+root = Path(sys.argv[1])
+with zipfile.ZipFile(root / "symlink-archive.zip", "w") as zf:
+    for path in (root / "symlink-archive").iterdir():
+        zf.write(path, path.name)
+    link = zipfile.ZipInfo("link")
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    zf.writestr(link, str(root / "outside"))
+    zf.writestr("link/pwned.txt", "must not be extracted")
+PY
+  if bash "$SCRIPT_DIR/assert_manifest.sh" symlink-archive.zip package-manifest.txt > symlink-archive.log 2>&1; then
+    fail "an archive symlink must fail verification"
+  fi
+  [ ! -e outside/pwned.txt ] || fail "archive symlink wrote outside the extraction root"
+  grep -q "symlink" symlink-archive.log || { cat symlink-archive.log; fail "the symlink failure must be explicit"; }
+
+  "$PY" - "$WORK" <<'PY'
+import stat
+import sys
+import zipfile
+from pathlib import Path
+root = Path(sys.argv[1])
+with zipfile.ZipFile(root / "special-archive.zip", "w") as zf:
+    for path in (root / "symlink-archive").iterdir():
+        if path.name != "link":
+            zf.write(path, path.name)
+    fifo = zipfile.ZipInfo("fifo")
+    fifo.external_attr = (stat.S_IFIFO | 0o666) << 16
+    zf.writestr(fifo, "")
+PY
+  if bash "$SCRIPT_DIR/assert_manifest.sh" special-archive.zip package-manifest.txt > special-archive.log 2>&1; then
+    fail "an archive with a special file must fail verification"
+  fi
+  grep -q "special file" special-archive.log || { cat special-archive.log; fail "the special-file failure must be explicit"; }
+  pass "archive symlinks and special files are rejected before extraction"
+fi
+
+# ---- NEGATIVE 11: checksum paths are contained too
+rm -rf unsafe-sums
+mkdir -p unsafe-sums
+cp build/MyApp build/app-cli build/fake_engine_ok build/LICENSE unsafe-sums/
+(
+  cd unsafe-sums
+  find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+  sha256sum ../outside.txt >> SHA256SUMS.txt
+)
+if bash "$SCRIPT_DIR/assert_manifest.sh" unsafe-sums package-manifest.txt > neg10.log 2>&1; then
+  fail "a checksum path outside the package must fail verification"
+fi
+grep -q "parent component" neg10.log || { cat neg10.log; fail "checksum path failure must be explicit"; }
+pass "unsafe checksum paths are rejected"
 
 echo "packaging scripts: all checks passed"

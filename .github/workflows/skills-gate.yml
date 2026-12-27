@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Portable drop-ins (isolated extraction, byte integrity, reproducibility)
         run: |
@@ -108,6 +108,9 @@ jobs:
 
       - name: binance-intel unit tests (offline, fake Binance transport)
         run: cd workbench/projects/binance-intel && python3 -m unittest discover -s tests -q
+
+      - name: keyboard PID-file regression (no hardware required)
+        run: bash dotfiles/hypr/scripts/asus-kbd/test_kbd_breathing.sh
 
       - name: soundboard-porter unit tests (offline, fake CDN transport)
         run: cd workbench/projects/soundboard-porter && python3 -m unittest discover -s tests -q
@@ -177,7 +180,7 @@ jobs:
           done < <(git ls-files -z 'workbench/**/*.json' 'skills/**/*.json')
 
       - name: Downloadable drop-in ZIPs
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: portable-dropins
           path: dropins/*.zip

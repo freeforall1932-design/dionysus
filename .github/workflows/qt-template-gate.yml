@@ -39,7 +39,7 @@ jobs:
       run:
         working-directory: skills/qt6-cmake-cpp/templates
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Install Qt 6 and the build tools
         run: |
@@ -180,7 +180,7 @@ jobs:
 
       - name: Upload the offscreen harness log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: qt-template-gui-offscreen-log
           path: skills/qt6-cmake-cpp/templates/build/gui_offscreen.log
@@ -189,7 +189,7 @@ jobs:
 
       - name: Upload the packaged artifact
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: qt-template-portable-package
           path: skills/qt6-cmake-cpp/templates/build/dist/package-portable.zip
@@ -209,7 +209,7 @@ jobs:
       QT_VERSION: "6.8.3"
       QT_TOOLCHAIN: "tools_mingw1310"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Install Qt 6 and MinGW (aqt)
         run: |
@@ -404,7 +404,7 @@ jobs:
 
       - name: Upload the offscreen harness log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: qt-template-gui-offscreen-log-windows
           path: |
@@ -415,7 +415,7 @@ jobs:
 
       - name: Upload the packaged artifact
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: qt-template-portable-package-windows
           path: skills/qt6-cmake-cpp/templates/build/dist/package-portable.zip

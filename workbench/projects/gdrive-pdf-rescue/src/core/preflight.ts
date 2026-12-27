@@ -17,7 +17,12 @@
 
 import { extractFileId } from "../config/targets";
 import type { PreflightReport } from "../types/contracts";
+import { readResponseBytes, readResponsePrefix } from "./network";
 import { probeViewer } from "./viewer";
+
+/** Direct exports are allowed to be large, but never unbounded. */
+export const MAX_DIRECT_PDF_BYTES = 100 * 1024 * 1024;
+const PDF_HEADER_BYTES = 5;
 
 const EXPORT_TEMPLATES = [
   // Drive's own export route. Fails with a sign-in page for restricted files,
@@ -55,9 +60,9 @@ async function looksLikePdf(url: string, signal?: AbortSignal): Promise<boolean>
       signal,
     });
     if (!response.ok && response.status !== 206) return false;
-    const buffer = await response.arrayBuffer();
-    const header = new Uint8Array(buffer.slice(0, 5));
-    // "%PDF-" — every PDF starts with it, whatever the transport says.
+    const header = await readResponsePrefix(response, PDF_HEADER_BYTES);
+    // "%PDF-" — every PDF starts with it, whatever the transport says. The
+    // body is cancelled after these five bytes even if Range was ignored.
     return (
       header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46 && header[4] === 0x2d
     );
@@ -115,12 +120,18 @@ export async function preflight(options: PreflightOptions = {}): Promise<Preflig
 }
 
 /** Fetch the real PDF when preflight found a working export link. */
-export async function fetchRawPdf(url: string, signal?: AbortSignal): Promise<Uint8Array | null> {
+export async function fetchRawPdf(
+  url: string,
+  signal?: AbortSignal,
+  maxBytes = MAX_DIRECT_PDF_BYTES,
+): Promise<Uint8Array | null> {
   try {
     const response = await fetch(url, { credentials: "include", signal });
     if (!response.ok) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!(bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) return null;
+    const bytes = await readResponseBytes(response, maxBytes);
+    if (!(bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d)) {
+      return null;
+    }
     return bytes;
   } catch {
     return null;

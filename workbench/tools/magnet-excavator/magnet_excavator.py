@@ -968,14 +968,22 @@ def decode_bytes(blob: bytes, max_bytes: int | None = None) -> str:
 
 
 def collect_paths(inputs: list[str], only_ext: set[str] | None = None,
-                  max_bytes: int | None = None):
+                  max_bytes: int | None = None, path_validator=None):
     """Expand inputs into a file list. Every file is a candidate unless filtered.
+
+    ``path_validator`` is called before any stat or read. GUI callers use it to
+    resolve and enforce an allowed root for both the initial path and every
+    directory entry; the CLI leaves it unset and retains its unrestricted
+    local-file behavior.
 
     --ext and --max-file-size prune a *directory walk* only. A file named
     explicitly is always attempted, so a typo surfaces as an error instead of
     being silently dropped.
     """
     paths: list[str] = []
+
+    def validate(path):
+        return path_validator(path) if path_validator is not None else path
 
     def walk_ok(path: str) -> bool:
         if only_ext and not path.lower().endswith(tuple(only_ext)):
@@ -992,10 +1000,13 @@ def collect_paths(inputs: list[str], only_ext: set[str] | None = None,
         if item == "-":
             paths.append(item)
             continue
+        item = validate(item)
         if os.path.isdir(item):
             for root, _dirs, files in os.walk(item):
                 for name in sorted(files):
-                    full = os.path.join(root, name)
+                    full = validate(os.path.join(root, name))
+                    # Validate before walk_ok(): getsize() follows symlinks and
+                    # must not be used to probe a target outside the allowlist.
                     if walk_ok(full):
                         paths.append(full)
         else:

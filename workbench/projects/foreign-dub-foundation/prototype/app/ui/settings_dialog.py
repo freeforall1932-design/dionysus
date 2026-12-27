@@ -24,7 +24,7 @@ class SettingsDialog(QDialog):
         form = QFormLayout()
         self.provider = QComboBox()
         self.provider.addItem("Mock (offline)", "mock")
-        self.provider.addItem("Gemini (M0 gate)", "gemini")
+        self.provider.addItem("Gemini (API key)", "gemini")
         idx = self.provider.findData(settings.provider)
         if idx >= 0:
             self.provider.setCurrentIndex(idx)

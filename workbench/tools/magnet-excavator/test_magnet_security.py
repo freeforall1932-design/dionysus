@@ -35,6 +35,16 @@ class MagnetSecurityTests(unittest.TestCase):
                 gui.validate_allowed_path(root / "link.txt", [root])
             self.assertEqual(gui.validate_allowed_path(root / "new.txt", [root]), str((root / "new.txt").resolve()))
 
+    def test_directory_walk_revalidates_symlink_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "allowed"
+            root.mkdir()
+            outside = Path(tmp) / "outside.txt"
+            outside.write_text(MAGNET + "\noutside-secret", encoding="utf-8")
+            (root / "link.txt").symlink_to(outside)
+            with self.assertRaises(ValueError):
+                gui.process([], [str(root)], {}, allowed_path_roots=[str(root)])
+
     def test_private_url_policy_and_qbt_url_validation(self):
         with self.assertRaises(ValueError):
             gui.validate_http_url("http://127.0.0.1:8080/a", allow_private=False)
@@ -165,12 +175,13 @@ class MagnetHTTPTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=5)
 
-    def post(self, path, payload, token=None):
-        headers = {"Content-Type": "application/json"}
+    def post(self, path, payload, token=None, headers=None):
+        request_headers = {"Content-Type": "application/json"}
         if token:
-            headers["Authorization"] = f"Bearer {token}"
+            request_headers["Authorization"] = f"Bearer {token}"
+        request_headers.update(headers or {})
         request = urllib.request.Request(
-            self.base + path, data=json.dumps(payload).encode(), headers=headers
+            self.base + path, data=json.dumps(payload).encode(), headers=request_headers
         )
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
@@ -185,6 +196,33 @@ class MagnetHTTPTests(unittest.TestCase):
             "/api/extract", {"paths": [], "options": {"urls": ["http://127.0.0.1:9/"]}}
         )
         self.assertEqual(status, 400)
+
+    def test_loopback_rejects_untrusted_host_and_cross_origin_requests(self):
+        payload = {"files": [], "paths": [], "options": {}}
+        for headers in (
+            {"Host": "evil.example"},
+            {"Origin": "http://evil.example"},
+            {"Host": "evil.example", "Origin": "http://evil.example"},
+        ):
+            with self.subTest(headers=headers):
+                status, _ = self.post("/api/extract", payload, headers=headers)
+                self.assertEqual(status, 403)
+        status, _ = self.post("/api/extract", payload)
+        self.assertEqual(status, 200)
+
+    def test_http_directory_symlink_cannot_read_outside_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "allowed"
+            root.mkdir()
+            outside = Path(tmp) / "outside.txt"
+            outside.write_text(MAGNET + "\noutside-secret", encoding="utf-8")
+            (root / "link.txt").symlink_to(outside)
+            self.server.allowed_path_roots = [str(root)]
+            status, body = self.post(
+                "/api/extract", {"paths": [str(root)], "options": {}}
+            )
+            self.assertEqual(status, 400)
+            self.assertNotIn("outside-secret", json.dumps(body))
 
     def test_non_loopback_auth_is_enforced_when_enabled(self):
         self.server.require_auth = True

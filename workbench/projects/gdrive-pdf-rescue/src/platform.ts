@@ -88,31 +88,66 @@ export interface NativeDownloadResult {
  *  - onload can mean "queued", so it is not proof the file was written. The
  *    caller always keeps the anchor fallback and treats this as best-effort.
  */
-export function nativeDownload(url: string, filename: string, saveAs = false): NativeDownloadResult {
-  const onload = () => void 0;
-  const onerror = () => void 0;
+export function nativeDownload(
+  url: string,
+  filename: string,
+  saveAs = false,
+  onError: ((error: unknown) => void) | null = null,
+): NativeDownloadResult {
+  let returning = true;
+  let loaded = false;
+  let errorReported = false;
+  let synchronousFailure: NativeDownloadResult | null = null;
+  const failure = (error: unknown): NativeDownloadResult => ({
+    ok: false,
+    started: false,
+    error: error instanceof Error ? error.message : String(error),
+  });
+  const reportError = (error: unknown) => {
+    if (loaded || errorReported) return;
+    errorReported = true;
+    // A callback fired during the initiating call is returned synchronously so
+    // saveBytes can choose its normal fallback exactly once. Later errors are
+    // delivered to the caller, which can still use the blob anchor.
+    if (returning) synchronousFailure = failure(error);
+    else if (onError) {
+      try {
+        onError(error);
+      } catch {
+        // A fallback failure must not become an unhandled manager error.
+      }
+    }
+  };
+  const onload = () => {
+    if (!errorReported) loaded = true;
+  };
+  const onerror = (error: unknown) => reportError(error);
+  const observe = (returned: unknown) => {
+    // GM.download commonly returns a Promise, while GM_download uses callbacks.
+    // Observe both without waiting for the transfer to finish.
+    if (returned && typeof (returned as PromiseLike<unknown>).then === "function") {
+      void Promise.resolve(returned).then(onload, reportError);
+    }
+  };
   try {
     const gmDownload = fn("GM_download");
     const gmNamespaceDownload = namespaced("download");
-    const details = {
-      url,
-      name: filename,
-      saveAs,
-      onload,
-      onerror,
-    };
+    const details = { url, name: filename, saveAs, onload, onerror };
     if (gmNamespaceDownload) {
-      void gmNamespaceDownload(details);
-      return { ok: true, started: true };
+      observe(gmNamespaceDownload(details));
+    } else if (gmDownload) {
+      observe(gmDownload(details));
+    } else {
+      returning = false;
+      return { ok: false, started: false, error: "no native download API" };
     }
-    if (gmDownload) {
-      gmDownload(details);
-      return { ok: true, started: true };
-    }
+    returning = false;
+    if (synchronousFailure) return synchronousFailure;
+    return { ok: true, started: true };
   } catch (error) {
-    return { ok: false, started: false, error: error instanceof Error ? error.message : String(error) };
+    returning = false;
+    return failure(error);
   }
-  return { ok: false, started: false, error: "no native download API" };
 }
 
 export type MenuCommand = { label: string; run: () => void };

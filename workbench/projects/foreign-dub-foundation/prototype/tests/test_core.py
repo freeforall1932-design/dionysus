@@ -144,8 +144,11 @@ class TestProviders(unittest.TestCase):
         with self.assertRaises(ProviderError):
             p.translate(TranslationRequest(cues=parse_srt(SRT_SAMPLE)))
 
-    def test_gemini_with_key_reaches_network_or_clear_error(self) -> None:
-        """M0 accepted: with a key we attempt HTTP; offline sandbox → ProviderError."""
+    def test_gemini_with_key_uses_mocked_network_error(self) -> None:
+        """HTTP errors are surfaced without contacting Google in the test suite."""
+        import urllib.error
+        from unittest.mock import patch
+
         from app.cues import Cue
         from app.providers import ProviderError, TranslationRequest
         from app.providers.gemini_stub import GeminiTranslationProvider
@@ -154,10 +157,17 @@ class TestProviders(unittest.TestCase):
         req = TranslationRequest(
             cues=[Cue(id="1", start=0.0, end=1.0, source_text="Bonjour")]
         )
-        with self.assertRaises(ProviderError) as ctx:
-            p.translate(req)
+        with patch(
+            "app.providers.gemini_stub.urllib.request.urlopen",
+            side_effect=urllib.error.URLError("offline test"),
+        ) as urlopen:
+            with self.assertRaises(ProviderError) as ctx:
+                p.translate(req)
+        urlopen.assert_called_once()
+        request = urlopen.call_args.args[0]
+        self.assertIn("/models/gemini-2.5-flash:generateContent", request.full_url)
+        self.assertEqual(request.get_method(), "POST")
         msg = str(ctx.exception)
-        # Must NOT claim still M0-gated; may be network/HTTP/auth
         self.assertNotIn("not wired yet", msg)
         self.assertNotIn("M0 research spike", msg)
         self.assertTrue(

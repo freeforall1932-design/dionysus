@@ -873,7 +873,9 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             data = _read_json(handler)
             message = str(data.get("message") or "")
             # optional cue context from UI
-            gemini_ok = bool(STATE.settings.gemini_api_key)  # M0 ACCEPT 2026-11-30 — text translate live; free chat still mock
+            # The keyed adapter is for subtitle translation only; live service
+            # verification is pending and free-form chat remains offline mock.
+            gemini_ok = bool(STATE.settings.gemini_api_key)
             def _retry_video() -> str:
                 if not STATE.last_media_path:
                     return (

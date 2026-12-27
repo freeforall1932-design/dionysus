@@ -104,6 +104,8 @@ class MainWindow : public QWidget {
   };
 
   void buildUi();
+  void createRunObjects(quint64 generation);
+  bool clearRunObjects();
   void startRun(const QString& inputPath);
   void onProcessFinished(int exitCode, QProcess::ExitStatus status);
   void onProcessError(QProcess::ProcessError error);
@@ -135,6 +137,7 @@ class MainWindow : public QWidget {
   QTimer* watchdog_ = nullptr;
   QTimer* killGraceTimer_ = nullptr;
   QTimer* reapTimer_ = nullptr;
+  quint64 activeGeneration_ = 0;
   QString pendingOutputPath_;
   QString previousOutputPath_;
   OutputSnapshot pendingSnapshot_;

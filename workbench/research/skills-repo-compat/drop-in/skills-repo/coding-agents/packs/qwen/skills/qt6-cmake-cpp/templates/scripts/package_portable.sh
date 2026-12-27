@@ -7,7 +7,7 @@
 #   2. copy from a MANIFEST (an explicit list of required files). A missing or
 #      empty required file is an error: exit non-zero, no archive produced;
 #   3. record the source revision and the toolchain versions into the package
-#      (BUILD_INFO.txt), so an artifact can be tied to its commit later;
+#      (BUILD_INFO.txt), so an artifact can be tied to its commit again;
 #   4. produce the archive and a SHA256SUMS file.
 #
 # Usage: package_portable.sh <build-dir> <output-dir> <manifest-file>
@@ -22,34 +22,91 @@ OUTPUT_DIR="${2:?usage: package_portable.sh <build-dir> <output-dir> <manifest-f
 MANIFEST="${3:?usage: package_portable.sh <build-dir> <output-dir> <manifest-file>}"
 ARCHIVE_NAME="${4:-package-portable}"
 
+
 die() {
   echo "package_portable: $*" >&2
   exit 1
 }
 
+path_within() {
+  local root="$1" candidate="$2"
+  if [ "$root" = "/" ]; then
+    case "$candidate" in
+      /*) return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
+  case "$candidate" in
+    "$root"|"$root"/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+validate_manifest_entry() {
+  local entry="$1" normalized
+  # Manifest paths are relative POSIX-style paths even when the build runs on
+  # Windows. Reject drive/UNC paths and parent components in either separator
+  # style before using the entry in a filesystem path.
+  case "$entry" in
+    /*|\\*|[A-Za-z]:*) die "manifest entry must be relative: $entry" ;;
+  esac
+  normalized=${entry//\\//}
+  case "/$normalized/" in
+    */../*) die "manifest entry contains a parent component: $entry" ;;
+  esac
+}
+
+canonical_dir() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
+# Set RESOLVED_SOURCE without using a command substitution, so die() exits the
+# main script rather than only a subshell.
+resolve_source() {
+  local candidate="$1" parent base resolved_parent
+  RESOLVED_SOURCE=""
+  if [ -L "$candidate" ]; then
+    die "refusing to package a symlink: $candidate"
+  fi
+  [ -f "$candidate" ] || return 1
+  parent=$(dirname "$candidate")
+  base=$(basename "$candidate")
+  if ! resolved_parent=$(canonical_dir "$parent"); then
+    return 1
+  fi
+  RESOLVED_SOURCE="$resolved_parent/$base"
+  if ! path_within "$BUILD_DIR" "$RESOLVED_SOURCE"; then
+    die "source escapes the build directory: $candidate"
+  fi
+}
+
 [ -d "$BUILD_DIR" ] || die "build directory does not exist: $BUILD_DIR"
 [ -f "$MANIFEST" ] || die "manifest does not exist: $MANIFEST"
+case "$ARCHIVE_NAME" in
+  ""|"."|".."|*/*|*\\*) die "archive name must be one filename" ;;
+esac
 
-# Resolve to absolute paths: the archive is written after a `cd` into the
-# staging directory, and a relative path would then land in the wrong place.
+# Resolve to absolute, physical paths: the archive is written after a `cd` into
+# the staging directory, and a relative path would then land in the wrong place.
 mkdir -p "$OUTPUT_DIR"
-BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
-OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
-MANIFEST="$(cd "$(dirname "$MANIFEST")" && pwd)/$(basename "$MANIFEST")"
+BUILD_DIR="$(canonical_dir "$BUILD_DIR")" || die "cannot resolve build directory"
+OUTPUT_DIR="$(canonical_dir "$OUTPUT_DIR")" || die "cannot resolve output directory"
+MANIFEST="$(cd "$(dirname "$MANIFEST")" && pwd -P)/$(basename "$MANIFEST")"
 
 STAGING="$OUTPUT_DIR/staging"
-rm -rf "$STAGING"
-mkdir -p "$STAGING"
+rm -rf -- "$STAGING"
+mkdir -p -- "$STAGING"
+STAGING="$(canonical_dir "$STAGING")" || die "cannot resolve staging directory"
 
 # ---- 2. copy from the manifest, failing closed on anything missing or empty
 while IFS= read -r entry || [ -n "$entry" ]; do
   # A manifest edited on Windows has CRLF endings, and the stray CR would
-  # become part of the file name: the packager would then report a file
-  # that plainly exists as missing.
+  # become part of the file name: the packager must accept that edit.
   entry="${entry%$'\r'}"
   case "$entry" in
     ""|\#*) continue ;;
   esac
+  validate_manifest_entry "$entry"
 
   source_path="$BUILD_DIR/$entry"
   staged_name="$entry"
@@ -60,11 +117,22 @@ while IFS= read -r entry || [ -n "$entry" ]; do
     source_path="$BUILD_DIR/$entry.exe"
     staged_name="$entry.exe"
   fi
-  [ -f "$source_path" ] || die "required file missing from the build tree: $entry"
-  [ -s "$source_path" ] || die "required file is empty: $entry"
+  if ! resolve_source "$source_path"; then
+    die "required file missing from the build tree: $entry"
+  fi
+  [ -s "$RESOLVED_SOURCE" ] || die "required file is empty: $entry"
 
-  mkdir -p "$STAGING/$(dirname "$staged_name")"
-  cp "$source_path" "$STAGING/$staged_name"
+  destination="$STAGING/$staged_name"
+  destination_dir=$(dirname "$destination")
+  mkdir -p "$destination_dir" || die "cannot create staging directory for: $entry"
+  resolved_destination_dir=$(canonical_dir "$destination_dir") || die "cannot resolve staging path: $entry"
+  if ! path_within "$STAGING" "$resolved_destination_dir"; then
+    die "staging destination escapes the staging directory: $entry"
+  fi
+  if [ -L "$destination" ]; then
+    die "refusing to overwrite a staging symlink: $entry"
+  fi
+  cp "$RESOLVED_SOURCE" "$destination" || die "could not stage: $entry"
 done < "$MANIFEST"
 
 # ---- 3. record where this package came from
@@ -85,26 +153,30 @@ done < "$MANIFEST"
     | xargs -0 sha256sum > SHA256SUMS.txt )
 
 ARCHIVE="$OUTPUT_DIR/${ARCHIVE_NAME}.zip"
-rm -f "$ARCHIVE"
+rm -f -- "$ARCHIVE"
 if command -v zip >/dev/null 2>&1; then
   ( cd "$STAGING" && zip -r -q "$ARCHIVE" . )
 else
   # Not every machine has zip (some Windows CI images do not). Python's
-  # zipfile produces the same archive layout, and a CI image that can run
-  # the lint step can run python.
+  # zipfile produces the same archive layout, and a CI job that can run the
+  # lint step can run python.
   PY=""
   for candidate in python3 python; do
     if command -v "$candidate" >/dev/null 2>&1; then PY="$candidate"; break; fi
   done
   [ -n "$PY" ] || die "neither zip nor python is available to build the archive"
   "$PY" - "$STAGING" "$ARCHIVE" <<'PY'
-import os, sys, zipfile
+import os
+import sys
+import zipfile
 
 root, archive = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
     for base, _dirs, files in os.walk(root):
         for name in sorted(files):
             path = os.path.join(base, name)
+            if os.path.islink(path):
+                raise SystemExit(f"refusing to archive symlink: {path}")
             zf.write(path, os.path.relpath(path, root))
 PY
 fi

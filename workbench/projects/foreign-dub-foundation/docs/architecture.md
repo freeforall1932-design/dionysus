@@ -26,7 +26,7 @@ core/
     base.py         TranslationProvider, TranscriptionProvider,
                     SpeechSynthesisProvider, LiveTranslationProvider
     mock.py         offline default
-    gemini_stub.py  gated until M0
+    gemini_stub.py  explicit keyed subtitle-HTTP adapter; mock stays default
 settings.py         local JSON only — never git
 ```
 
@@ -48,15 +48,16 @@ Cue { id, start, end, source_text, translated_text, speaker_id?, meta }
 Export modes: `target_only` | `bilingual` | `source_only`.  
 Timestamp formatting: SRT `HH:MM:SS,mmm` · VTT `HH:MM:SS.mmm`.
 
-## Future wiring (after M0)
+## Provider wiring status
 
-| Interface | Candidate implementation |
+| Interface | Current state |
 |---|---|
-| TranslationProvider | Gemini text (quality setting) · Cloud Translation NMT |
-| TranscriptionProvider | Google ASR / Gemini Transcribe |
-| SpeechSynthesisProvider | Cloud TTS Standard |
-| LiveTranslationProvider | Gemini Live Translate preview (16→24 kHz PCM) |
-| AudioSource | local file → later WASAPI loopback / process filter |
+| TranslationProvider | Offline mock by default; explicit keyed Gemini subtitle adapter exists, live request untested |
+| TranscriptionProvider / ASR | Mock only; separate future wiring |
+| SpeechSynthesisProvider / TTS | Mock only; separate future wiring |
+| LiveTranslationProvider / speech-to-speech | Not implemented; Gemini Live Translate is not the subtitle HTTP adapter |
+| AudioSource | Local file input → later WASAPI loopback / process filter |
+| Assistant free-form chat | Deterministic non-mutating mock by default; real model is a separate pending path |
 
 ## Out of MVP
 
@@ -66,7 +67,7 @@ Voice cloning · lip-sync · DRM/scrape · YouTube downloader · Android other-a
 
 | Concern | Prototype | Target after M0 |
 |---|---|---|
-| Translate | mock + gated gemini stub | real provider + cache/resume |
+| Translate | mock default + opt-in Gemini subtitle adapter | live provider validation + cache/resume |
 | Listen/Dub tabs | placeholders | M2 / P3 pipelines |
 | Video input | none | FFmpeg extract → ASR |
 | Tests | headless unit | + mocked provider contract tests |

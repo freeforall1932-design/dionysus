@@ -82,14 +82,30 @@ export async function saveBytes(bytes: Uint8Array, options: SaveOptions): Promis
   const url = URL.createObjectURL(blob);
 
   if (options.preferNative) {
-    const result = nativeDownload(url, options.filename, Boolean(options.saveAs));
+    let fallbackStarted = false;
+    const fallback = () => {
+      if (fallbackStarted) return;
+      fallbackStarted = true;
+      // The native manager may report an error after accepting the request.
+      // Use a fresh blob URL so even a late error can still fall back.
+      const fallbackUrl = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: options.mime }));
+      if (clickAnchor(fallbackUrl, options.filename)) revokeLater(fallbackUrl);
+      else {
+        try {
+          window.open(fallbackUrl, "_blank", "noopener");
+        } catch {
+          /* the original native attempt remains the only option */
+        }
+      }
+    };
+    const result = nativeDownload(url, options.filename, Boolean(options.saveAs), fallback);
     if (result.ok && result.started) {
-      // 1DM reports that the transfer was accepted, not that it finished, so the
-      // anchor is intentionally *not* fired as well (that would save twice).
-      // The URL is kept alive long enough for the transfer to pick it up.
+      // Do not fire the anchor on success: that would save twice. The error
+      // callback above is the fallback for a later native failure.
       revokeLater(url);
       return { transport: "native-download", bytes: bytes.byteLength };
     }
+    if (fallbackStarted) return { transport: "anchor-download", bytes: bytes.byteLength };
   }
 
   if (clickAnchor(url, options.filename)) {

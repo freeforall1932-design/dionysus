@@ -56,7 +56,11 @@ def urllib_transport(timeout: float = 15.0) -> Transport:
 
 
 class RawStore:
-    """Writes every raw payload to <root>/raw/<YYYY-MM-DD>/<HHMMSS>_<endpoint>_<hash>.json."""
+    """Writes every raw payload without replacing an earlier snapshot.
+
+    The timestamp includes microseconds and the final ``open('x')`` also handles
+    two writers with the same clock value or separate processes.
+    """
 
     def __init__(self, root: str | os.PathLike):
         self.root = Path(root)
@@ -66,10 +70,18 @@ class RawStore:
         digest = hashlib.sha1(json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()[:8]
         folder = self.root / "raw" / now.strftime("%Y-%m-%d")
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{now.strftime('%H%M%S')}_{name.replace('.', '-')}_{digest}.json"
+        base = folder / f"{now.strftime('%H%M%S_%f')}_{name.replace('.', '-')}_{digest}.json"
         doc = {"endpoint": name, "url": url, "params": params, "fetched_at": now.isoformat(), "payload": payload}
-        path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
-        return path
+        path = base
+        suffix = 1
+        while True:
+            try:
+                with path.open("x", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=1, default=str)
+                return path
+            except FileExistsError:
+                suffix += 1
+                path = folder / f"{base.stem}_{suffix}{base.suffix}"
 
 
 def _qs_value(v):
@@ -85,7 +97,8 @@ class Client:
     def __init__(self, transport: Transport | None = None, *, store: RawStore | None = None,
                  api_key: str | None = None, retries: int = 2, backoff: float = 1.0,
                  min_interval: float = 0.15, sleep: Callable[[float], None] = time.sleep,
-                 cache_dir: str | os.PathLike | None = None):
+                 cache_dir: str | os.PathLike | None = None,
+                 host_down_cooldown: float = 60.0, clock: Callable[[], float] = time.monotonic):
         self.transport = transport or urllib_transport()
         self.store = store
         self.api_key = api_key if api_key is not None else os.environ.get("BINANCE_API_KEY")
@@ -93,7 +106,11 @@ class Client:
         self._sleep = sleep
         self._last_call: dict[str, float] = {}
         self.cache_dir = Path(cache_dir) if cache_dir else None
-        self._host_down: dict[str, str] = {}  # host key -> first network error (fail fast afterwards)
+        self._clock = clock
+        self.host_down_cooldown = max(0.0, float(host_down_cooldown))
+        # host key -> (retry-after monotonic timestamp, last network error).
+        # This is a temporary circuit breaker, not a permanent host disable.
+        self._host_down: dict[str, tuple[float, str]] = {}
         self.calls: list[str] = []  # names of endpoints called (handy for tests / debugging)
 
     # ------------------------------------------------------------------ build
@@ -150,23 +167,35 @@ class Client:
             self.calls.append(name + " (cache)")
             return json.loads(cpath.read_text(encoding="utf-8"))
         host = e.host
-        if host in self._host_down:
-            raise BintelError(f"skipped {name}: host {ep.host_url(host)} unreachable earlier ({self._host_down[host]})")
+        down = self._host_down.get(host)
+        if down is not None:
+            retry_at, reason = down
+            remaining = retry_at - self._clock()
+            if remaining > 0:
+                raise BintelError(
+                    f"skipped {name}: host {ep.host_url(host)} unreachable earlier "
+                    f"({reason}; retry in {remaining:.1f}s)"
+                )
+            # Cooldown expired: allow one real request as a recovery probe.
+            del self._host_down[host]
         attempt = 0
         while True:
-            wait = self.min_interval - (time.monotonic() - self._last_call.get(host, 0.0))
+            wait = self.min_interval - (self._clock() - self._last_call.get(host, 0.0))
             if wait > 0:
                 self._sleep(wait)
-            self._last_call[host] = time.monotonic()
+            self._last_call[host] = self._clock()
             try:
                 status, raw, resp_headers = self.transport(e.method, url, headers, body)
             except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as err:
                 if attempt >= self.retries:
-                    self._host_down[host] = str(err)[:120]
+                    self._host_down[host] = (self._clock() + self.host_down_cooldown, str(err)[:120])
                     raise BintelError(f"network error for {url}: {err}") from err
                 attempt += 1
                 self._sleep(self.backoff * attempt)
                 continue
+            # Any HTTP response proves that the host is reachable, even when the
+            # response itself is an HTTP error or a retryable 503.
+            self._host_down.pop(host, None)
             if status in (418, 429) or status >= 500:
                 if attempt >= self.retries:
                     raise HttpError(status, url, raw.decode("utf-8", "replace"))

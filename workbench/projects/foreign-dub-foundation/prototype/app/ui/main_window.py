@@ -71,7 +71,7 @@ class MainWindow(QMainWindow):
         sb = QStatusBar()
         sb.showMessage(
             "Mock provider active — no API key required. "
-            "See Settings to choose Gemini after M0 verification."
+            "See Settings to choose Gemini live subtitle translation (API key required)."
         )
         self.setStatusBar(sb)
 

@@ -17,15 +17,16 @@ cp -r <this folder>/skills-repo/. .    # coding-agents/, README.md, .github/work
 git add -A && git commit -m "coding-agents: catalog (unified + universal-agent-context + qt6-cmake-cpp), compiler assets, gate"
 ```
 
-That is enough for the repository's own CI to pass: the packs in the bundle are
-the ones `compile.py` regenerates, so the "generated packs are stale" job stays
-green without running anything locally. If you prefer to see it yourself:
+The packs in the bundle are the ones `compile.py` regenerates, so the
+"generated packs are stale" check has a local source of truth. This is not a
+claim that external CI or every catalog validation passes; see the known
+SkillOpt-link limitation below. If you prefer to see the local checks yourself:
 
 ```sh
 python -m pip install pytest pyyaml
 python coding-agents/compile.py            # Compiled 8 agents x 3 variants
 pytest coding-agents/tests -q              # 35 passed
-python coding-agents/validate_skills.py    # validate_skills: 124 passed, 0 failed -> PASS
+python coding-agents/validate_skills.py    # see the two known SkillOpt-link failures below
 ```
 
 `MANIFEST.sha256` lists every file in `skills-repo/` with its hash; `sha256sum -c`
@@ -60,6 +61,17 @@ variants are most of it). Compiler + tests only: `../compile-skill-assets.patch`
 > `MANIFEST.sha256` were regenerated together in the same change; two
 > consecutive `compile.py` runs are byte-identical, the manifest verifies
 > 247/247, and the zip's 198 entries match the unpacked pack files exactly.
+
+> **Current verification (2026-12-27).** After the Qt template hardening, repeated
+> `compile.py` runs were byte-identical; `MANIFEST.sha256` covers and verifies all
+> 409 files in `skills-repo/`, and the zip's 336 entries match the 336 unpacked
+> pack files exactly. The compiler tests pass 35/35. This is a local bundle check,
+> not a run of the external skills-repo CI workflow.
+>
+> **Known unresolved validation:** the standalone `validate_skills.py` run in this
+> checkout remains **128 passed, 2 failed**. Both failures are README link targets
+> under the absent `../skillopt-integration/` directory (`configs/coding-agent.yaml`
+> and the directory itself). They are not hidden or counted as a passing gate.
 
 ## Not done here — the owner decides
 
