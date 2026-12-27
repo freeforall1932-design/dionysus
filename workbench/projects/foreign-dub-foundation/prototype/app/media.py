@@ -374,6 +374,21 @@ def burn_subtitles(
 
     vf = f"subtitles={_esc(srt)}"
     if style:
+        # `style` comes from the /api/burn JSON body and is spliced into the
+        # filtergraph. The SRT path gets _esc() treatment; without the same
+        # discipline here a single quote or backslash breaks the filter
+        # quoting (or rewrites the filter chain). Commas are structural —
+        # they separate force_style properties — so they stay allowed.
+        disallowed = sorted(set(style) - set(
+            "abcdefghijklmnopqrstuvwxyz"
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            "0123456789=,.&#%-_"
+        ))
+        if disallowed:
+            raise ProviderError(
+                "style may only contain letters, digits and =,.&#%-_ "
+                f"(offending: {''.join(disallowed)!r})"
+            )
         # libass force_style — escape commas carefully inside filter
         vf += f":force_style='{style}'"
 

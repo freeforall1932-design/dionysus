@@ -2,6 +2,7 @@ package com.dionysus.subtitlestudio
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -36,15 +37,34 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?,
             ): Boolean = false // stay inside WebView for same host navigations
         }
+        // Without any WebChromeClient, window.prompt() in the web UI returns
+        // null and the API token can never be entered — which makes the LAN
+        // workflow documented in README.md fail with 401s on every API call.
+        webView.webChromeClient = WebChromeClient()
 
-        val url = intent.getStringExtra(EXTRA_URL)
-            ?: getString(R.string.default_server_url)
+        // The activity is exported (it is the launcher), so any app can start
+        // it with an arbitrary url extra. Accept only absolute http(s) URLs;
+        // anything else falls back to the configured server.
+        val requested = intent.getStringExtra(EXTRA_URL)
+        val url = if (isValidHttpUrl(requested)) requested!! else getString(R.string.default_server_url)
         webView.loadUrl(url)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    private fun isValidHttpUrl(value: String?): Boolean {
+        if (value.isNullOrBlank()) return false
+        return try {
+            val uri = java.net.URI(value)
+            (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) &&
+                !uri.host.isNullOrBlank() &&
+                uri.rawUserInfo == null
+        } catch (_: Exception) {
+            false
+        }
     }
 
     companion object {

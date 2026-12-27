@@ -444,6 +444,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             # and were never removed.
             tmp_root = new_scratch_dir("batch_in_")
             out_root = new_scratch_dir("batch_out_")
+            outputs: list[dict] = []
             try:
                 paths = []
                 for i, f in enumerate(files):
@@ -463,6 +464,22 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                     mode=str(data.get("export_mode") or STATE.settings.export_mode),
                     glossary=dict(STATE.settings.glossary or {}) or None,
                 )
+                # Read the generated files back *while out_root still exists*.
+                # Reading them after the `finally` below deleted the directory
+                # made every batch Download button serve an empty file.
+                for item in report.items:
+                    item_content = (
+                        Path(item.out_path).read_text(encoding="utf-8-sig")
+                        if item.out_path and Path(item.out_path).is_file()
+                        else ""
+                    )
+                    outputs.append(
+                        {
+                            "name": Path(item.out_path).name if item.out_path else "",
+                            "content": item_content,
+                            **{k: item.__dict__[k] for k in item.__dict__ if k != "out_path"},
+                        }
+                    )
             finally:
                 shutil.rmtree(tmp_root, ignore_errors=True)
                 shutil.rmtree(out_root, ignore_errors=True)
@@ -477,16 +494,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                     **STATE.to_json(),
                     "batch": {
                         **report.to_json(),
-                        "outputs": [
-                            {
-                                "name": Path(i.out_path).name if i.out_path else "",
-                                "content": Path(i.out_path).read_text(encoding="utf-8-sig")
-                                if i.out_path and Path(i.out_path).is_file()
-                                else "",
-                                **{k: i.__dict__[k] for k in i.__dict__ if k != "out_path"},
-                            }
-                            for i in report.items
-                        ],
+                        "outputs": outputs,
                     },
                 },
             )

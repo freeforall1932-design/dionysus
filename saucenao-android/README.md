@@ -39,6 +39,10 @@ gradle assembleDebug
 gradle testDebugUnitTest
 ```
 
+AGP 8.7.3 requires **Gradle 8.9+** (CI installs exactly that version); the
+wrapper is not committed, so pin it locally with
+`gradle wrapper --gradle-version 8.9` if your system Gradle is older.
+
 The resulting APK is at `app/build/outputs/apk/debug/app-debug.apk`. The app uses Android framework APIs and the WireGuard tunnel library; JUnit and Robolectric are test-only dependencies. Android 7.0 (API 24) or newer is required. Unit tests cover SauceNAO and alternative-provider response parsing, safe links, fixed endpoints, cancellation/idle-search gating, image-size/decode/crop/JPEG edge cases, and sample-size boundaries.
 
 The `android-demo` GitHub Actions workflow runs the unit tests and debug APK build on app/workflow changes using JDK 17, Gradle 8.9, and Android SDK 35. It verifies the APK signature and uploads a `reverse-image-search-debug-apk` artifact for seven days. The APK is signed with an automatically generated **debug** key and is suitable for testing, not release. CI keys can differ between runs; Android may require uninstalling a previous build signed with a different key, which deletes its app data. A stable release-signing key is not configured. The tests run with Robolectric (no emulator); device and network-monitor checks remain manual.

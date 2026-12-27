@@ -149,7 +149,18 @@ class TestBatchScratchIsReclaimed(unittest.TestCase):
                         method="POST",
                     )
                     with urlopen(req, timeout=10) as response:
-                        response.read()
+                        body = json.loads(response.read())
+                    # Regression: the scratch directory used to be deleted
+                    # before the response was built, so every batch output
+                    # came back with content="" and the Download button
+                    # served an empty file.
+                    outputs = body["batch"]["outputs"]
+                    self.assertEqual(len(outputs), 1)
+                    # "ok" on first run, "cached" when the translation cache
+                    # already holds this exact file — both produce the file.
+                    self.assertIn(outputs[0]["status"], ("ok", "cached"))
+                    self.assertTrue(outputs[0]["content"].strip())
+                    self.assertIn("-->", outputs[0]["content"])
                     scratch = root / media_store.SCRATCH_DIR_NAME
                     leftovers = list(scratch.iterdir()) if scratch.is_dir() else []
                     self.assertEqual(leftovers, [])
