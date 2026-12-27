@@ -14,7 +14,10 @@ Minimal **Kotlin + WebView** wrapper around the existing web UI
 ## Build (on your PC — needs Android Studio / SDK)
 
 1. Open the `android/` folder in **Android Studio**.
-2. Let Gradle sync (AGP 8.7, Kotlin 2.0, compileSdk 35).
+2. Let Gradle sync (AGP 8.7, Kotlin 2.0, compileSdk 35). AGP 8.7 requires
+   **Gradle 8.9+**; the wrapper is not committed, so either let Android Studio
+   pick a matching version or run `gradle wrapper --gradle-version 8.9` once
+   to pin it locally.
 3. Run on emulator (API 26+) or device.
 
 **Server URL**
@@ -28,8 +31,15 @@ Start the PC server first:
 
 ```bash
 cd workbench/projects/foreign-dub-foundation/prototype
+# A LAN bind (0.0.0.0) is refused without a token — generate one:
+export FOREIGN_DUB_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 python3 run_web.py --host 0.0.0.0 --port 8765
 ```
+
+The first API call in the app asks for the token (a WebView prompt —
+`WebChromeClient` is installed, so the prompt appears). Paste the same
+`FOREIGN_DUB_API_TOKEN` value. The token lives in the WebView's session
+storage for the session only.
 
 Firewall: allow inbound TCP 8765 on the PC.
 

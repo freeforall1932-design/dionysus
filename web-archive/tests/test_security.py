@@ -476,6 +476,16 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(headers.get("Content-Length"), str(len(payload)))
         self.assertEqual(len(body), len(payload))
         self.assertEqual(body, payload)
+        # The sandbox header is the guard that stops archived third-party JS
+        # from calling /api/* on this origin; its removal must fail CI.
+        self.assertIn("sandbox", headers.get("Content-Security-Policy", ""))
+        self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
+
+    def test_unknown_engine_falls_back_to_the_guarded_worker(self):
+        manager = crawler.CrawlManager(max_workers=1)
+        self.addCleanup(manager._executor.shutdown, wait=True)
+        worker = manager.create_crawl_worker("not-an-engine")
+        self.assertIs(worker.__func__, crawler.CrawlManager._run_crawl_guarded)
 
     def test_ytdlp_pin_is_recorded_for_both_assets(self):
         pins = fetch_ytdlp.PINS[fetch_ytdlp.YTDLP_VERSION]

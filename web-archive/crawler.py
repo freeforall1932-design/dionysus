@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 from concurrent.futures import Future, ThreadPoolExecutor
+import contextlib
 import hashlib
 import html
 import html.parser
@@ -14,6 +15,7 @@ import os
 import posixpath
 import re
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -563,12 +565,17 @@ class CrawlManager:
         self._lock = threading.Lock()
 
     def create_crawl_worker(self, engine: str):
-        """Engine factory — returns the worker method for the requested engine."""
+        """Engine factory — returns the worker method for the requested engine.
+
+        The fallback is the *guarded* worker on purpose: an unknown engine
+        must still mark its job failed when startup raises instead of leaving
+        the row stuck in "running" forever.
+        """
         registry = {
             "python": self._run_crawl_guarded,
             "wget": self._run_wget_crawl_guarded,
         }
-        return registry.get(engine, self._run_crawl)
+        return registry.get(engine, self._run_crawl_guarded)
 
     def _submit_job(
         self,
@@ -838,6 +845,11 @@ class CrawlManager:
                 pev.clear()
             if proc and proc.poll() is None:
                 try:
+                    # A SIGSTOPped wget queues SIGTERM without acting on it.
+                    proc.send_signal(signal.SIGCONT)
+                except Exception:
+                    pass
+                try:
                     proc.terminate()
                 except Exception:
                     pass
@@ -948,6 +960,7 @@ class CrawlManager:
 
         add_log(job_id, "info", f"Starting wget mirror: {seed_url} (depth={max_depth})")
         errors = 0
+        proc = None
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -957,6 +970,40 @@ class CrawlManager:
             )
             with self._lock:
                 self._procs[job_id] = proc
+
+            def _wget_control() -> None:
+                """Pause, resume and cancel the mirror with POSIX signals.
+
+                Pause is real here: SIGSTOP stops wget between network reads,
+                which checking pause_event inside the stdout loop alone could
+                never do (the reader blocks in readline while the process is
+                stopped, so nothing would ever resume or cancel it).
+                """
+                paused = False
+                while proc.poll() is None:
+                    if cancel_event.is_set():
+                        # A SIGSTOPped process queues SIGTERM without acting
+                        # on it; deliver SIGCONT so the terminate lands.
+                        if paused:
+                            with contextlib.suppress(Exception):
+                                proc.send_signal(signal.SIGCONT)
+                        with contextlib.suppress(Exception):
+                            proc.terminate()
+                        return
+                    if pause_event.is_set() and not paused:
+                        with contextlib.suppress(Exception):
+                            proc.send_signal(signal.SIGSTOP)
+                        paused = True
+                    elif not pause_event.is_set() and paused:
+                        with contextlib.suppress(Exception):
+                            proc.send_signal(signal.SIGCONT)
+                        paused = False
+                    time.sleep(0.3)
+
+            control = threading.Thread(
+                target=_wget_control, name=f"wget-control-{job_id}", daemon=True
+            )
+            control.start()
             if proc.stdout:
                 for line in proc.stdout:
                     line = line.strip()
@@ -973,6 +1020,11 @@ class CrawlManager:
             errors += 1
             add_log(job_id, "error", f"wget error: {exc}")
         finally:
+            if proc is not None:
+                # Never leave the mirror SIGSTOPped: it would hang any later
+                # wait() and outlive the job.
+                with contextlib.suppress(Exception):
+                    proc.send_signal(signal.SIGCONT)
             with self._lock:
                 self._procs.pop(job_id, None)
 

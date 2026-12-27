@@ -52,3 +52,45 @@ jobs:
               assert re.fullmatch(r"[0-9a-f]{64}", digest), f"{name}: bad digest {digest!r}"
           print("yt-dlp pin ok:", fetch_ytdlp.YTDLP_VERSION)
           PY
+
+      - name: The yt-dlp pin matches the upstream release checksums
+        # The format check above passes a typo'd or stale digest; this step
+        # fetches the SHA2-256SUMS published with the pinned release and
+        # fails unless both local digests equal the upstream ones — the same
+        # bytes every runtime install verifies.
+        run: |
+          python3 - <<'PY'
+          import re
+          import sys
+          import urllib.request
+          sys.path.insert(0, ".")
+          import fetch_ytdlp
+
+          url = (
+              "https://github.com/yt-dlp/yt-dlp/releases/download/"
+              f"{fetch_ytdlp.YTDLP_VERSION}/SHA2-256SUMS"
+          )
+          text = urllib.request.urlopen(url, timeout=60).read().decode("utf-8", "replace")
+          upstream: dict[str, str] = {}
+          for line in text.splitlines():
+              line = line.strip()
+              m = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?(.+)", line)
+              if m:
+                  upstream[m.group(2).strip()] = m.group(1).lower()
+          pins = fetch_ytdlp.PINS.get(fetch_ytdlp.YTDLP_VERSION, {})
+          failed = False
+          for name in ("yt-dlp", "yt-dlp.exe"):
+              local = pins.get(name, "")
+              remote = upstream.get(name)
+              if remote is None:
+                  print(f"FAIL: {name} missing from upstream SHA2-256SUMS")
+                  failed = True
+              elif remote != local:
+                  print(f"FAIL: {name} pin {local} != upstream {remote}")
+                  failed = True
+              else:
+                  print(f"ok: {name} pin matches upstream")
+          if failed:
+              sys.exit(1)
+          print("yt-dlp pin verified against upstream:", fetch_ytdlp.YTDLP_VERSION)
+          PY

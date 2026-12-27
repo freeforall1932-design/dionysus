@@ -6,7 +6,10 @@ into the servers where you use them (Plan A), or by **saving the sounds locally
 and playing them through your microphone under push-to-talk (PTT)** so that only
 the soundboard sound ever leaves your machine and nothing else can leak (Plan B).
 
-Status: **planning / research — no code yet.** Opened 2026-12-19 with a
+Status: **tools shipped** — the capture extractor (`soundboard_porter/extract.py`,
+`library.py`) and the Windows pad player (`soundboard_porter/pad/`, offline-tested
+under `tests/`) exist and run; Plan A's automated copy tool remains off the
+table. Opened 2026-12-19 with a
 feasibility write-up; the owner's first-round answers are recorded below and
 the build order is **Windows-first**. Decision logic, phases and the research
 checklist live in `projects/soundboard-porter/PLAN.md`.

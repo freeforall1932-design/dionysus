@@ -20,8 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Packager only
-        run: pip install pyinstaller
+      - name: Packager only (pinned major so release builds stay reproducible)
+        run: pip install "pyinstaller>=6.10,<7"
       - name: Tests + offline HTML + exe
         working-directory: workbench/projects/foreign-dub-foundation/prototype
         run: |

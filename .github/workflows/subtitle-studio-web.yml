@@ -98,7 +98,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install packager only (not PySide6)
-        run: pip install pyinstaller
+        run: pip install "pyinstaller>=6.10,<7"
 
       - name: Assert Qt is not installed
         shell: bash

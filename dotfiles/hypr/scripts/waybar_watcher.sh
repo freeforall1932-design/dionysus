@@ -2,9 +2,10 @@
 
 logfile="/tmp/waybar_watcher_loop_final.log"
 
-# Wallpapers
-wallpaper_with_window="/home/pewds/.config/hypr/wallpapers/black.png"
-wallpaper_without_window="/home/pewds/.config/hypr/wallpapers/bg_wallpaper.png"
+# Wallpapers (relative to the hypr config directory; never a machine path)
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+wallpaper_with_window="$config_dir/wallpapers/black.png"
+wallpaper_without_window="$config_dir/wallpapers/bg_wallpaper.png"
 
 current_wallpaper=""
 eww_visible=false
