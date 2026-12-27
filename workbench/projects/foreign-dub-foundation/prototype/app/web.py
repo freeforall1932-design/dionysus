@@ -8,6 +8,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import json
+import shutil
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +22,7 @@ from .batch import run_batch
 from .cues import SubtitleDocument
 from .live import get_session, start_file_session, stop_session
 from .media import burn_subtitles, video_to_english_srt
+from .media_store import enforce_quota, new_scratch_dir, sweep
 from .providers import ProviderError, TranslationRequest, get_provider
 from .review import overrun_message
 from .settings import AppSettings
@@ -431,33 +433,39 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             files = data.get("files") or []
             if not isinstance(files, list) or not files:
                 raise ValueError("files: [{name, content}] required")
-            import tempfile
             from pathlib import Path as P
 
             provider = get_provider(
                 STATE.settings.provider,
                 api_key=STATE.settings.gemini_api_key or None,
             )
-            tmp_root = Path(tempfile.mkdtemp(prefix="batch_in_"))
-            out_root = Path(tempfile.mkdtemp(prefix="batch_out_"))
-            paths = []
-            for i, f in enumerate(files):
-                name = str(f.get("name") or f"in{i}.srt")
-                content = str(f.get("content") or "")
-                safe = P(name).name or f"in{i}.srt"
-                fp = tmp_root / safe
-                fp.write_text(content, encoding="utf-8")
-                paths.append(fp)
-            report = run_batch(
-                paths,
-                provider,
-                out_root,
-                quality=STATE.settings.quality,
-                target_language=STATE.settings.target_language or "en",
-                use_cache=bool(data.get("use_cache", True)),
-                mode=str(data.get("export_mode") or STATE.settings.export_mode),
-                glossary=dict(STATE.settings.glossary or {}) or None,
-            )
+            # Scratch directories live under the media root so the sweep can
+            # reclaim them; they used to be created in the system temp folder
+            # and were never removed.
+            tmp_root = new_scratch_dir("batch_in_")
+            out_root = new_scratch_dir("batch_out_")
+            try:
+                paths = []
+                for i, f in enumerate(files):
+                    name = str(f.get("name") or f"in{i}.srt")
+                    content = str(f.get("content") or "")
+                    safe = P(name).name or f"in{i}.srt"
+                    fp = tmp_root / safe
+                    fp.write_text(content, encoding="utf-8")
+                    paths.append(fp)
+                report = run_batch(
+                    paths,
+                    provider,
+                    out_root,
+                    quality=STATE.settings.quality,
+                    target_language=STATE.settings.target_language or "en",
+                    use_cache=bool(data.get("use_cache", True)),
+                    mode=str(data.get("export_mode") or STATE.settings.export_mode),
+                    glossary=dict(STATE.settings.glossary or {}) or None,
+                )
+            finally:
+                shutil.rmtree(tmp_root, ignore_errors=True)
+                shutil.rmtree(out_root, ignore_errors=True)
             STATE.message = (
                 f"Batch: {report.to_json()['ok']}/{len(files)} ok, "
                 f"{report.to_json()['errors']} errors"
@@ -487,39 +495,43 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
         if method == "POST" and path == "/api/video":
             data = _read_json(handler)
             # accepts either {path} on server or {name, content} upload
-            import tempfile
             from pathlib import Path as P
 
-            if data.get("path"):
-                video = _safe_under_media(str(data["path"]))
-            elif data.get("content") is not None:
-                name = str(data.get("name") or "input.mp4")
-                tmp = Path(tempfile.mkdtemp(prefix="vid_")) / P(name).name
-                # content is base64? keep raw string for text; binary via upload endpoint preferred
-                if data.get("encoding") == "base64":
-                    import base64
+            scratch = None
+            payload = {}
+            try:
+                if data.get("path"):
+                    video = _safe_under_media(str(data["path"]))
+                elif data.get("content") is not None:
+                    name = str(data.get("name") or "input.mp4")
+                    scratch = new_scratch_dir("vid_")
+                    tmp = scratch / P(name).name
+                    # content is base64? keep raw string for text; binary via upload endpoint preferred
+                    if data.get("encoding") == "base64":
+                        import base64
 
-                    tmp.write_bytes(base64.b64decode(str(data["content"])))
+                        tmp.write_bytes(base64.b64decode(str(data["content"])))
+                    else:
+                        tmp.write_text(str(data["content"]), encoding="utf-8")
+                    video = tmp
                 else:
-                    tmp.write_text(str(data["content"]), encoding="utf-8")
-                video = tmp
-            else:
-                raise ValueError("path or name+content required")
-            out = Path(tempfile.mkdtemp(prefix="vidout_")) / (
-                video.stem + "_en.srt"
-            )
-            result = video_to_english_srt(
-                video,
-                out,
-                translator_provider=STATE.settings.provider or "mock",
-                quality=STATE.settings.quality,
-            )
-            payload = {**STATE.to_json(), "video": result.__dict__}
-            if result.ok and result.out_path:
-                payload["video"]["content"] = Path(result.out_path).read_text(
-                    encoding="utf-8-sig"
+                    raise ValueError("path or name+content required")
+                out = (scratch or new_scratch_dir("vidout_")) / (video.stem + "_en.srt")
+                result = video_to_english_srt(
+                    video,
+                    out,
+                    translator_provider=STATE.settings.provider or "mock",
+                    quality=STATE.settings.quality,
                 )
-                STATE.last_video_srt = payload["video"]["content"]
+                payload = {**STATE.to_json(), "video": result.__dict__}
+                if result.ok and result.out_path:
+                    payload["video"]["content"] = Path(result.out_path).read_text(
+                        encoding="utf-8-sig"
+                    )
+                    STATE.last_video_srt = payload["video"]["content"]
+            finally:
+                if scratch is not None:
+                    shutil.rmtree(scratch, ignore_errors=True)
             STATE.message = result.message
             if not result.ok:
                 _json_response(handler, 400, payload)
@@ -536,16 +548,34 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             tmp = MEDIA_ROOT / f"upload_{int(time.time() * 1000)}_{name}"
             from .media import classify
 
-            kind = classify(tmp if tmp.suffix else P(name))
-            # resolve kind from name before upload
+            # One classification, from the name the caller chose.
             kind = classify(P(name))
-            cap = MAX_AUDIO if kind == "audio" else (MAX_VIDEO or None)
-            # For video: unlimited — only guard absurd Content-Length absence
-            if kind == "video":
-                cap = None  # no cap
-            # Zero is the explicit unlimited-video sentinel; None retains the
-            # helper's audio default for other callers.
-            size = _stream_body_to_file(handler, tmp, max_size=cap if cap else 0)
+            # The owner rule (2026-11-30) is unchanged: audio is capped at
+            # 1 GiB, video has no per-file cap because it is streamed to disk
+            # and never held in RAM. UNLIMITED is the explicit "no cap"
+            # sentinel the streaming helper understands.
+            UNLIMITED = 0
+            cap = MAX_AUDIO if kind == "audio" else UNLIMITED
+            # A total quota across everything stored under the media root.
+            # Unset (the default) means unlimited, so the behaviour above is
+            # unchanged; set FOREIGN_DUB_MAX_MEDIA_GB to bound the disk.
+            quota = enforce_quota()
+            if quota.get("over_quota"):
+                _json_response(
+                    handler,
+                    400,
+                    {
+                        **STATE.to_json(),
+                        "error": (
+                            "Media storage is over its quota "
+                            f"({quota.get('used_bytes', 0)} of {quota.get('quota_bytes', 0)} bytes). "
+                            "Free space before uploading."
+                        ),
+                        "quota": quota,
+                    },
+                )
+                return
+            size = _stream_body_to_file(handler, tmp, max_size=cap)
             # For audio enforce after knowing name-based kind when cap set
             if kind == "audio" and size > MAX_AUDIO:
                 tmp.unlink(missing_ok=True)
@@ -587,6 +617,7 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
                     if kind == "video"
                     else "audio max 1 GiB"
                 ),
+                "quota": enforce_quota(),
             }
             # serialize index nested in result
             if payload.get("video") and isinstance(payload["video"].get("index"), object):
@@ -775,11 +806,29 @@ def handle_api(handler: BaseHTTPRequestHandler, method: str, path: str, query: d
             else:
                 name = P(str(query.get("name") or ["input.mp4"])[0]).name
                 kind = _classify(P(name))
-                cap = MAX_AUDIO if kind == "audio" else (MAX_VIDEO or None)
+                # The owner rule is unchanged: audio 1 GiB, video uncapped.
+                UNLIMITED = 0
+                cap = MAX_AUDIO if kind == "audio" else UNLIMITED
+                quota = enforce_quota()
+                if quota.get("over_quota"):
+                    _json_response(
+                        handler,
+                        400,
+                        {
+                            **STATE.to_json(),
+                            "error": (
+                                "Media storage is over its quota "
+                                f"({quota.get('used_bytes', 0)} of {quota.get('quota_bytes', 0)} bytes). "
+                                "Free space before uploading."
+                            ),
+                            "quota": quota,
+                        },
+                    )
+                    return
                 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
                 tmp = MEDIA_ROOT / f"s2st_{int(time.time() * 1000)}_{name}"
                 size = _stream_body_to_file(
-                    handler, tmp, max_size=cap if cap else 0
+                    handler, tmp, max_size=cap
                 )
                 media = tmp
                 for cand in (
@@ -1018,6 +1067,14 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(str(exc))
         return 2
+    # Reclaim scratch and work directories left behind by an earlier session.
+    try:
+        report = sweep()
+        removed = report.get("removed") or []
+        if removed:
+            print(f"Media cleanup: removed {len(removed)} stale directory(ies).")
+    except Exception:  # noqa: BLE001 — housekeeping must never stop the server
+        pass
     print(f"Subtitle Studio (web) v{__version__} listening on {url}")
     print("Ctrl+C to stop. Same mock/gemini providers as the desktop shell.")
     if not args.no_browser:

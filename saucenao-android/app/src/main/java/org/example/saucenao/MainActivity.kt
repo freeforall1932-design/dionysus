@@ -88,10 +88,23 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(createScreen())
 
+        // Restore the provider before the image, so the disclosure text under
+        // the radio buttons already names the right service.
+        savedInstanceState?.getString(STATE_SELECTED_PROVIDER)?.let { saved ->
+            SearchProvider.values().firstOrNull { it.name == saved }?.let { provider ->
+                selectedProvider = provider
+                providerGroup.check(provider.radioId)
+                renderProviderInfo()
+            }
+        }
+
         val restoredUri = savedInstanceState?.getString(STATE_SELECTED_URI)
         if (!restoredUri.isNullOrBlank()) {
             val uri = Uri.parse(restoredUri)
-            if (!isRestorableImageUri(uri)) {
+            // A restored URI is only usable when the persistable read grant
+            // still exists. Checking the URI's shape alone used to pass, and
+            // the real failure then surfaced later as a generic read error.
+            if (!isRestorableImageUri(uri) || !hasPersistedReadPermission(uri)) {
                 status.text = "The saved image permission is no longer available. Choose the image again."
             } else {
                 loadImage(uri, savedInstanceState.getBoolean(STATE_CROPPED, false))
@@ -808,6 +821,25 @@ class MainActivity : Activity() {
         progress.visibility = if (busy) View.VISIBLE else View.GONE
     }
 
+    /**
+     * True when this app still holds a persistable read grant for [uri].
+     *
+     * A URI restored from instance state is only usable when the grant
+     * survived; providers that only offer a temporary grant lose it when the
+     * process dies, and the restored URI then points at nothing readable.
+     */
+    private fun hasPersistedReadPermission(uri: Uri): Boolean {
+        if (uri.scheme != android.content.ContentResolver.SCHEME_CONTENT) return false
+        return try {
+            val granted = contentResolver.persistedUriPermissions
+                .filter { it.isReadPermission }
+                .map { it.uri }
+            hasReadGrant(granted, uri)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun imageReadError(error: Exception): String = when (error) {
         is SecurityException -> "Permission to read that image was not available. Choose it again."
         is ImageTooLargeException -> error.message ?: "Image is too large. Choose a smaller image."
@@ -838,6 +870,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         selectedUri?.let { outState.putString(STATE_SELECTED_URI, it.toString()) }
         outState.putBoolean(STATE_CROPPED, isCropped)
+        outState.putString(STATE_SELECTED_PROVIDER, selectedProvider.name)
         super.onSaveInstanceState(outState)
     }
 
@@ -868,20 +901,36 @@ class MainActivity : Activity() {
         activeTask?.cancel(true)
         executor.shutdownNow()
         if (::previewImage.isInitialized) previewImage.setImageDrawable(null)
-        selectedBitmap?.takeUnless { it.isRecycled }?.recycle()
+        // The bitmap is deliberately NOT recycled here. shutdownNow() only
+        // interrupts the worker; it may still be inside ImagePipeline.encodeJpeg
+        // reading these pixels, and recycling underneath it crashes the app.
+        // The garbage collector reclaims it; nothing else holds a reference.
         selectedBitmap = null
         if (::keyInput.isInitialized) keyInput.text?.clear()
         super.onDestroy()
     }
 
     companion object {
+        /**
+         * The URI shape a restored image must have: a content:// document URI
+         * with an authority. This says nothing about whether the permission
+         * still exists — see [MainActivity.hasPersistedReadPermission].
+         */
         internal fun isRestorableImageUri(uri: Uri): Boolean =
             uri.scheme == android.content.ContentResolver.SCHEME_CONTENT && !uri.host.isNullOrBlank()
+
+        /**
+         * True when [uri] is among the URIs this app holds a read grant for.
+         * Kept as a pure function so it can be tested without a device.
+         */
+        internal fun hasReadGrant(granted: Collection<Uri>, uri: Uri): Boolean =
+            granted.any { it == uri }
 
         private const val REQUEST_PICK_IMAGE = 101
         private const val REQUEST_VPN_CONFIG = 102
         private const val REQUEST_VPN_PERMISSION = 103
-        private const val STATE_SELECTED_URI = "selected_uri"
-        private const val STATE_CROPPED = "selected_image_cropped"
+        internal const val STATE_SELECTED_URI = "selected_uri"
+        internal const val STATE_CROPPED = "selected_image_cropped"
+        internal const val STATE_SELECTED_PROVIDER = "selected_provider"
     }
 }

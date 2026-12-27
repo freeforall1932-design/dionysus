@@ -63,6 +63,17 @@ class ImagePipelineTest {
     }
 
     @Test
+    fun encodingARecycledBitmapFailsCleanlyInsteadOfCrashing() {
+        // The activity can be torn down while the worker thread is still
+        // encoding; reading a recycled bitmap would otherwise crash the app.
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        bitmap.recycle()
+        assertThrows(ImagePreparationException::class.java) {
+            ImagePipeline.encodeJpeg(bitmap)
+        }
+    }
+
+    @Test
     fun rejectsEmptyOrMalformedImageData() {
         assertThrows(UnsupportedImageException::class.java) {
             ImagePipeline.readBoundedSource(ByteArrayInputStream(byteArrayOf()))

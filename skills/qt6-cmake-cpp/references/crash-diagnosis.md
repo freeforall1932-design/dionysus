@@ -77,7 +77,7 @@ Three sections, plain text, one line per item:
    connection summaries (sender → receiver::slot [type] at file:line). Qt's own
    `dumpObjectInfo()` prints this in debug builds; a thin wrapper around
    `connect` that records the site gives the same in release.
-3. **Log tail** — the last N lines from the ring buffer (`templates/logging.h`),
+3. **Log tail** — the last N lines from the ring buffer (`templates/src/logging.h`),
    which already contain state transitions, thread transfers and process
    events.
 
@@ -92,7 +92,7 @@ or a bug report.
   type was given; `AutoConnection` resolves at emit time and is fine — but be
   explicit anyway for readability (`Qt::QueuedConnection`).
 - `ASSERT_THREAD(this)` at the top of every public method of a worker/service
-  that touches members (`templates/thread_guard.h`).
+  that touches members (`templates/src/thread_guard.h`).
 - Widgets are GUI-thread only. A worker emits a signal with plain data; the
   window updates widgets in its slot.
 - `QMutex` is non-recursive; a re-entrant lock deadlocks. Use

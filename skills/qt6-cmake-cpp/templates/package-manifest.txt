@@ -1,0 +1,17 @@
+# Required files in a portable package. One path per line, relative to the
+# staging root; a missing or empty required file fails the packaging.
+#
+# This lists the three binaries the template produces. A real project adds
+# here:
+#   - the Qt runtime and the platform/imageformat/style plugins,
+#   - the LGPL notices (LGPLv3 + the companion GPLv3 + QT_NOTICE.txt) — a
+#     legal obligation, not a nicety: shipping Qt without them breaks the
+#     licence terms,
+#   - its own LICENSE,
+#   - any data files the app reads at run time.
+# See references/packaging.md §1 for the full list and §3 for the fail-closed
+# contract the packaging script implements.
+
+MyApp
+app-cli
+fake_engine_ok

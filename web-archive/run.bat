@@ -8,8 +8,9 @@ if not exist archives mkdir archives
 where yt-dlp >nul 2>nul
 if errorlevel 1 (
   if not exist "bin\yt-dlp.exe" (
-    echo Downloading portable yt-dlp.exe...
-    curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -o "bin\yt-dlp.exe"
+    echo Installing portable yt-dlp.exe ^(pinned, checksum-verified^)...
+    python fetch_ytdlp.py --dest bin
+    if errorlevel 1 echo Note: could not install yt-dlp right now; you can install it from the app's Tools tab.
   )
 )
 

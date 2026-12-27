@@ -120,6 +120,12 @@ internal object ImagePipeline {
 
     /** Produces a metadata-free, bounded JPEG copy for the explicit SauceNAO request. */
     fun encodeJpeg(bitmap: Bitmap): ByteArray {
+        // The activity can be torn down while this runs on the worker thread.
+        // Reading a recycled bitmap throws, so report it as a preparation
+        // failure instead of crashing the process.
+        if (bitmap.isRecycled) {
+            throw ImagePreparationException("The selected image is no longer available.")
+        }
         if (max(bitmap.width, bitmap.height) > MAX_EDGE) {
             throw IOException("The working image is larger than the app's 1800-pixel limit.")
         }

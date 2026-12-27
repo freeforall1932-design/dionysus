@@ -207,6 +207,61 @@ await step("extension: manifest is valid MV3 with the preview hosts", async () =
   return `${manifest.content_scripts[0].matches.length} hosts`;
 });
 
+await step("extension: popup and content script agree on the message contract", async () => {
+  const popup = await read("extension/popup.js");
+  const content = await read("extension/content.js");
+  const html = await read("extension/popup.html");
+
+  // Every message type the popup sends must be handled by the content script,
+  // and every button id the popup wires up must exist in the popup markup.
+  const sent = [...popup.matchAll(/type:\s*"([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(sent.length >= 2, `popup should send messages, found ${sent.length}`);
+  for (const type of sent) {
+    assert.ok(content.includes(`"${type}"`), `content script does not handle "${type}"`);
+  }
+  const wired = [...popup.matchAll(/getElementById\("([^"]+)"\)/g)].map((match) => match[1]);
+  assert.ok(wired.length >= 3, `popup should wire up buttons, found ${wired.length}`);
+  for (const id of wired) {
+    assert.ok(html.includes(`id="${id}"`), `popup.html has no element #${id}`);
+  }
+  return `${sent.length} message types, ${wired.length} buttons`;
+});
+
+await step("artefacts: bundles are self-contained, offline and eval-free", async () => {
+  const names = [
+    "gdrive-pdf-rescue.user.js",
+    "gdrive-pdf-rescue.1dm.user.js",
+    "gdrive-pdf-rescue.console.js",
+    "extension/content.js",
+  ];
+  for (const name of names) {
+    const source = await read(name);
+    assert.ok(!/@require\b/.test(source), `${name} must not use @require`);
+    assert.ok(!/\beval\s*\(/.test(source), `${name} must not use eval()`);
+    assert.ok(!/new\s+Function\s*\(/.test(source), `${name} must not use new Function()`);
+    const cdn = source.match(/https?:\/\/(?:cdn\.jsdelivr|unpkg\.com|cdnjs\.cloudflare\.com)/i);
+    assert.ok(!cdn, `${name} references a CDN: ${cdn?.[0]}`);
+    assert.ok(!/import\s*\(\s*["']https?:/.test(source), `${name} imports from a remote URL`);
+  }
+  return `${names.length} bundles are offline-capable`;
+});
+
+await step("artefacts: SHA256SUMS.txt matches the shipped files", async () => {
+  const sums = await read("SHA256SUMS.txt");
+  const lines = sums.split("\n").filter(Boolean);
+  assert.ok(lines.length >= 8, `expected a checksum per artefact, found ${lines.length}`);
+  const { createHash } = await import("node:crypto");
+  for (const line of lines) {
+    const match = line.match(/^([0-9a-f]{64})\s+(.+)$/);
+    assert.ok(match, `malformed checksum line: ${line}`);
+    const [, digest, path] = match;
+    const data = await readFile(new URL(`dist/${path}`, root));
+    const actual = createHash("sha256").update(data).digest("hex");
+    assert.equal(actual, digest, `checksum mismatch for ${path}`);
+  }
+  return `${lines.length} checksums verified`;
+});
+
 clearManager();
 
 const failed = results.filter((entry) => !entry.ok);

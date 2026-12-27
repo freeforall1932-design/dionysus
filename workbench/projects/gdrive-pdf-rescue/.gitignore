@@ -10,3 +10,9 @@ dist/*
 
 # Scratch output from tests/benchmark runs.
 *.log
+
+# The release build script is SOURCE, not an artifact: `npm run build:release`
+# runs it. The parent workbench/.gitignore ignores every build/ directory, so
+# it must be re-included here or a fresh checkout cannot build the release.
+!build/
+!build/build.mjs

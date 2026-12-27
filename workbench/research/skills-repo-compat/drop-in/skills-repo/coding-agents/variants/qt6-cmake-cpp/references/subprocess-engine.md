@@ -149,7 +149,7 @@ Build tiny C++ "fake engines" and launch them for real:
 | writes garbage to `-o` then exits 1 | previous good output survives; partial removed |
 | sleeps, logs argv to a file | batch settings snapshot; cancel against a live process |
 | spawns a child that holds the pipes open after the parent dies | drain/kill/reap ordering; measures UI-thread freeze |
-| crashes (`abort()`) | crash classification; NTSTATUS handling on Windows |
+| crashes (`abort()` on POSIX, an access violation on Windows) | crash classification; NTSTATUS handling on Windows. The fixture must die in a way the platform reports as a crash: `abort()` on Windows exits with the ordinary code 3, which is a *failure*, not a crash |
 
 Run them under the offscreen harness (`testing.md`) and on both OS lanes; a
 Linux pass proves nothing about the NTSTATUS path.

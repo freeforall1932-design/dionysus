@@ -6,12 +6,12 @@ cd "$APP_DIR"
 
 mkdir -p bin archives
 
-# Automatically download portable yt-dlp if not present
+# Automatically install a pinned, checksum-verified portable yt-dlp if not present.
+# The download is verified before it is made executable: see fetch_ytdlp.py.
 if [ ! -x "$APP_DIR/bin/yt-dlp" ] && ! command -v yt-dlp >/dev/null 2>&1; then
-  echo "Setting up portable yt-dlp..."
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o "$APP_DIR/bin/yt-dlp" && chmod +x "$APP_DIR/bin/yt-dlp" || echo "Note: could not download yt-dlp right now; you can install it from the app's Tools tab."
-  fi
+  echo "Setting up portable yt-dlp (pinned, checksum-verified)..."
+  python3 "$APP_DIR/fetch_ytdlp.py" --dest "$APP_DIR/bin" \
+    || echo "Note: could not install yt-dlp right now; you can install it from the app's Tools tab."
 fi
 
 export HOST="${HOST:-127.0.0.1}"

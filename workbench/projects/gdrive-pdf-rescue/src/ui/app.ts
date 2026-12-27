@@ -13,6 +13,7 @@ import { downloadPDF } from "../core/rescue";
 import { inspectViewer } from "../core/rescue";
 import { ERRORS, isAbortError, isRescueError, normalizeError } from "../core/errors";
 import { getHostLabel, isAndroid } from "../platform";
+import { IS_1DM } from "../config/build";
 import type { DownloadOptions, DownloadResult, ProgressEvent } from "../types/contracts";
 import { ensureStyles, el, copyText } from "./dom";
 import { createPanel, parsePageRange, type PanelController, type PanelValues } from "./panel";
@@ -254,6 +255,12 @@ export function installUi(options: UiOptions = {}): UiApi | null {
 
   if (isAndroid()) {
     launch.title += " · tip: keep this tab open until the download starts";
+  }
+
+  // The 1DM build is Android-only by construction, and 1DM does not always
+  // advertise an Android user agent, so the advice is tied to the build too.
+  if (IS_1DM) {
+    launch.title += " · 1DM: keep the tab in the foreground until the download dialog opens";
   }
 
   if (options.autoOpen) api.open();

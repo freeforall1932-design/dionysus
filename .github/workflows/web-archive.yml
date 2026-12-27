@@ -32,8 +32,23 @@ jobs:
         with:
           python-version: "3.11"
       - name: Byte-compile
-        run: python3 -m compileall -q crawler.py server.py utils.py tests
+        run: python3 -m compileall -q crawler.py server.py utils.py fetch_ytdlp.py tests
       - name: Offline security and crawl regressions
         run: python3 -m unittest discover -s tests -v
       - name: Launcher syntax
         run: bash -n run.sh
+      - name: The yt-dlp pin is recorded for both release assets
+        run: |
+          python3 - <<'PY'
+          import re
+          import sys
+          sys.path.insert(0, ".")
+          import fetch_ytdlp
+
+          pins = fetch_ytdlp.PINS.get(fetch_ytdlp.YTDLP_VERSION)
+          assert pins, "no pinned yt-dlp release"
+          for name in ("yt-dlp", "yt-dlp.exe"):
+              digest = pins.get(name, "")
+              assert re.fullmatch(r"[0-9a-f]{64}", digest), f"{name}: bad digest {digest!r}"
+          print("yt-dlp pin ok:", fetch_ytdlp.YTDLP_VERSION)
+          PY

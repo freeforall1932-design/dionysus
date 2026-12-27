@@ -18,7 +18,7 @@ Framework or not is a per-project choice. Qt Test gives `QVERIFY/QCOMPARE`,
 data-driven tests and `QSignalSpy`; a house-style harness (a `CHECK` macro
 that counts, prints `FAIL file:line expr`, and exits non-zero) has no extra
 dependency and lets the test read like a scenario script. The skeleton is
-`templates/offscreen_test_main.cpp`. Either way:
+`templates/tests/test_gui_offscreen.cpp`. Either way:
 
 - `QT_QPA_PLATFORM=offscreen` set by the CTest property **and** defaulted in
   `main()` with `qputenv` if unset, so a developer running the binary by hand
@@ -98,6 +98,15 @@ each control maps to the right flag · preview debounce/invalidation/temp
 hygiene · output tab honesty · settings persistence round-trip + corrupt file →
 defaults + warning · destination lock during run · batch planning refusals ·
 cancel-latch honesty · non-ASCII engine path · mid-batch settings snapshot.
+
+The skeleton's harness (`templates/tests/test_gui_offscreen.cpp`) covers the
+engine-facing subset of that list today, one block per rule: **T1** defaults,
+**T2** the argv is a list and the engine is told to write to the pending path,
+**T3** a missing engine is a startup failure, **T4** a non-zero exit keeps the
+previous output, **T5** a crash is a crash, **T6** success promotes the output,
+**T7** output streams while the child is still running, **T8** cancel kills the
+child and promotes nothing, **T9** the watchdog reports a timeout. The
+queue/batch/merge/settings items belong to the consuming project.
 
 ## 9. What offscreen cannot prove — write it down
 

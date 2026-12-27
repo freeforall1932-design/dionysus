@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -18,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import crawler  # noqa: E402
+import fetch_ytdlp  # noqa: E402
 import server  # noqa: E402
 import utils  # noqa: E402
 
@@ -86,6 +88,17 @@ class ArchiveTests(unittest.TestCase):
             body = json.dumps(payload).encode("utf-8")
             request_headers["Content-Type"] = "application/json"
         connection.request(method, path, body=body, headers=request_headers)
+        response = connection.getresponse()
+        response_body = response.read()
+        response_headers = dict(response.getheaders())
+        connection.close()
+        return response.status, response_body, response_headers
+
+    def request_raw(self, port: int, method: str, path: str, raw: bytes, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        request_headers = dict(headers or {})
+        request_headers.setdefault("Content-Type", "application/json")
+        connection.request(method, path, body=raw, headers=request_headers)
         response = connection.getresponse()
         response_body = response.read()
         response_headers = dict(response.getheaders())
@@ -344,6 +357,132 @@ class ArchiveTests(unittest.TestCase):
     def test_non_loopback_server_requires_token(self):
         with self.assertRaises(ValueError):
             server.create_server("0.0.0.0", 0)
+
+    # --- malformed input must answer 400, never drop the connection ---------
+
+    def test_malformed_numeric_options_answer_400(self):
+        port = self.start_http()
+        for field, value in (
+            ("max_depth", "abc"),
+            ("max_pages", "x"),
+            ("min_size_kb", "q"),
+            ("delay_ms", "not-a-number"),
+        ):
+            status, body = self.request(
+                port,
+                "POST",
+                "/api/jobs",
+                {"url": "https://example.org/", field: value},
+            )
+            self.assertEqual(status, 400, f"{field} should be rejected with 400")
+            self.assertIn(b"must be a number", body)
+
+    def test_malformed_import_limit_answers_400(self):
+        port = self.start_http()
+        status, body = self.request(
+            port,
+            "POST",
+            "/api/import",
+            {"text": "https://example.org/page", "limit": "many"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"must be a number", body)
+
+    def test_malformed_json_body_answers_400(self):
+        port = self.start_http()
+        status, _, _ = self.request_raw(port, "POST", "/api/jobs", b"{not json")
+        self.assertEqual(status, 400)
+        status, _, _ = self.request_raw(port, "POST", f"/api/jobs/{JOB_A}/tags", b"{not json")
+        self.assertEqual(status, 400)
+
+    def test_boolean_is_not_accepted_as_a_number(self):
+        port = self.start_http()
+        status, body = self.request(
+            port,
+            "POST",
+            "/api/jobs",
+            {"url": "https://example.org/", "max_depth": True},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"must be a number", body)
+
+    # --- the address policy: no loopback, no LAN, no cloud metadata ---------
+
+    def test_non_public_addresses_are_refused(self):
+        crawler.clear_address_cache()
+        for host in (
+            "127.0.0.1",
+            "localhost",
+            "10.0.0.1",
+            "192.168.1.1",
+            "172.16.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "::1",
+        ):
+            self.assertFalse(crawler.host_is_public(host), f"{host} must not be public")
+        self.assertTrue(crawler.host_is_public("93.184.216.34"))
+
+    def test_ensure_public_url_refuses_loopback_and_allows_the_opt_in(self):
+        crawler.clear_address_cache()
+        with self.assertRaises(ValueError):
+            crawler.ensure_public_url("http://127.0.0.1:8080/")
+        with self.assertRaises(ValueError):
+            crawler.ensure_public_url("http://169.254.169.254/latest/meta-data/")
+        previous = crawler.ALLOW_PRIVATE
+        crawler.ALLOW_PRIVATE = True
+        try:
+            crawler.ensure_public_url("http://127.0.0.1:8080/")
+        finally:
+            crawler.ALLOW_PRIVATE = previous
+
+    def test_redirect_to_a_private_address_is_refused(self):
+        handler = crawler._PublicOnlyRedirectHandler()
+        request = urllib.request.Request("https://example.org/")
+        with self.assertRaises(ValueError):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "http://127.0.0.1:9/secret"
+            )
+
+    def test_a_loopback_seed_never_becomes_a_job(self):
+        manager = crawler.CrawlManager(max_workers=1)
+        with self.assertRaises(ValueError):
+            manager.start_job(
+                "http://127.0.0.1:9/",
+                {"engine": "python", "max_depth": 0, "max_pages": 1},
+            )
+        self.assertEqual(crawler.db_query("SELECT COUNT(*) AS n FROM jobs")[0]["n"], 0)
+
+    def test_fetch_refuses_a_loopback_url(self):
+        manager = crawler.CrawlManager(max_workers=1)
+        with self.assertRaises(ValueError):
+            manager._fetch("http://127.0.0.1:9/")
+
+    def test_status_reports_the_address_policy(self):
+        port = self.start_http()
+        status, body = self.request(port, "GET", "/api/status")
+        self.assertEqual(status, 200)
+        self.assertIn(b"allow_private_addresses", body)
+
+    # --- streaming, pinning ------------------------------------------------
+
+    def test_view_streams_the_whole_file_with_the_right_length(self):
+        port = self.start_http()
+        self.make_job()
+        payload = b"z" * (3 * 1024 * 1024)
+        (self.root / JOB_A / "files" / "big.bin").write_bytes(payload)
+        status, body, headers = self.request_full(port, "GET", f"/view/{JOB_A}/big.bin")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Content-Length"), str(len(payload)))
+        self.assertEqual(len(body), len(payload))
+        self.assertEqual(body, payload)
+
+    def test_ytdlp_pin_is_recorded_for_both_assets(self):
+        pins = fetch_ytdlp.PINS[fetch_ytdlp.YTDLP_VERSION]
+        for name in ("yt-dlp", "yt-dlp.exe"):
+            self.assertIn(name, pins)
+            self.assertRegex(pins[name], r"^[0-9a-f]{64}$")
+        self.assertIn(fetch_ytdlp.asset_name(), pins)
 
 
 if __name__ == "__main__":
