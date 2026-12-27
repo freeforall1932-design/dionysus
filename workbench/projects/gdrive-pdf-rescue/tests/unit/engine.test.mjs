@@ -140,6 +140,25 @@ test("page range and stride select the requested pages only", async () => {
   assert.ok(report.pages[1].text.includes("Page 4"));
 });
 
+test("stride is applied to the document before an explicit page filter", async () => {
+  const environment = await makeViewer({ pages: 4 });
+  const result = await environment.module.downloadPDF({
+    preferNativeDownload: false,
+    pages: [1, 3],
+    pageStride: 2,
+    scrollDelay: 1,
+  });
+  assert.deepEqual(result.pages.map((page) => page.pageNumber), [1, 3]);
+});
+
+test("cleanup restores the viewer's original scroll position", async () => {
+  const environment = await makeViewer({ pages: 3 });
+  const container = environment.document.querySelector("[role='main']");
+  container.scrollTop = 500;
+  await environment.module.downloadPDF({ preferNativeDownload: false, scrollDelay: 1 });
+  assert.equal(container.scrollTop, 500);
+});
+
 test("inspectViewer reports what the engine can see", async () => {
   const environment = await makeViewer({ pages: 3 });
   const info = environment.module.inspectViewer(environment.document);

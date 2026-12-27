@@ -46,7 +46,7 @@
 
 | ID | Item | Status |
 |---|---|---|
-| **M0** | Model IDs, quotas, data terms | **open — 15 min path** in `docs/m0-runbook.md` |
+| **M0** | Model IDs, quotas, data terms | **open — 15 min path** in `docs/m0-runbook.md`; the subtitle HTTP adapter existing does not close this research |
 | **M0b** | ffmpeg on PC **+ sandbox** | **sandbox: static via npm/pypi installed to `.local/bin`**; PC: winget install ffmpeg |
 
 ## Un-queue order — easiest → hardest
@@ -57,8 +57,8 @@
 | 2 | **B7 bilingual polish** / **B18 job history** | UI over existing cache |
 | 3 | **B6 Glossary** | Prompt + settings JSON |
 | 4 | **B17 Burn-in subs** | One ffmpeg command once SRT trusted |
-| 5 | **M0 research** (do early — unlocks gated) | Docs + small paid/free tests, no UI |
-| 6 | **B8 Real Gemini translate** | Wire provider after M0 |
+| 5 | **M0 research** (do early — validates provider terms and models) | Docs + small paid/free tests, no UI |
+| 6 | **B8 Real Gemini translate** | Subtitle adapter exists behind explicit key/provider selection; verify live quality and credentials |
 | 7 | **B10 Real ASR** | Swap mock; need word timestamps for timing |
 | 8 | **B9 Cloud NMT fallback** | Second provider adapter |
 | 9 | **B2 Listen file (real Live Translate)** | Streaming + lag UX after M0 |
@@ -106,7 +106,7 @@ Python modules for Batch/Listen already exist; re-enable is mostly UI.
 | Fix wrong language / off timing by typing | **Yes** | `revise …`, `shift ±s`, Align offset |
 | Ask for revised dub/sub version | **Yes** (text revise now; TTS re-dub = B4) | `revise all` |
 | Free chat controlling features | **Yes, allowlisted only** | parse commands; no shell/exec |
-| Real LLM answers in chat | **After M0 + API key** | offline = deterministic mock |
+| Real LLM answers in chat | **Separate pending provider path** | default is deterministic, non-mutating mock |
 
 Safety: assistant may only mutate cues/settings via known verbs — it cannot run arbitrary code.
 

@@ -55,6 +55,10 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
 
   watchdogMs_ = kWatchdogMs;
 
+  createRunObjects(activeGeneration_);
+}
+
+void MainWindow::createRunObjects(quint64 generation) {
   process_ = new QProcess(this);
   process_->setObjectName(QStringLiteral("engineProcess"));
   process_->setProcessChannelMode(QProcess::SeparateChannels);
@@ -64,37 +68,80 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
       [](QProcess::CreateProcessArguments* args) { args->flags |= CREATE_NO_WINDOW; });
 #endif
 
+  // Each run gets its own process and timers. The captured generation makes a
+  // queued signal from an older run harmless even if Qt delivers it after the
+  // next run has started.
+  QProcess* runProcess = process_;
+  connect(runProcess, &QProcess::readyReadStandardOutput, this,
+          [this, runProcess, generation] {
+            if (runProcess != process_ || generation != activeGeneration_) return;
+            appendLog(QString::fromUtf8(runProcess->readAllStandardOutput()));
+          });
+  connect(runProcess, &QProcess::readyReadStandardError, this,
+          [this, runProcess, generation] {
+            if (runProcess != process_ || generation != activeGeneration_) return;
+            appendLog(QString::fromUtf8(runProcess->readAllStandardError()));
+          });
   // Both connections are required. `finished` alone misses FailedToStart,
   // which never emits `finished` at all — the run would hang in "busy".
-  connect(process_, &QProcess::readyReadStandardOutput, this, [this] {
-    appendLog(QString::fromUtf8(process_->readAllStandardOutput()));
-  });
-  connect(process_, &QProcess::readyReadStandardError, this, [this] {
-    appendLog(QString::fromUtf8(process_->readAllStandardError()));
-  });
-  connect(process_, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-          &MainWindow::onProcessFinished);
-  connect(process_, &QProcess::errorOccurred, this, &MainWindow::onProcessError);
+  connect(runProcess, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+          [this, runProcess, generation](int exitCode, QProcess::ExitStatus status) {
+            if (runProcess != process_ || generation != activeGeneration_) return;
+            onProcessFinished(exitCode, status);
+          });
+  connect(runProcess, &QProcess::errorOccurred, this,
+          [this, runProcess, generation](QProcess::ProcessError error) {
+            if (runProcess != process_ || generation != activeGeneration_) return;
+            onProcessError(error);
+          });
   // A cancel or a timeout that arrives while the child is still STARTING is
   // applied here: stopping a process that has not begun to run is not
   // guaranteed to do anything.
-  connect(process_, &QProcess::started, this, &MainWindow::applyStopToStartedProcess);
+  connect(runProcess, &QProcess::started, this, [this, runProcess, generation] {
+    if (runProcess != process_ || generation != activeGeneration_) return;
+    applyStopToStartedProcess();
+  });
 
   watchdog_ = new QTimer(this);
   watchdog_->setObjectName(QStringLiteral("watchdog"));
   watchdog_->setSingleShot(true);
-  connect(watchdog_, &QTimer::timeout, this, &MainWindow::onTimeout);
+  connect(watchdog_, &QTimer::timeout, this, [this, generation] {
+    if (generation == activeGeneration_) onTimeout();
+  });
 
   // The escalation ladder: terminate -> (grace) -> kill -> (reap bound).
   killGraceTimer_ = new QTimer(this);
   killGraceTimer_->setObjectName(QStringLiteral("killGraceTimer"));
   killGraceTimer_->setSingleShot(true);
-  connect(killGraceTimer_, &QTimer::timeout, this, &MainWindow::onKillGraceExpired);
+  connect(killGraceTimer_, &QTimer::timeout, this, [this, generation] {
+    if (generation == activeGeneration_) onKillGraceExpired();
+  });
 
   reapTimer_ = new QTimer(this);
   reapTimer_->setObjectName(QStringLiteral("reapTimer"));
   reapTimer_->setSingleShot(true);
-  connect(reapTimer_, &QTimer::timeout, this, &MainWindow::onReapExpired);
+  connect(reapTimer_, &QTimer::timeout, this, [this, generation] {
+    if (generation == activeGeneration_) onReapExpired();
+  });
+}
+
+bool MainWindow::clearRunObjects() {
+  if (process_ && process_->state() != QProcess::NotRunning) return false;
+  if (process_) {
+    QObject::disconnect(process_, nullptr, this, nullptr);
+    process_->deleteLater();
+  }
+  for (QTimer* timer : {watchdog_, killGraceTimer_, reapTimer_}) {
+    if (!timer) continue;
+    timer->stop();
+    QObject::disconnect(timer, nullptr, this, nullptr);
+    timer->deleteLater();
+  }
+  process_ = nullptr;
+  watchdog_ = nullptr;
+  killGraceTimer_ = nullptr;
+  reapTimer_ = nullptr;
+  return true;
 }
 
 MainWindow::~MainWindow() {
@@ -206,7 +253,7 @@ core::Command MainWindow::buildCommand(const QString& enginePath, const QString&
 }
 
 void MainWindow::onRunClicked() {
-  if (busy_) return;  // one run at a time
+  if (busy_ || (process_ && process_->state() != QProcess::NotRunning)) return;
 
   const QString input = inputEdit_->text().trimmed();
   if (input.isEmpty()) {
@@ -217,6 +264,10 @@ void MainWindow::onRunClicked() {
 }
 
 void MainWindow::startRun(const QString& inputPath) {
+  if (busy_ || !clearRunObjects()) return;
+  ++activeGeneration_;
+  createRunObjects(activeGeneration_);
+
   // A fresh run: clear the latch and allow exactly one new report. This
   // happens FIRST, so that even the "engine not found" path — which never
   // starts a process — reports exactly once.
@@ -373,13 +424,32 @@ void MainWindow::onKillGraceExpired() {
 }
 
 void MainWindow::onReapExpired() {
-  if (!process_ || process_->state() == QProcess::NotRunning) return;
-  // Even the kill did not produce an exit notification. Report the outcome
-  // that was decided rather than waiting forever, and drop the partial file.
-  appendLog(QStringLiteral("The engine did not report its exit; reporting the outcome anyway."));
-  setBusy(false);
+  if (!process_) return;
+  if (process_->state() == QProcess::NotRunning) {
+    // The exit notification may still be queued. It is safe to unlock because
+    // the next run gets new process/timer objects and a new generation. If no
+    // stop was latched, leave the outcome to that notification rather than
+    // inventing a timeout for a process that may have succeeded.
+    setBusy(false);
+    if (latch_ != Outcome::None) {
+      QFile::remove(pendingOutputPath_);
+      settle(latch_, latchMessage(latch_));
+    }
+    return;
+  }
+
+  // A reap can only be armed by a stop in normal operation. If a stale or
+  // synthetic timer arrives without one, latch the reported timeout before
+  // settling so a later exit cannot promote a partial output.
+  if (latch_ == Outcome::None) latch_ = Outcome::TimedOut;
+  const Outcome outcome = latch_;
   QFile::remove(pendingOutputPath_);
-  const Outcome outcome = latch_ == Outcome::None ? Outcome::TimedOut : latch_;
+
+  // Do not let a still-running child overlap a new run. Report the decided
+  // outcome, but keep the run button locked until finished/reaped. Cancel stays
+  // available so the user can repeat the kill request.
+  appendLog(QStringLiteral(
+      "The engine did not report its exit; keeping the run locked until it exits."));
   settle(outcome, latchMessage(outcome));
 }
 

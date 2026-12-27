@@ -6,13 +6,14 @@
 > dub for a local video — using documented Google APIs behind replaceable
 > providers. Not a YouTube downloader; no DRM/scrape; no voice cloning in MVP.
 
-> **Status (2026-11-30): foundation + P1 GUI prototype only (v0.2.0 web/exe).**
-> Plan and verdict are written; M0 research (real Google model IDs, quotas,
-> free-vs-paid data terms, Live Translate demo) is **open**. The prototype runs
-> offline with a **mock** translator; the Gemini provider is intentionally
-> **gated** until M0. Unit tests: **23 OK** headless. Full Qt window was **not
-> verifiable in the Linux sandbox** (no `libGL`) — open `prototype/run.py` on a
-> desktop. Committed on branch `arena/0ef3bf85-dionysus`.
+> **Status (2026-12-27): foundation + P1 GUI prototype.** The default translator
+> is still **mock** and works offline. The `gemini` subtitle provider now contains
+> a live HTTP `generateContent` implementation with an injectable transport for
+> offline tests; no live Google request was made in that test run. M0 research
+> remains **open** for real model IDs, quotas, data terms, and a Live Translate
+> demo. Free-form assistant chat and live speech remain separate/mock paths.
+> Unit tests: **80 OK** headless in the 2026-12-27 run. The interactive Qt window
+> was not run in this sandbox; it requires a desktop Qt environment.
 
 ## Open this when
 
@@ -32,7 +33,7 @@
 cd workbench/projects/foreign-dub-foundation/prototype
 python3 run_web.py --host 0.0.0.0 --port 8765
 # browser: http://127.0.0.1:8765/
-python3 -m unittest discover -s tests -v   # 67 tests, no API key
+python3 -m unittest discover -s tests -v   # 80 tests in the 2026-12-27 run; no API key
 ```
 
 **Desktop shell (optional, needs Qt + display):**
@@ -50,9 +51,9 @@ Sample file: `prototype/samples/demo_fr.srt`. Settings stores a key only under
 
 | Tab | Status |
 |---|---|
-| Subtitles | Load/upload/paste, mock translate, edit, export |
+| Subtitles | Load/upload/paste, edit, export; mock or Gemini subtitle translation (API key; live verification pending) |
 | Video | **Local play-to-verify** (video unlimited / audio 1 GiB), process → English SRT, **align offset** |
-| Assistant | Chat/command bar: revise, shift timing, retranslate, retry video, free chat (mock; Gemini after M0) |
+| Assistant | Chat/command bar: revise, shift timing, retranslate, retry video, free chat (mock; subtitle translation can use live Gemini) |
 | Batch | Multi-file SRT/VTT → English, cache/resume, **job history**, **glossary** in Settings |
 
 **Backlog (not on UI):** Listen/live · Dub · full CapCut timeline · system audio · Android.  
@@ -62,7 +63,7 @@ Owner clarified “queued” = later, not shipped tabs.
 
 **Verify workflow:** pick file → *Play for verify* (browser local preview, no upload) → if subs early/late, *Align offset* → *Export shifted SRT* → play again.
 
-Gemini stays **gated** until M0.
+Gemini **subtitle translation** is implemented; a real API key is required, and live-service verification remains a separate manual check. Free-form chat does not use that provider yet.
 
 ## Download formats (CI artifacts)
 
@@ -92,8 +93,8 @@ proves `PySide6` is not required for the web path, smoke-tests
 sample → translate → export over HTTP, then uploads a portable zip
 (`subtitle-studio-web`) you can unpack and run with `python3 run_web.py`.
 
-A Windows Qt packaging job is stubbed with `if: false` so web CI never depends
-on OpenGL. Enable it only after M0 go if you still want a native shell.
+The Windows executable job packages the browser-based app without Qt/OpenGL.
+A native Qt shell remains optional and has not been verified in this sandbox.
 
 Local package (same as CI):
 
@@ -117,7 +118,7 @@ python3 package_webui.py --out DIST
 | [`docs/decisions/0002-live-translate-not-batch-for-live.md`](docs/decisions/0002-live-translate-not-batch-for-live.md) | ADR: Live Translate ≠ batch dub |
 | [`docs/ISSUE_m0_research_spike.md`](docs/ISSUE_m0_research_spike.md) | Paste into execution repo as first issue |
 | [`docs/ISSUE_m1_subtitle_translator.md`](docs/ISSUE_m1_subtitle_translator.md) | M1 acceptance criteria |
-| [`prototype/`](prototype/) | **Web UI (Qt substitute)** + optional PySide6 shell; mock + gated Gemini |
+| [`prototype/`](prototype/) | **Web UI (Qt substitute)** + optional PySide6 shell; mock default + Gemini subtitle provider |
 
 ## Products (do not conflate)
 
@@ -129,12 +130,12 @@ python3 package_webui.py --out DIST
 
 1. Owner runs the prototype on a real desktop and reports GUI result.
 2. Paste `docs/ISSUE_m0_research_spike.md` into the execution repo for the research agent; fill `docs/feasibility.md`.
-3. After M0 **go** (or go-P1-only): wire a real `TranslationProvider` per `docs/ISSUE_m1_subtitle_translator.md`.
+3. Use the existing `TranslationProvider` implementation for a real-key, non-sensitive M1 demo; mocked tests are not live-service verification.
 4. Only after local-file Live Translate works: Windows system-audio capture spike.
 
 ## Evidence / limits
 
-- **Tested here:** 67 unit tests (SRT/VTT integrity, mock, overrun, batching, web API, download sandbox, containment); web index + sample/translate/export paths hit headless; PySide6 installs in `.venv`.
+- **Tested here:** 80 unit tests in the 2026-12-27 run (SRT/VTT integrity, mock and injected Gemini provider paths, overrun, batching, web API, download sandbox, containment); web index + sample/translate/export paths hit headless. No live Google call was made.
 - **Not verifiable here:** interactive Qt window (`libGL` missing); live Google quotas; Live Translate free/paid on your project; Windows loopback. Web UI **is** verified headless (HTTP smoke + tests).
 - **License:** original prototype code for this project. Prior art cited only (SubTranslator MIT patterns, VideoLingo Apache-2.0 chunking idea) — no AGPL/unknown-license code copied.
 

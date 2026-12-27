@@ -67,6 +67,20 @@ class TestAssistant(unittest.TestCase):
         r = handle_command("what can you do with my srt?", self.doc, self.settings)
         self.assertTrue(r.ok and r.chat)
 
+    def test_free_chat_with_gemini_configured_stays_mock(self) -> None:
+        self.settings.provider = "gemini"
+        before = [(c.id, c.start, c.end, c.source_text, c.translated_text) for c in self.doc.cues]
+        r = handle_command(
+            "what can you do with my srt?", self.doc, self.settings, gemini_available=True
+        )
+        self.assertTrue(r.ok and r.chat)
+        self.assertIn("offline mock", r.message)
+        self.assertFalse(r.mutated)
+        self.assertEqual(
+            before,
+            [(c.id, c.start, c.end, c.source_text, c.translated_text) for c in self.doc.cues],
+        )
+
     def test_bad_shift(self) -> None:
         r = handle_command("shift abc", self.doc, self.settings)
         self.assertFalse(r.ok)

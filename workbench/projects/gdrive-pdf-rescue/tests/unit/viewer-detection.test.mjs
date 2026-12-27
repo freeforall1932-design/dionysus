@@ -78,6 +78,10 @@ test("page range parser is strict about nonsense", () => {
   assert.equal(panel.parsePageRange(""), null);
   assert.equal(panel.parsePageRange("abc"), null);
   assert.equal(panel.parsePageRange("0"), null);
+  assert.equal(panel.parsePageRange("2abc"), null, "partial numbers are not accepted");
+  assert.equal(panel.parsePageRange("1,abc"), null, "one bad item invalidates the whole range");
+  assert.equal(panel.parsePageRange("0,2"), null);
+  assert.equal(panel.parsePageRange("1-20001"), null, "oversized ranges are rejected, not truncated");
 });
 
 test("fixture viewer is recognised as a Drive PDF viewer with 3 pages", async () => {

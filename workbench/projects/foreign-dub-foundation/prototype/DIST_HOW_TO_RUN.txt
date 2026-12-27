@@ -4,7 +4,7 @@ SubtitleStudioWeb.exe  (v0.3.x)
 2. Browser opens the app: Subtitles + Video tabs.
 3. Video tab: choose a file (max 1 GiB) → Play for verify (local preview).
 4. Align offset to shift subtitle times; export; play again to check.
-5. Process builds English SRT (mock ASR/translate until M0).
+5. Process builds English SRT (mock ASR; subtitle translation uses the selected provider, mock by default).
 
 Batch / Listen / Dub are backlog — not on this build's UI.
 

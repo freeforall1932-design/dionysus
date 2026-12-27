@@ -52,7 +52,7 @@ class SubtitlesTab(QWidget):
 
         self.provider_box = QComboBox()
         self.provider_box.addItem("Mock (offline)", "mock")
-        self.provider_box.addItem("Gemini (needs key + M0)", "gemini")
+        self.provider_box.addItem("Gemini (needs API key)", "gemini")
         bar.addWidget(QLabel("Provider:"))
         bar.addWidget(self.provider_box)
 

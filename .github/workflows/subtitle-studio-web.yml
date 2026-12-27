@@ -36,7 +36,7 @@ jobs:
       run:
         working-directory: workbench/projects/foreign-dub-foundation/prototype
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Byte-compile
         run: python3 -m compileall -q app tests run_web.py run_web_exe.py package_webui.py build_standalone_html.py
@@ -76,7 +76,7 @@ jobs:
           ls -la DIST
 
       - name: Upload linux/web artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: subtitle-studio-web
           path: workbench/projects/foreign-dub-foundation/prototype/DIST/*
@@ -91,14 +91,14 @@ jobs:
       run:
         working-directory: workbench/projects/foreign-dub-foundation/prototype
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"
 
       - name: Install packager only (not PySide6)
-        run: pip install "pyinstaller>=6.10,<7"
+        run: pip install "pyinstaller==6.22.3"
 
       - name: Assert Qt is not installed
         shell: bash
@@ -141,7 +141,7 @@ jobs:
           wait $EPID 2>/dev/null || true
 
       - name: Upload Windows exe artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: subtitle-studio-web-windows-exe
           path: |

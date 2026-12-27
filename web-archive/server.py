@@ -93,7 +93,59 @@ class ArchiveHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
+    def _check_request_headers(self) -> bool:
+        """Reject requests that could come from another web origin.
+
+        Loopback binding alone is not an origin boundary: a malicious page can
+        issue a simple cross-origin POST, and DNS rebinding can make its origin
+        appear same-origin.  Check the authority before serving even the public
+        UI shell, then check Origin when a browser supplies it.
+        """
+        host_header = self.headers.get("Host", "")
+        try:
+            host = urllib.parse.urlparse("//" + host_header)
+            host_name = host.hostname
+            # A Host header is an authority, not a URL with credentials/path.
+            if (
+                not host_header
+                or not host_name
+                or host.username
+                or host.password
+                or host.path
+                or host.query
+                or host.fragment
+                or host.port is not None and not 1 <= host.port <= 65535
+            ):
+                raise ValueError("invalid Host header")
+        except (ValueError, UnicodeError):
+            self._send_json({"error": "Invalid Host header"}, status=403)
+            return False
+
+        if getattr(self.server, "loopback", True) and not is_loopback_host(host_name):
+            self._send_json({"error": "Untrusted Host header"}, status=403)
+            return False
+
+        origin = self.headers.get("Origin")
+        if origin:
+            try:
+                parsed_origin = urllib.parse.urlparse(origin)
+                valid_origin = (
+                    parsed_origin.scheme in ("http", "https")
+                    and bool(parsed_origin.netloc)
+                    and not parsed_origin.query
+                    and not parsed_origin.fragment
+                    and parsed_origin.path in ("", "/")
+                )
+            except ValueError:
+                valid_origin = False
+            if not valid_origin or parsed_origin.netloc.lower() != host_header.lower():
+                self._send_json({"error": "Cross-origin request refused"}, status=403)
+                return False
+        return True
+
     def _check_auth(self) -> bool:
+        if not self._check_request_headers():
+            return False
         # The static shell remains readable so it can collect a token. API and
         # archived-content routes are protected whenever the server is non-loopback.
         path = urllib.parse.urlparse(self.path).path
@@ -637,6 +689,7 @@ def create_server(host: str = HOST, port: int = PORT) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer((host, port), ArchiveHandler)
     server.require_auth = require_auth
     server.api_token = token
+    server.loopback = is_loopback_host(host)
     return server
 
 

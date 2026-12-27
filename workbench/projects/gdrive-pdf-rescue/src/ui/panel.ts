@@ -55,16 +55,19 @@ export function parsePageRange(input: string): number[] | null {
     if (!part) continue;
     const range = part.match(/^(\d+)\s*[-–]\s*(\d+)$/);
     if (range) {
-      const start = Number.parseInt(range[1]!, 10);
-      const end = Number.parseInt(range[2]!, 10);
-      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      const start = Number(range[1]);
+      const end = Number(range[2]);
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < 1) return null;
       const [low, high] = start <= end ? [start, end] : [end, start];
-      // Guard against a typo turning into a 100k-page loop.
-      for (let page = low; page <= Math.min(high, 20000); page += 1) pages.add(page);
+      // Reject an out-of-control range instead of silently truncating it.
+      if (high - low + 1 > 20000) return null;
+      for (let page = low; page <= high; page += 1) pages.add(page);
       continue;
     }
-    const single = Number.parseInt(part, 10);
-    if (Number.isFinite(single) && single > 0) pages.add(single);
+    if (!/^\d+$/.test(part)) return null;
+    const single = Number(part);
+    if (!Number.isSafeInteger(single) || single < 1 || single > 20000) return null;
+    pages.add(single);
   }
   return pages.size > 0 ? [...pages].sort((a, b) => a - b) : null;
 }

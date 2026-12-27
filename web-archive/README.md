@@ -55,9 +55,11 @@ service on your own network or on the host it runs on.
 * To archive a host on your own network on purpose, set
   `ARCHIVE_ALLOW_PRIVATE=1`. The UI shows the current setting under
   *Tools → status* (`allow_private_addresses`).
-* **Known limit:** the optional **wget** engine follows redirects with wget's
-  own resolver, so only its seed address is checked. Use the default **python**
-  engine when the server is reachable from another machine.
+* **External engines are fail-closed:** wget and yt-dlp perform their own
+  redirects and resource discovery, so they cannot enforce the per-hop policy
+  above. They are refused unless `ARCHIVE_ALLOW_PRIVATE=1` is explicitly set.
+  Use the default **python** engine for a default-deny crawl, including when
+  the server is reachable from another machine.
 
 ### Cookies
 
@@ -86,7 +88,7 @@ Environment variables:
 | `HOST` | `127.0.0.1` | Bind address. Any non-loopback address requires `ARCHIVE_API_TOKEN`. |
 | `PORT` | `8080` | Listen port. |
 | `ARCHIVE_API_TOKEN` | *(unset)* | Bearer token / cookie value required for a non-loopback bind. |
-| `ARCHIVE_ALLOW_PRIVATE` | *(unset)* | `1` allows the crawler to fetch loopback and private addresses. |
+| `ARCHIVE_ALLOW_PRIVATE` | *(unset)* | `1` allows loopback/private fetching and enables the external wget/yt-dlp engines. |
 | `MAX_WORKERS` | from `config.json` | Concurrent crawl jobs. |
 
 `config.json` (optional; missing keys fall back to the defaults):
@@ -95,7 +97,7 @@ Environment variables:
 |---|---|---|
 | `host` / `port` | `127.0.0.1` / `8080` | Same as the environment variables above. |
 | `max_workers` | `3` | Concurrent crawl jobs. |
-| `default_engine` | `python` | `python` (per-hop address checks) or `wget`. |
+| `default_engine` | `python` | `python` (per-hop address checks) or `wget` (requires `ARCHIVE_ALLOW_PRIVATE=1`). |
 | `default_depth` | `2` | Default link depth for a new job. |
 | `default_max_pages` | `25` | Default page budget for a new job. |
 | `default_delay_ms` | `150` | Pause between requests. |

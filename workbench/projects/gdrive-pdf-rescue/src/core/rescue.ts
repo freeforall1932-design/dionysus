@@ -82,13 +82,14 @@ function resolveOptions(options: DownloadOptions): ResolvedOptions {
 
 /** Pages actually wanted, after the page list and stride filters. */
 function selectPages(plans: PagePlan[], options: ResolvedOptions): PagePlan[] {
-  let selected = plans;
+  // Stride refers to the document, not to an already-filtered page list. Thus
+  // stride=2 means pages 1, 3, 5… even when an explicit page range is present.
+  let selected = options.pageStride > 1
+    ? plans.filter((plan) => plan.index % options.pageStride === 0)
+    : plans;
   if (options.pages && options.pages.length > 0) {
     const wanted = new Set(options.pages);
     selected = selected.filter((plan) => plan.pageNumber !== null && wanted.has(plan.pageNumber));
-  }
-  if (options.pageStride > 1) {
-    selected = selected.filter((_, index) => index % options.pageStride === 0);
   }
   return selected;
 }
@@ -231,6 +232,7 @@ export async function downloadPDF(options: DownloadOptions = {}): Promise<Downlo
 
   // ---- 2. Plan every page ------------------------------------------------
   const container = info.scrollContainer ?? findScrollContainer(root);
+  const originalScrollTop = container?.scrollTop ?? 0;
 
   let { candidates } = scanViewerPages({ root });
   if (candidates.length === 0) {
@@ -472,7 +474,7 @@ export async function downloadPDF(options: DownloadOptions = {}): Promise<Downlo
     }
     if (container) {
       try {
-        container.scrollTo({ top: 0, behavior: "auto" });
+        container.scrollTo({ top: originalScrollTop, behavior: "auto" });
       } catch {
         /* ignore */
       }

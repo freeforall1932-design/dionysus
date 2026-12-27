@@ -1,4 +1,4 @@
-"""Gemini live text path (M0 ACCEPT) — no network."""
+"""Injected-transport Gemini subtitle tests — no network."""
 from __future__ import annotations
 
 import sys
@@ -87,6 +87,17 @@ class TestGeminiProvider(unittest.TestCase):
         p = GeminiTranslationProvider(api_key="k", model="m", transport=transport)
         r = p.translate(_req(2))
         self.assertEqual(r.translated, ["First", "Second"])
+
+    def test_short_lines_are_handled_as_provider_errors(self) -> None:
+        for text in ("1", "2", "1\n2"):
+            with self.subTest(text=text):
+                data = {
+                    "candidates": [
+                        {"content": {"parts": [{"text": text}]}}
+                    ]
+                }
+                with self.assertRaises(ProviderError):
+                    GeminiTranslationProvider._parse_lines(data, expected=3)
 
 
 if __name__ == "__main__":

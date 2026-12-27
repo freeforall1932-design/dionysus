@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -75,6 +76,34 @@ class TestBurn(unittest.TestCase):
             srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nx\n\n", encoding="utf-8")
             with self.assertRaises(ProviderError):
                 burn_subtitles(Path(td) / "nope.mp4", srt, Path(td) / "o.mp4")
+
+    def test_style_allowlist_rejects_filter_injection_before_ffmpeg(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            video = Path(td) / "v.mp4"
+            srt = Path(td) / "s.srt"
+            video.write_bytes(b"video")
+            srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nx\n\n", encoding="utf-8")
+            with patch("app.media.find_ffmpeg", return_value="/fake/ffmpeg"), patch("subprocess.run") as run:
+                with self.assertRaises(ProviderError):
+                    burn_subtitles(video, srt, Path(td) / "o.mp4", style="FontSize=24':vflip")
+                run.assert_not_called()
+
+    def test_valid_style_reaches_ffmpeg_as_one_filter_argument(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            video = Path(td) / "v.mp4"
+            srt = Path(td) / "s.srt"
+            out = Path(td) / "o.mp4"
+            video.write_bytes(b"video")
+            srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nx\n\n", encoding="utf-8")
+
+            def fake_run(cmd, **kwargs):
+                out.write_bytes(b"encoded")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            with patch("app.media.find_ffmpeg", return_value="/fake/ffmpeg"), patch("subprocess.run", side_effect=fake_run) as run:
+                burn_subtitles(video, srt, out, style="FontSize=24,OutlineColour=&H000000&")
+                command = run.call_args.args[0]
+                self.assertIn("force_style='FontSize=24,OutlineColour=&H000000&'", command[command.index("-vf") + 1])
 
 
 if __name__ == "__main__":

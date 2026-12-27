@@ -48,7 +48,7 @@ python -m unittest discover -s tests -v
 | Provider | When |
 |---|---|
 | `mock` | Default. Offline; copies/placeholder English so UI and export can be tested without keys |
-| `gemini` | Optional. Uses `GEMINI_API_KEY` env var or Settings dialog. **Not wired to a live model call in this spike** — stub raises a clear error until M0 verifies model IDs |
+| `gemini` | Optional. Uses `GEMINI_API_KEY` env var or Settings dialog and makes a live `generateContent` request. The default model can be overridden with `GEMINI_MODEL`; offline tests use an injected transport and do not contact Google. Free-tier use is restricted to public/YouTube media. |
 
 Settings → API key is stored in `~/.foreign-dub-foundation/settings.json` (gitignored by habit; never commit real keys).
 
@@ -58,7 +58,7 @@ Settings → API key is stored in `~/.foreign-dub-foundation/settings.json` (git
 - [x] Bilingual table: source + editable English
 - [x] Export English SRT/VTT without rewriting timestamps
 - [x] Mock path needs no network / no API key
-- [ ] Real Gemini translate after M0 research gate
+- [ ] Live Gemini translation verified with a real API key (implementation and offline transport tests are present; no live call was made in this test run)
 - [ ] Video → subtitles, live audio, dub mix (later milestones)
 
 ## CI

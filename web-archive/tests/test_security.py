@@ -13,6 +13,7 @@ import unittest
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -358,6 +359,19 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.create_server("0.0.0.0", 0)
 
+    def test_loopback_rejects_untrusted_host_and_cross_origin_requests(self):
+        port = self.start_http()
+        for headers in (
+            {"Host": "evil.example"},
+            {"Origin": "http://evil.example"},
+            {"Host": "evil.example", "Origin": "http://evil.example"},
+        ):
+            with self.subTest(headers=headers):
+                status, _ = self.request(port, "GET", "/api/status", headers=headers)
+                self.assertEqual(status, 403)
+        status, _ = self.request(port, "GET", "/api/status")
+        self.assertEqual(status, 200)
+
     # --- malformed input must answer 400, never drop the connection ---------
 
     def test_malformed_numeric_options_answer_400(self):
@@ -457,6 +471,37 @@ class ArchiveTests(unittest.TestCase):
         manager = crawler.CrawlManager(max_workers=1)
         with self.assertRaises(ValueError):
             manager._fetch("http://127.0.0.1:9/")
+
+    def test_external_engines_require_explicit_private_opt_in(self):
+        previous = crawler.ALLOW_PRIVATE
+        crawler.ALLOW_PRIVATE = False
+        manager = crawler.CrawlManager(max_workers=1)
+        self.addCleanup(manager._executor.shutdown, wait=True)
+        try:
+            for options in (
+                {"engine": "wget"},
+                {"engine": "python", "use_ytdlp": True},
+            ):
+                with self.subTest(options=options):
+                    with self.assertRaises(ValueError):
+                        manager.start_job("https://example.org/", options)
+            self.assertEqual(crawler.db_query("SELECT COUNT(*) AS n FROM jobs")[0]["n"], 0)
+
+            # Direct worker calls must not bypass the job-submission guard.
+            with patch.object(crawler.shutil, "which", side_effect=AssertionError("wget was invoked")):
+                with self.assertRaises(ValueError):
+                    manager._run_wget_crawl(
+                        "unused", "https://example.org/", {},
+                        threading.Event(), threading.Event(),
+                    )
+            with patch.object(crawler, "find_ytdlp", side_effect=AssertionError("yt-dlp was invoked")):
+                with self.assertRaises(ValueError):
+                    manager._run_ytdlp("unused", "https://example.org/", self.root)
+
+            crawler.ALLOW_PRIVATE = True
+            crawler.ensure_external_fetch_allowed("wget", use_ytdlp=True)
+        finally:
+            crawler.ALLOW_PRIVATE = previous
 
     def test_status_reports_the_address_policy(self):
         port = self.start_http()

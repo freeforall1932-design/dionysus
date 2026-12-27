@@ -1,8 +1,11 @@
-"""Gemini text translation (live HTTP after M0 ACCEPT 2026-11-30).
+"""Optional Gemini subtitle-translation HTTP adapter (no network by default).
+
+Live subtitle translation and free-form assistant chat are separate paths;
+this adapter runs only for an explicitly selected, keyed subtitle provider.
+Live Translate, ASR, and speech-to-speech remain separate, unimplemented paths.
 
 Owner accepted free-tier data-use for **public/YouTube** media only.
 Default provider in the UI stays **mock**; flip Settings → Gemini + API key.
-
 Free tier: content may be used to improve Google products — do not send
 private media on free tier (see docs/m0-runbook.md).
 """
@@ -29,7 +32,8 @@ API_BASE = os.environ.get(
     "https://generativelanguage.googleapis.com/v1beta",
 )
 
-# Accept recorded 2026-11-30 — public/YouTube media on free tier only.
+# Recorded data-use decision only; this does not verify live model IDs/quotas.
+# Public/YouTube media on free tier only.
 M0_ACCEPTED = True
 
 
@@ -168,7 +172,11 @@ class GeminiTranslationProvider(TranslationProvider):
         # strip accidental "1." prefixes
         cleaned = []
         for ln in lines:
-            if ln[:2].rstrip(".").isdigit() and (". " in ln[:6] or ln[1] in ".)"):
+            # A one-character line is valid model output (or malformed output),
+            # but it must not be indexed as though it had a numeric prefix.
+            if len(ln) >= 2 and ln[:2].rstrip(".").isdigit() and (
+                ". " in ln[:6] or ln[1] in ".)"
+            ):
                 ln = ln.split(". ", 1)[-1] if ". " in ln[:6] else ln[2:].lstrip("). ")
             cleaned.append(ln)
         lines = cleaned

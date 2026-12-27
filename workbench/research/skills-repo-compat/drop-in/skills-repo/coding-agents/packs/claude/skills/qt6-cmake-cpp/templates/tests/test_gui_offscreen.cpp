@@ -25,11 +25,13 @@
 //   T7 streaming          — output appears while the child is still running
 //   T8 cancel             — the child is killed, the previous output survives
 //   T9 timeout            — the watchdog terminates the child, nothing promotes
+//   T10 reap/restart      — a live child stays locked and a restart is isolated
 
 #include <QApplication>
 #include <QByteArray>
 #include <QDialog>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QEventLoop>
 #include <QFile>
 #include <QLabel>
@@ -85,6 +87,14 @@ bool waitUntil(const std::function<bool()>& pred, int deadlineMs = 5000) {
     QApplication::processEvents(QEventLoop::AllEvents, 50);
   }
   return pred();
+}
+
+// A fresh run schedules the previous process and timers for deferred deletion.
+// Flush those events before using objectName lookups, otherwise findChild can
+// return an old, stopped object instead of the run currently being tested.
+void flushDeferredDeletes() {
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  QApplication::processEvents();
 }
 
 // Find a child by objectName or fail loudly (returns nullptr after a FAIL line).
@@ -386,6 +396,85 @@ int main(int argc, char* argv[]) {
     CHECK(!QFile::exists(target));
     CHECK(!QFile::exists(target + QStringLiteral(".partial")));
     window.setWatchdogMs(30000);
+  }
+
+  block("T10", "a live reap cannot unlock a run or corrupt an immediate restart");
+  {
+    const QString target = fixtures + QStringLiteral("/stale-reap.out");
+    QFile::remove(target);
+    engine->setText(fakeEnginePath("fake_engine_slow"));
+    input->setText(inputFixture);
+    output->setText(target);
+    status->setText(QStringLiteral("Ready."));
+    outcome = app::ui::MainWindow::Outcome::None;
+    window.onRunClicked();
+    flushDeferredDeletes();
+
+    QProcess* firstRun = window.findChild<QProcess*>(QStringLiteral("engineProcess"));
+    QTimer* watchdog = window.findChild<QTimer*>(QStringLiteral("watchdog"));
+    QTimer* killGrace = window.findChild<QTimer*>(QStringLiteral("killGraceTimer"));
+    QTimer* reap = window.findChild<QTimer*>(QStringLiteral("reapTimer"));
+    CHECK(firstRun != nullptr);
+    CHECK(watchdog != nullptr);
+    CHECK(killGrace != nullptr);
+    CHECK(reap != nullptr);
+    if (!firstRun || !watchdog || !killGrace || !reap) return 1;
+    CHECK(waitUntil([&] {
+                    return firstRun && firstRun->state() == QProcess::Running;
+                  },
+                  5000));
+    CHECK(firstRun != nullptr);
+    // Fire the real reap handler while the child is alive. This deterministic
+    // setup avoids relying on SIGTERM/Windows TerminateProcess timing. A live
+    // child must keep the run locked after the timeout is reported.
+    watchdog->stop();
+    killGrace->stop();
+    reap->start(0);
+    CHECK(waitUntil([&] {
+                    return outcome == app::ui::MainWindow::Outcome::TimedOut;
+                  },
+                  5000));
+    QApplication::processEvents();
+    CHECK(!runButton->isEnabled());
+    CHECK(cancelButton->isEnabled());
+    const int reportsWhileLive = reports;
+
+    // The old reap timer can be delivered after the slow child exits. It must
+    // not start a second run or overwrite the next run's result.
+    window.onCancelClicked();
+    CHECK(waitUntil([&] { return runButton->isEnabled(); }, 10000));
+    CHECK_EQ(reports, reportsWhileLive);
+
+    engine->setText(fakeEnginePath("fake_engine_ok"));
+    output->setText(target);
+    outcome = app::ui::MainWindow::Outcome::None;
+    const int beforeRestart = reports;
+    window.onRunClicked();
+    flushDeferredDeletes();
+    QProcess* secondRun = nullptr;
+    // Select the replacement by its live state and public object name rather
+    // than assuming child order or that deleteLater has already run.
+    CHECK(waitUntil([&] {
+                    const auto processes = window.findChildren<QProcess*>();
+                    for (QProcess* candidate : processes) {
+                      if (candidate->objectName() == QStringLiteral("engineProcess") &&
+                          candidate->state() == QProcess::Running) {
+                        secondRun = candidate;
+                        return true;
+                      }
+                    }
+                    return false;
+                  },
+                  5000));
+    CHECK(secondRun != nullptr);
+    if (!secondRun) return 1;
+    CHECK(secondRun->objectName() == QStringLiteral("engineProcess"));
+    CHECK(waitUntil([&] { return outcome != app::ui::MainWindow::Outcome::None; }, 10000));
+    CHECK_EQ(reports, beforeRestart + 1);
+    CHECK(outcome == app::ui::MainWindow::Outcome::Succeeded);
+    CHECK(QFile::exists(target));
+    CHECK(waitUntil([&] { return runButton->isEnabled(); }, 10000));
+    QFile::remove(target);
   }
 
   std::fprintf(stderr, "== SUMMARY %d blocks, %d checks, %d failures\n", g_blocks, g_checks, g_fails);

@@ -147,8 +147,20 @@ def record_to_dict(m: mx.Magnet, bare: bool, strip: bool, hints: bool = False) -
     }
 
 
-def process(files: list[dict], paths: list[str], options: dict) -> dict:
-    """Run the same pipeline the CLI runs, over uploaded bytes and/or disk paths."""
+def process(
+    files: list[dict],
+    paths: list[str],
+    options: dict,
+    *,
+    allowed_path_roots: list[str] | tuple[str, ...] | None = None,
+) -> dict:
+    """Run the same pipeline the CLI runs, over uploaded bytes and/or disk paths.
+
+    When ``allowed_path_roots`` is supplied, every expanded filesystem entry is
+    resolved and checked before it is stated or opened. This is required for
+    directory walks: validating only the original directory is insufficient
+    when it contains a symlink to an outside file.
+    """
     if not isinstance(files, list) or not isinstance(paths, list) or not isinstance(options, dict):
         raise ValueError("files and paths must be lists; options must be an object")
     if len(files) > MAX_FILES or len(paths) > MAX_PATHS:
@@ -248,8 +260,14 @@ def process(files: list[dict], paths: list[str], options: dict) -> dict:
     if cap is not None and cap < 0:
         raise ValueError("max_file_size cannot be negative")
 
+    path_validator = None
+    if allowed_path_roots is not None:
+        path_validator = lambda path: validate_allowed_path(path, allowed_path_roots)
+
     for path in paths:
-        for expanded in mx.collect_paths([path], only_ext, cap):
+        for expanded in mx.collect_paths(
+            [path], only_ext, cap, path_validator=path_validator
+        ):
             if expanded == "-":
                 continue
             try:
@@ -551,7 +569,52 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("empty or oversized request")
         return json.loads(self.rfile.read(length).decode("utf-8"))
 
+    def _check_request_headers(self) -> bool:
+        """Fail closed on untrusted Host and cross-origin browser requests."""
+        host_header = self.headers.get("Host", "")
+        try:
+            host = urllib.parse.urlparse("//" + host_header)
+            host_name = host.hostname
+            if (
+                not host_header
+                or not host_name
+                or host.username
+                or host.password
+                or host.path
+                or host.query
+                or host.fragment
+                or host.port is not None and not 1 <= host.port <= 65535
+            ):
+                raise ValueError("invalid Host header")
+        except (ValueError, UnicodeError):
+            self._json(403, {"error": "Invalid Host header"})
+            return False
+
+        if getattr(self.server, "loopback", True) and not _loopback_host(host_name):
+            self._json(403, {"error": "Untrusted Host header"})
+            return False
+
+        origin = self.headers.get("Origin")
+        if origin:
+            try:
+                parsed_origin = urllib.parse.urlparse(origin)
+                valid_origin = (
+                    parsed_origin.scheme in ("http", "https")
+                    and bool(parsed_origin.netloc)
+                    and not parsed_origin.query
+                    and not parsed_origin.fragment
+                    and parsed_origin.path in ("", "/")
+                )
+            except ValueError:
+                valid_origin = False
+            if not valid_origin or parsed_origin.netloc.lower() != host_header.lower():
+                self._json(403, {"error": "Cross-origin request refused"})
+                return False
+        return True
+
     def _check_auth(self) -> bool:
+        if not self._check_request_headers():
+            return False
         if urllib.parse.urlparse(self.path).path in ("/", "/index.html", "/healthz"):
             return True
         if not getattr(self.server, "require_auth", False):
@@ -636,6 +699,9 @@ class Handler(BaseHTTPRequestHandler):
                         payload.get("files", []),
                         payload.get("paths", []),
                         payload.get("options", {}),
+                        allowed_path_roots=getattr(
+                            self.server, "allowed_path_roots", [HERE]
+                        ),
                     ),
                 )
             elif path == "/api/add":
@@ -674,6 +740,7 @@ def create_server(
     server = ThreadingHTTPServer((host, port), Handler)
     server.require_auth = require_auth
     server.api_token = token
+    server.loopback = _loopback_host(host)
     if allowed_path_roots is None:
         raw_roots = os.environ.get("MAGNET_ALLOWED_PATHS", "")
         allowed_path_roots = raw_roots.split(os.pathsep) if raw_roots else [HERE]

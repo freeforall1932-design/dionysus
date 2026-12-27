@@ -14,9 +14,11 @@
  */
 
 import type { CapturedPage, CaptureSource } from "../types/contracts";
+import { readResponseBytes } from "./network";
 
 const MAX_CANVAS_EDGE = 12000;
 const MAX_CANVAS_AREA = 40_000_000; // ~40 MP; beyond this WebView canvases fail to allocate
+const MAX_RASTER_BYTES = 32 * 1024 * 1024;
 
 export interface CaptureOptions {
   /** Keep interleaved RGBA in the result (for a pure-JS PDF encoder). */
@@ -144,7 +146,12 @@ export async function capturePage(
     try {
       const response = await fetch(src, { credentials: "same-origin" });
       if (response.ok) {
-        const blob = await response.blob();
+        // Do not let a malicious or broken image endpoint buffer an arbitrary
+        // response in memory. The live element remains a fallback on failure.
+        const bytes = await readResponseBytes(response, MAX_RASTER_BYTES);
+        const blob = new Blob([bytes as unknown as BlobPart], {
+          type: response.headers?.get?.("content-type") || "application/octet-stream",
+        });
         if (typeof createImageBitmap === "function") {
           bitmap = await createImageBitmap(blob);
           context.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
