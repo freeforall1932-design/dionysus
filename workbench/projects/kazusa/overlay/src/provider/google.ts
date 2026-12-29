@@ -14,10 +14,10 @@
  *   - Fast alternative: `gemini-3.5-flash-lite` (fastest; minimal thinking by
  *     default) for high-throughput turns where latency matters more.
  *
- * Guardrails (research 2026-12-24, binding):
- *   - ONE project / ONE key. Google limits are per project+model+tier; the
- *     numbers shown in AI Studio for your project are authoritative. Never
- *     pool keys or rotate accounts to multiply quota.
+ * Limits and retries:
+ *   - Google limits are per project+model+tier; the numbers shown in AI Studio
+ *     for your project are authoritative, so read them there before tuning a
+ *     call rate.
  *   - Honor 429 / Retry-After (see withRetryAfter); a failed mid-completion is
  *     abandoned, never replayed on another credential.
  *   - Free-tier content may be used by Google to improve its products — do

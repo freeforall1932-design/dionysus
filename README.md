@@ -100,7 +100,14 @@ python3 skills/validate_skills.py --quiet
 python3 skills/validate_skills.py --root . --layout portable --quiet
 python3 -m unittest -v test_package_dropins
 python3 package_dropins.py
+python3 workbench/tools/project-scaffold/scaffold.py audit
 ```
+
+The last command re-checks what every provisioned unit promised: an
+`index.json` entry, a triage row, the README sections it declared, and the
+checks recorded in its `provision.json` (`audit --run` executes them). New units
+are created with `scaffold.py new`, which writes all of that in one transaction
+and restores every file if the gate fails.
 
 The first command checks workbench compatibility; portable mode checks an
 independent skills installation. Packaging verifies every archived byte after

@@ -8,17 +8,21 @@
 > state), plus two virtual keys (customer-service + 400-entity NPC simulation)
 > and cross-provider fallback.
 >
-> **Status (2026-12-25):** the deploy bundle and a constraint linter are built
-> and tested here. `deploy/` holds the three files the VM needs; `tools/` holds
-> a linter that checks the bundle against every hard rule in the source
-> documents; `tests/` holds 56 tests, all passing offline. **Not deployed** —
-> no Oracle VM, no Docker daemon, no provider keys, no LiteLLM process has run.
+> **Status (2026-12-29):** the deploy bundle, a constraint linter and a rotation
+> build are built and tested here. `deploy/` holds the three files the VM needs
+> plus the rotation plan and the config generated from it; `tools/` holds the
+> linter and the rotation builder; `tests/` holds 107 tests, all passing offline.
+> **Not deployed** — no Oracle VM, no Docker daemon, no provider keys, no LiteLLM
+> process, no provider call has run here.
 
 ## Open this when
 
 - Deploying or reviewing the LiteLLM gateway itself
 - Deciding the image pin, the Redis split, the virtual-key tiers, or the budgets
 - Checking a change to `deploy/` against the owner's constraints
+- Changing which key or provider serves a model when one is rate-limited — the
+  rotation plan, the generated config, the rpm/tpm budgets, or the deploy runbook
+  in [docs/ROTATION.md](docs/ROTATION.md)
 - Settling the Odysseus boundary described in [MIGRATION.md](MIGRATION.md)
 
 ## Skip when
@@ -40,6 +44,10 @@ fenced blocks in the source Markdown:
 
 To deploy, copy `deploy/` to the VM, `cp .env.example .env`, fill in real
 secrets, and `docker compose up -d`.
+
+`deploy/` also holds `rotation_plan.json` and the config generated from it, which
+are **this project's own** files rather than quotes from the source document —
+see [Rotation](#rotation).
 
 ## The constraint linter
 
@@ -75,6 +83,63 @@ The rules it enforces, and where each comes from:
 | combined Gemini-backed virtual-key RPM ≤ the shared 60 RPM tier | source §6 |
 | every `${VAR}` in the compose file is defined in `.env.example` | source §3 |
 | `.env.example` carries placeholders, never a real secret | source §3 |
+| a model's `api_key` is an `os.environ/NAME` reference, never a literal | source §3; handoff constraints §1 |
+| the committed rotation config is exactly what the plan renders | this project (drift is the failure mode) |
+| every step names at least one credential, and every name is an environment variable | this project (a plan must not carry a secret) |
+| every lane with two steps has a fallback | this project (or the second provider is unreachable) |
+| every rotation deployment declares `tpm`, and no key is asked for more rpm/tpm than its `limits` ceiling | this project (the provider answers 429) |
+| `num_retries` reaches every key in the largest pool | this project (or rotation stops before the sibling key) |
+| `drop_params: true` and a positive `request_timeout` | this project (400s and hangs) |
+
+## Rotation
+
+`deploy/rotation_plan.json` is the source of truth. Each lane names a public model
+name, carries its rpm/tpm budget per key, and lists its steps in order; each step
+names a provider, a model and a **pool of environment-variable names**.
+`projects/litellm-gateway/tools/build_rotation.py` validates the plan and renders
+`deploy/litellm_config.rotation.yaml`, which is committed and drift-checked, so the
+deployable config can never quietly disagree with its plan.
+
+**When a key hits its limit, the request keeps going.** Every key in a step is
+rendered as its own deployment *under the same model name*, so LiteLLM treats them
+as one group: a 429 is retried on a sibling key, the key that failed is benched for
+`cooldown_time`, and only when the whole pool is out does the lane fall through to
+its next provider. That is the same shape as the Odysseus/Hermes key pool
+(`src/key_pool.py` in that repo), expressed as deployments and router settings
+instead of a Python router.
+
+| Rotation | Expressed by | What the router does |
+|---|---|---|
+| Key | several `keys` in one step | retries across the pool, benches the failing key, keeps the same model name answering |
+| Provider | several steps in one lane | the fallback chain moves to the next provider once the pool is out or cooling down |
+
+Budgets are declared, not discovered. Each lane carries `rpm` and `tpm` per key;
+the `limits` block holds each provider's ceiling per credential. The builder
+refuses a plan whose declared load on a single key would cross that ceiling, so an
+over-quota config fails at build time instead of as a 429 in production, and at
+runtime `enforce_model_rate_limits` makes the proxy answer 429 before the provider
+call. `request_timeout` and `drop_params: true` cover the other common provider
+errors (hangs, unsupported parameters); the gaps that remain — context window,
+content policy, a credential missing at boot — are listed in
+[docs/ROTATION.md](docs/ROTATION.md).
+
+| File | What it is |
+|---|---|
+| `deploy/rotation_plan.json` | Policy + limits + lanes + key pools. Environment-variable names only, never keys |
+| `projects/litellm-gateway/tools/build_rotation.py` | Validates the plan, renders the config, `--check` for drift |
+| `deploy/litellm_config.rotation.yaml` | **Generated.** Committed for review; never hand-edited |
+| `projects/litellm-gateway/tools/gateway_rules.py` | Retired slugs and key-reference rules both tools share |
+
+```sh
+python3 tools/build_rotation.py            # regenerate from the plan
+python3 tools/build_rotation.py --check    # fail when the file has drifted (CI runs this)
+python3 tools/lint_gateway.py              # plan + generated config, 0 errors expected
+```
+
+Deploy steps, the RPM/TPM arithmetic (60 RPM / 250 000 TPM on the first Gemini
+key), how to add a key or a provider, how to retire a credential without touching
+Git, and the honest limits (time-based cooldown, retry latency, no observed
+rotation) are in [docs/ROTATION.md](docs/ROTATION.md).
 
 ## The YAML reader
 
@@ -94,12 +159,20 @@ costs no accuracy.
 ```sh
 cd workbench/projects/litellm-gateway
 python3 -m unittest discover -s tests -q
+python3 tools/build_rotation.py --check
+python3 tools/lint_gateway.py
 ```
 
-56 tests: the reader's behaviour on fixtures, the shipped bundle passing every
-rule, and — for each rule — a negative test that breaks it and asserts the
-expected finding. A linter that cannot fail is not a linter, so every check
-has a test proving it fires.
+121 tests: the reader's behaviour on fixtures; the shipped bundle passing every
+rule; for each rule — including the rotation and quota rules — a negative test that
+breaks it and asserts the expected finding; the rotation builder's refusals
+(literal key material, retired slug, a step with no keys, a lane with no tpm, a key
+over its ceiling, too few retries for the pool, provider/model disagreement, a
+shared terminal whose lanes disagree) and its command-line contract; the key-pool
+expansion (one deployment per key, all under one model name, each with rpm and
+tpm); and the reproducibility proof that the committed rotation config is exactly
+its plan's render. A linter that cannot fail is not a linter, and a generated file
+that is not reproducible is a file the next edit will contradict.
 
 These run in the `skills-gate` CI workflow.
 
@@ -140,6 +213,16 @@ Two things to settle during that migration, detailed in
 
 - **No deployment ran.** No Oracle VM, no Docker daemon, no `docker compose
   up`, no LiteLLM process, no `/health/readiness` response, no `/key/generate`.
+- **No rotation was observed.** Pool retry, fallback, cooldown, the 429
+  pre-check and `drop_params` are LiteLLM's documented behaviour at the pinned
+  image, read from the source document and the project's config shape — not
+  measurements. Step 7 of [docs/ROTATION.md](docs/ROTATION.md) is the missing
+  evidence: until one request is seen moving to a sibling key and then to the next
+  provider, "rotation works" is a reading, not a fact.
+- **The rpm/tpm ceilings are declared, not read from the provider.** They encode
+  the owner's reading of the tier; the AI Studio dashboard stays authoritative,
+  and a provider that counts tokens differently can still answer 429 slightly
+  before the declared budget is spent.
 - **No provider call.** No Gemini or OpenAI request, no quota check, no
   billing check. The RPM arithmetic is checked against the *declared* tier in
   the source document, not a live quota.

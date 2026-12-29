@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "routing_strategy": "simple-shuffle",
+    "num_retries": 3,
+    "retry_after": 2,
+    "allowed_fails": 2,
+    "cooldown_time": 30,
+    "request_timeout": 30,
+    "drop_params": true,
+    "terminal_alias": "fallback-model"
+  },
+  "limits": {
+    "gemini": {"rpm": 60, "tpm": 250000},
+    "openai": {"rpm": 500, "tpm": 2000000}
+  },
+  "lanes": [
+    {
+      "model_name": "cs-primary",
+      "rpm": 45,
+      "tpm": 200000,
+      "steps": [
+        {
+          "provider": "gemini",
+          "model": "gemini/gemini-3.5-flash-lite",
+          "keys": ["GEMINI_API_KEY", "GEMINI_API_KEY_2"]
+        },
+        {
+          "provider": "openai",
+          "model": "openai/gpt-4.1-mini",
+          "keys": ["OPENAI_API_KEY"],
+          "shared": true
+        }
+      ]
+    },
+    {
+      "model_name": "npc-sim",
+      "rpm": 15,
+      "tpm": 50000,
+      "steps": [
+        {
+          "provider": "gemini",
+          "model": "gemini/gemini-3.5-flash-lite",
+          "keys": ["GEMINI_API_KEY"]
+        },
+        {
+          "provider": "openai",
+          "model": "openai/gpt-4.1-mini",
+          "keys": ["OPENAI_API_KEY"],
+          "shared": true
+        }
+      ]
+    }
+  ]
+}

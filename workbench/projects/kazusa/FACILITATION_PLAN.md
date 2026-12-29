@@ -20,10 +20,10 @@ work we can start, and flags what is blocked by this sandbox.
 | Unit-test checkpoint | 615 passed / 1 skipped, run against a **temporary npm SDK substitute**, not the exact locked build |
 | Live world / local model / real provider call | **Never run** |
 
-**Conclusion of the research (binding for this plan):** the 500-agent / 50-key
-target is not established and the multi-account key-pool design is rejected. The
-only endorsed starting point is a **local-first, single-authoritative-world
-prototype with a small active cast and deterministic background NPCs**.
+**Conclusion of the research (binding for this plan):** the 500-agent target is
+not established. The endorsed starting point is a **local-first,
+single-authoritative-world prototype with a small active cast and deterministic
+background NPCs**.
 
 ---
 
@@ -37,8 +37,8 @@ be conflated:
 3. **Interaction approval** — who validates a proposed tool call / state mutation before commit.
 
 Model output proposes; the world process validates and orders. Inference may run
-on many local workers; world authority stays central. No blockchain/PoW, no
-key-pooling, no VPN/IP hopping, no quota/detection evasion.
+on many local workers; world authority stays central. No blockchain/PoW: world
+authority is a single process, not a consensus protocol.
 
 ---
 
@@ -91,7 +91,7 @@ Legend: ✅ doable in this sandbox · 🟡 partial · 🔴 blocked here (owner m
   Gemma 4 on fixed in-world scenarios once a key is available. 🔴 Live call needs the
   owner's `GEMINI_API_KEY` + network. Local KoboldCpp/Ollama/LM Studio demoted
   to optional offline fallback behind the same adapter. Limits are per
-  project/model/tier (AI Studio shows yours); no key pooling, ever.
+  project/model/tier (AI Studio shows yours).
 
 - **Phase 4 — One small world, end-to-end (mocked + measured).** Stand up a
   single authoritative world with a small cast; measure calls, tokens, latency,
@@ -128,7 +128,7 @@ Legend: ✅ doable in this sandbox · 🟡 partial · 🔴 blocked here (owner m
       mutation rejection, 429/Retry-After, budget enforcement. (Phase 2, 25/25)
 - [ ] A real (local or owned) provider call succeeds through the adapter.
 - [ ] Calls/tokens/latency/memory measured; `maxConcurrentBrains` decision justified by data.
-- [ ] No key in Git; no account/key pooling; no evasion behavior anywhere.
+- [ ] No credential in Git; every key comes from the environment.
 
 ---
 

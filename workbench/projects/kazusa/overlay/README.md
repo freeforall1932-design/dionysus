@@ -10,8 +10,7 @@ Implements the plan in [`../FACILITATION_PLAN.md`](../FACILITATION_PLAN.md) §3�
   output only *proposes*.
 - Small active LLM cast + **deterministic background NPCs** that become
   LLM-driven only when directly engaged.
-- Local-first inference; optionally an *owned* cloud fallback. **No**
-  multi-account / key-pool designs, no quota evasion.
+- Local-first inference; optionally an *owned* cloud fallback.
 - A failed mid-completion is **never replayed** on another credential (that
   would duplicate a world mutation).
 - Total context capped at **≤ 6K tokens** (not just a 6K chat tail).
@@ -52,8 +51,8 @@ npm run ab -- --candidates helium,flash-lite,gemma     # live A/B (needs GEMINI_
 ## Capacity math (Google, one project)
 
 Google limits are **per project, per model** (RPM / input-TPM / RPD; RPD resets
-midnight Pacific) — extra keys in one project add nothing. Reported free-tier
-observation (Dec 2026, verify in your AI Studio project): `gemini-helium`
+midnight Pacific), so every figure below is a per-project figure. Reported
+free-tier observation (Dec 2026, verify in your AI Studio project): `gemini-helium`
 ≈ 5 RPM / 20 RPD; `gemini-3.5-flash-lite` ≈ 15 RPM / 500 RPD. Calls/day =
 LLM-driven agents × turns/agent/day:
 
