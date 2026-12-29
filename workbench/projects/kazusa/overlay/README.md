@@ -44,7 +44,9 @@ and injected fetch/sleep).
 ```sh
 npm install
 npm run typecheck   # tsc --noEmit
-npm test            # vitest run — 28 tests, 7 files
+npm test            # vitest run — 33 tests, 8 files
+npm run ab -- --mock                                   # offline A/B harness demo
+npm run ab -- --candidates helium,flash-lite,gemma     # live A/B (needs GEMINI_API_KEY)
 ```
 
 ## Capacity math (Google, one project)

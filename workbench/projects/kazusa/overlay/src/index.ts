@@ -16,3 +16,6 @@ export * from "./attention/policy.ts";
 export * from "./clock/dilation.ts";
 export * from "./context/budget.ts";
 export * from "./world/validation.ts";
+export * from "./benchmark/scenarios.ts";
+export * from "./benchmark/score.ts";
+export * from "./benchmark/harness.ts";

@@ -127,6 +127,7 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
         messages: req.messages,
         max_tokens: req.maxTokens,
         temperature: req.temperature,
+        reasoning_effort: req.reasoningEffort,
       }),
     });
     if (res.status === 429) {

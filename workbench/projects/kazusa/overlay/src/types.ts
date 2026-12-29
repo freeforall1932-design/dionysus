@@ -100,6 +100,13 @@ export interface ChatCompletionRequest {
   readonly messages: readonly ChatMessageRole[];
   readonly maxTokens?: number;
   readonly temperature?: number;
+  /**
+   * Provider reasoning/thinking effort hint (e.g. Google's OpenAI-compatible
+   * `reasoning_effort`: "minimal" | "low" | "medium" | "high" | "xhigh").
+   * Omitted = provider default. For simulation turns, lower is usually
+   * faster/cheaper; Helium defaults to high, which is slow for chat.
+   */
+  readonly reasoningEffort?: string;
 }
 
 export interface ChatCompletion {

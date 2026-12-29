@@ -86,7 +86,9 @@ Legend: ✅ doable in this sandbox · 🟡 partial · 🔴 blocked here (owner m
   demo (Gemma 4 31B via OpenRouter/OpenRP). Primary inference is therefore
   **one owned Google AI Studio project (free tier), model `gemini-helium`**,
   via Google's OpenAI-compatible endpoint — preset implemented + mock-tested in
-  `overlay/src/provider/google.ts` (28/28 tests). 🔴 Live call needs the
+  `overlay/src/provider/google.ts` (33/33 tests), plus an A/B prompt harness
+  (`overlay/src/benchmark/`, `npm run ab`) to compare Helium / Flash-Lite /
+  Gemma 4 on fixed in-world scenarios once a key is available. 🔴 Live call needs the
   owner's `GEMINI_API_KEY` + network. Local KoboldCpp/Ollama/LM Studio demoted
   to optional offline fallback behind the same adapter. Limits are per
   project/model/tier (AI Studio shows yours); no key pooling, ever.
