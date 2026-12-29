@@ -7,7 +7,7 @@
   "required_sections": [
     "Open this when",
     "Skip when",
-    "Provider rotation",
+    "Rotation",
     "Tests",
     "Not verifiable here"
   ],

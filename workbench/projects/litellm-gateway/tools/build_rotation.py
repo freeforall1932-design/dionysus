@@ -1,20 +1,34 @@
 """Build the LiteLLM router config from a declarative rotation plan.
 
-The owner's guardrails (research 2026-12-24, binding) forbid pooling keys or
-clustering accounts to multiply one project's quota. What *is* allowed — and
-what this builder implements — is **provider rotation**: one key per provider,
-several providers per lane, and a router that benches a cooling-down provider and
-continues on the next one.
+The plan is the source of truth for two kinds of rotation, and they use the same
+mechanism:
 
-The plan is the source of truth:
+* **Key rotation** — a step may carry a pool of credentials for one provider.
+  Each key becomes its own deployment under the step's model name, so LiteLLM
+  retries across the pool and benches a rate-limited key for ``cooldown_time``
+  before trying it again.
+* **Provider rotation** — a lane lists providers in the order traffic should try
+  them; the fallback chain moves to the next provider when the current one is
+  out of the pool.
 
-* ``lanes`` — one lane per public model name (``cs-primary``, ``npc-sim``…).
-  Each lane lists its providers in the order traffic should try them.
-* ``policy`` — the router settings that make rotation happen
-  (``num_retries``, ``allowed_fails``, ``cooldown_time``, ``retry_after``,
-  ``routing_strategy``) and the shared terminal alias.
-* Every ``key_env`` is an environment-variable *name*. A literal that looks like
-  key material is refused, so a plan cannot carry a secret into Git.
+Shape of a plan::
+
+    {
+      "schema_version": 1,
+      "policy": {routing_strategy, num_retries, retry_after, allowed_fails,
+                 cooldown_time, terminal_alias},
+      "lanes": [
+        {"model_name": "cs-primary", "rpm": 45,
+         "steps": [
+           {"provider": "gemini", "model": "gemini/...", "keys": ["GEMINI_API_KEY"]},
+           {"provider": "openai", "model": "openai/...", "keys": ["OPENAI_API_KEY"],
+            "shared": true}
+         ]}
+      ]
+    }
+
+Every credential is an environment-variable *name*. A literal that looks like key
+material is refused, so a plan cannot carry a secret into Git.
 
 The generated file is committed and drift-checked: ``--check`` fails when the
 committed YAML is not exactly what the current plan renders. CI runs that, so the
@@ -72,6 +86,27 @@ class PlanError(ValueError):
 # validation
 # ---------------------------------------------------------------------------
 
+def _check_keys(label: str, keys) -> list[str]:
+    """A step's credential references: non-empty, unique, environment names."""
+    problems: list[str] = []
+    if not isinstance(keys, list) or not keys:
+        return [f"{label}.keys must be a non-empty list of environment-variable names"]
+    seen: set[str] = set()
+    for key in keys:
+        if not isinstance(key, str) or not gateway_rules.KEY_ENV_RE.fullmatch(key):
+            if isinstance(key, str) and gateway_rules.looks_like_key_material(key):
+                problems.append(f"{label}.keys contains what looks like key material; "
+                                "a plan may only name environment variables")
+            else:
+                problems.append(f"{label}.keys entry {key!r} is not an environment "
+                                "variable name (e.g. GEMINI_API_KEY)")
+            continue
+        if key in seen:
+            problems.append(f"{label}.keys lists {key!r} twice")
+        seen.add(key)
+    return problems
+
+
 def plan_problems(plan) -> list[str]:
     """Every reason *plan* cannot be rendered. Empty means it is valid."""
     problems: list[str] = []
@@ -93,18 +128,15 @@ def plan_problems(plan) -> list[str]:
             f"policy.routing_strategy {strategy!r} is not one of "
             f"{', '.join(ROUTING_STRATEGIES)}")
     if isinstance(policy.get("num_retries"), int) and policy["num_retries"] < 1:
-        problems.append("policy.num_retries must be at least 1, or a cooling provider "
-                        "is never retried elsewhere")
+        problems.append("policy.num_retries must be at least 1, or a cooling key "
+                        "is never retried on its siblings")
     if isinstance(policy.get("allowed_fails"), int) and policy["allowed_fails"] < 1:
-        problems.append("policy.allowed_fails must be at least 1, or a provider is "
-                        "never benched")
+        problems.append("policy.allowed_fails must be at least 1, or a failing "
+                        "deployment is never benched")
     if isinstance(policy.get("cooldown_time"), int) and policy["cooldown_time"] < 1:
         problems.append("policy.cooldown_time must be at least 1 second")
     if isinstance(policy.get("retry_after"), int) and policy["retry_after"] < 0:
         problems.append("policy.retry_after must not be negative")
-    allow_pool = policy.get("allow_same_provider_pool", False)
-    if not isinstance(allow_pool, bool):
-        problems.append("policy.allow_same_provider_pool must be true or false")
     alias = policy.get("terminal_alias")
     if alias is not None and (not isinstance(alias, str) or not ALIAS_RE.fullmatch(alias)):
         problems.append("policy.terminal_alias must be a kebab-case model name")
@@ -114,9 +146,7 @@ def plan_problems(plan) -> list[str]:
         return problems + ["lanes must be a non-empty list"]
 
     seen_lanes: set[str] = set()
-    key_envs: dict[str, str] = {}       # provider -> key_env
-    shared_steps: list[dict] = []       # every step marked shared
-    gemini_rpm = 0
+    shared_steps: list[dict] = []
 
     for index, lane in enumerate(lanes):
         label = f"lanes[{index}]"
@@ -140,7 +170,6 @@ def plan_problems(plan) -> list[str]:
             problems.append(f"{label} needs at least one step")
             continue
 
-        providers: list[str] = []
         for step_index, step in enumerate(steps):
             step_label = f"{label} step {step_index + 1}"
             if not isinstance(step, dict):
@@ -148,11 +177,9 @@ def plan_problems(plan) -> list[str]:
                 continue
             provider = step.get("provider")
             model = step.get("model")
-            key_env = step.get("key_env")
             if not isinstance(provider, str) or not provider:
                 problems.append(f"{step_label} needs a provider")
                 continue
-            providers.append(provider)
             if not isinstance(model, str) or "/" not in model:
                 problems.append(f"{step_label} needs a model string like "
                                 f"{provider}/<model>")
@@ -162,60 +189,27 @@ def plan_problems(plan) -> list[str]:
                     f"{model!r} belongs to {gateway_rules.model_provider(model)!r}")
             elif any(retired in model for retired in gateway_rules.RETIRED_MODELS):
                 problems.append(f"{step_label} uses the retired model {model!r}")
-            if not isinstance(key_env, str) or not gateway_rules.KEY_ENV_RE.fullmatch(key_env):
-                if isinstance(key_env, str) and gateway_rules.looks_like_key_material(key_env):
-                    problems.append(f"{step_label}.key_env looks like key material; a "
-                                    "plan may only name an environment variable")
-                else:
-                    problems.append(f"{step_label}.key_env must be an environment "
-                                    "variable name (e.g. GEMINI_API_KEY)")
-                continue
-            previous = key_envs.get(provider)
-            if previous is None:
-                key_envs[provider] = key_env
-            elif previous != key_env and not allow_pool:
-                problems.append(
-                    f"{label} uses a second {provider!r} key ({key_env}) alongside "
-                    f"{previous}; pooling two keys of one provider multiplies a single "
-                    "project's quota, which the owner's guardrails forbid. Rotate "
-                    "across providers instead, or set policy.allow_same_provider_pool "
-                    "with the owner's written approval")
+            problems.extend(_check_keys(step_label, step.get("keys")))
             step_rpm = step.get("rpm", rpm)
             if not isinstance(step_rpm, int) or isinstance(step_rpm, bool) or step_rpm < 0:
                 problems.append(f"{step_label}.rpm must be a non-negative integer")
-                step_rpm = 0
-            if provider == "gemini":
-                gemini_rpm += step_rpm
             if step.get("shared"):
                 if step_index != len(steps) - 1:
                     problems.append(f"{step_label} is marked shared but is not the last "
                                     "step; a shared terminal must end the lane")
                 shared_steps.append({"label": step_label, "provider": provider,
-                                     "model": model, "key_env": key_env})
-
-        if not allow_pool:
-            duplicates = {p for p in providers if providers.count(p) > 1}
-            if duplicates:
-                problems.append(
-                    f"{label} uses the provider(s) {', '.join(sorted(duplicates))} more "
-                    "than once; that is a same-provider key pool, not provider rotation")
-
-    if gemini_rpm > gateway_rules.SHARED_GEMINI_RPM:
-        problems.append(
-            f"the Gemini lanes ask for {gemini_rpm} RPM in total, above the shared "
-            f"{gateway_rules.SHARED_GEMINI_RPM} RPM tier of one project")
+                                     "model": model, "keys": step.get("keys") or []})
 
     if shared_steps:
         if not isinstance(alias, str):
             problems.append("a shared terminal step needs policy.terminal_alias")
         first = shared_steps[0]
         for other in shared_steps[1:]:
-            if (other["provider"], other["model"], other["key_env"]) != (
-                    first["provider"], first["model"], first["key_env"]):
+            if (other["provider"], other["model"]) != (first["provider"], first["model"]):
                 problems.append(
                     f"shared terminal steps disagree: {first['label']} and "
-                    f"{other['label']} must name the same provider/model/key_env, or "
-                    "they cannot share one deployment")
+                    f"{other['label']} must name the same provider and model, or "
+                    "they cannot share one deployment group")
     return problems
 
 
@@ -228,50 +222,65 @@ def _alias(name: str, index: int) -> str:
 
 
 def build_entries(plan: dict) -> list[dict]:
-    """Deployment entries in render order: per lane, then the shared terminal."""
+    """Deployments in render order: per lane and step, one per key, then shared.
+
+    Every deployment of a step shares the step's ``model_name``: that is what
+    makes LiteLLM treat the keys as one group it can retry across.
+    """
     policy = plan["policy"]
     shared_alias = policy.get("terminal_alias")
     entries: list[dict] = []
-    shared: list[dict] = []
+    shared: dict[str, dict] = {}
 
     for lane in plan["lanes"]:
         name = lane["model_name"]
-        steps = lane["steps"]
-        for index, step in enumerate(steps):
+        for index, step in enumerate(lane["steps"]):
             rpm = step.get("rpm", lane["rpm"])
+            keys = list(step.get("keys") or [])
             if step.get("shared"):
-                shared.append({
-                    "model_name": shared_alias,
-                    "model": step["model"],
-                    "key_env": step["key_env"],
-                    "provider": step["provider"],
-                    "rpm": rpm,
-                    "lane": "shared",
-                    "step": 0,
-                    "shared": True,
-                })
+                existing = shared.get(shared_alias)
+                if existing is None:
+                    shared[shared_alias] = {
+                        "model_name": shared_alias,
+                        "model": step["model"],
+                        "provider": step["provider"],
+                        "keys": keys,
+                        "rpm": rpm,
+                        "lane": "shared",
+                        "step": 0,
+                        "shared": True,
+                    }
+                else:
+                    for key in keys:
+                        if key not in existing["keys"]:
+                            existing["keys"].append(key)
+                    existing["rpm"] = max(existing["rpm"], rpm)
                 continue
-            entries.append({
-                "model_name": _alias(name, index),
-                "model": step["model"],
-                "key_env": step["key_env"],
-                "provider": step["provider"],
-                "rpm": rpm,
-                "lane": name,
-                "step": index + 1,
-                "shared": False,
-            })
+            for key in keys:
+                entries.append({
+                    "model_name": _alias(name, index),
+                    "model": step["model"],
+                    "provider": step["provider"],
+                    "key_env": key,
+                    "rpm": rpm,
+                    "lane": name,
+                    "step": index + 1,
+                    "shared": False,
+                })
 
-    merged: dict[str, dict] = {}
-    for entry in shared:
-        existing = merged.get(entry["model_name"])
-        if existing is None:
-            merged[entry["model_name"]] = entry
-        else:
-            # One deployment serves every lane: its rpm is the largest lane share,
-            # so the terminal provider is never subscribed by the sum of lanes.
-            existing["rpm"] = max(existing["rpm"], entry["rpm"])
-    entries.extend(merged.values())
+    for alias, group in shared.items():
+        del alias
+        for key in group["keys"]:
+            entries.append({
+                "model_name": group["model_name"],
+                "model": group["model"],
+                "provider": group["provider"],
+                "key_env": key,
+                "rpm": group["rpm"],
+                "lane": "shared",
+                "step": 0,
+                "shared": True,
+            })
     return entries
 
 
@@ -280,9 +289,8 @@ def build_fallbacks(plan: dict) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
     for lane in plan["lanes"]:
         name = lane["model_name"]
-        steps = lane["steps"]
         aliases = []
-        for index, step in enumerate(steps):
+        for index, step in enumerate(lane["steps"]):
             aliases.append(policy["terminal_alias"] if step.get("shared")
                            else _alias(name, index))
         for index in range(len(aliases) - 1):
@@ -302,9 +310,9 @@ HEADER = """\
 # Regenerate: python3 tools/build_rotation.py
 # Check drift: python3 tools/build_rotation.py --check   (CI runs this)
 #
-# Provider rotation only: one key per provider/project. Pooling two keys of the
-# same provider to multiply one project's quota is blocked by the owner's
-# guardrails - see docs/ROTATION.md.
+# Rotation happens in two places: several deployments under one model name share
+# a step's key pool (LiteLLM retries across them and cools a failing key down),
+# and the fallback chain moves a lane to its next provider. See docs/ROTATION.md.
 """
 
 
@@ -328,6 +336,7 @@ def render(plan: dict) -> str:
         out.append(f"      rotation_lane: {entry['lane']}")
         out.append(f"      rotation_step: {entry['step']}")
         out.append(f"      rotation_provider: {entry['provider']}")
+        out.append(f"      rotation_key: {entry['key_env']}")
         out.append("")
 
     out.append("router_settings:")

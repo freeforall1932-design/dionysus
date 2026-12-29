@@ -3,9 +3,9 @@
 # Regenerate: python3 tools/build_rotation.py
 # Check drift: python3 tools/build_rotation.py --check   (CI runs this)
 #
-# Provider rotation only: one key per provider/project. Pooling two keys of the
-# same provider to multiply one project's quota is blocked by the owner's
-# guardrails - see docs/ROTATION.md.
+# Rotation happens in two places: several deployments under one model name share
+# a step's key pool (LiteLLM retries across them and cools a failing key down),
+# and the fallback chain moves a lane to its next provider. See docs/ROTATION.md.
 
 model_list:
   - model_name: cs-primary
@@ -17,6 +17,18 @@ model_list:
       rotation_lane: cs-primary
       rotation_step: 1
       rotation_provider: gemini
+      rotation_key: GEMINI_API_KEY
+
+  - model_name: cs-primary
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY_2
+      rpm: 45
+    model_info:
+      rotation_lane: cs-primary
+      rotation_step: 1
+      rotation_provider: gemini
+      rotation_key: GEMINI_API_KEY_2
 
   - model_name: npc-sim
     litellm_params:
@@ -27,6 +39,7 @@ model_list:
       rotation_lane: npc-sim
       rotation_step: 1
       rotation_provider: gemini
+      rotation_key: GEMINI_API_KEY
 
   - model_name: fallback-model
     litellm_params:
@@ -37,6 +50,7 @@ model_list:
       rotation_lane: shared
       rotation_step: 0
       rotation_provider: openai
+      rotation_key: OPENAI_API_KEY
 
 router_settings:
   routing_strategy: simple-shuffle

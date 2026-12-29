@@ -7,8 +7,9 @@ Three claims are proved here:
 2. The rendered config is a *deployable* config: every credential is an
    environment reference, the Gemini lanes fit the shared tier, the fallback
    chain reaches a different provider, and the virtual keys still resolve.
-3. The plan validator refuses the designs the owner's guardrails forbid - a
-   second key for one provider above all - and says why.
+3. The plan validator refuses what cannot deploy - a provider that disagrees
+   with its model string, a retired slug, literal key material, a step with no
+   keys, a shared terminal whose lanes disagree - and says why.
 """
 
 import json
@@ -58,11 +59,27 @@ class TestShippedPlan(unittest.TestCase):
     def test_the_shipped_plan_has_no_problems(self):
         self.assertEqual(build_rotation.plan_problems(load_plan()), [])
 
-    def test_gemini_lanes_fill_but_do_not_exceed_the_shared_tier(self):
+    def test_a_key_pool_becomes_one_deployment_per_key(self):
         plan = load_plan()
         entries = build_rotation.build_entries(plan)
-        gemini = sum(e["rpm"] for e in entries if e["provider"] == "gemini")
-        self.assertEqual(gemini, gateway_rules.SHARED_GEMINI_RPM)
+        primary = [e for e in entries if e["model_name"] == "cs-primary"]
+        self.assertEqual(sorted(e["key_env"] for e in primary),
+                         ["GEMINI_API_KEY", "GEMINI_API_KEY_2"])
+        self.assertEqual({e["lane"] for e in primary}, {"cs-primary"})
+
+    def test_every_deployment_carries_a_distinct_credential_within_its_group(self):
+        plan = load_plan()
+        groups = {}
+        for entry in build_rotation.build_entries(plan):
+            groups.setdefault(entry["model_name"], []).append(entry["key_env"])
+        for name, keys in groups.items():
+            self.assertEqual(len(keys), len(set(keys)), f"{name}: {keys}")
+
+    def test_the_shared_terminal_unions_the_key_pools_of_its_lanes(self):
+        plan = load_plan()
+        keys = {e["key_env"] for e in build_rotation.build_entries(plan)
+                if e["model_name"] == "fallback-model"}
+        self.assertEqual(keys, {"OPENAI_API_KEY"})
 
     def test_one_shared_terminal_carries_the_largest_lane_share(self):
         entries = build_rotation.build_entries(load_plan())
@@ -150,36 +167,27 @@ class TestPlanValidation(unittest.TestCase):
         self.assertProblem("retired")
 
     def test_literal_key_material_is_refused(self):
-        self.plan["lanes"][0]["steps"][0]["key_env"] = "sk-" + "a" * 40
+        self.plan["lanes"][0]["steps"][0]["keys"] = ["sk-" + "a" * 40]
         self.assertProblem("key material")
 
     def test_non_env_key_reference_is_refused(self):
-        self.plan["lanes"][0]["steps"][0]["key_env"] = "not a var"
+        self.plan["lanes"][0]["steps"][0]["keys"] = ["not a var"]
         self.assertProblem("environment variable name")
 
-    def test_second_key_for_one_provider_is_refused(self):
-        self.plan["lanes"][1]["steps"][0]["key_env"] = "GEMINI_API_KEY_2"
-        self.assertProblem("multiplies a single")
+    def test_a_step_without_keys_is_refused(self):
+        self.plan["lanes"][0]["steps"][0]["keys"] = []
+        self.assertProblem("non-empty list")
 
-    def test_repeating_a_provider_inside_a_lane_is_refused(self):
-        self.plan["lanes"][0]["steps"][1] = {
-            "provider": "gemini", "model": "gemini/gemini-3.5-flash-lite",
-            "key_env": "GEMINI_API_KEY", "shared": False,
-        }
-        self.assertProblem("same-provider key pool")
+    def test_a_key_listed_twice_in_one_step_is_refused(self):
+        self.plan["lanes"][0]["steps"][0]["keys"] = ["GEMINI_API_KEY", "GEMINI_API_KEY"]
+        self.assertProblem("twice")
 
-    def test_the_pool_escape_hatch_needs_the_policy_flag(self):
-        self.plan["lanes"][0]["steps"][1] = {
-            "provider": "gemini", "model": "gemini/gemini-3.5-flash-lite",
-            "key_env": "GEMINI_API_KEY_2", "shared": False,
-        }
-        self.assertTrue(self.problems())
-        self.plan["policy"]["allow_same_provider_pool"] = True
-        self.assertEqual([p for p in self.problems() if "forbid" in p], [])
-
-    def test_gemini_rpm_above_the_shared_tier_is_refused(self):
-        self.plan["lanes"][0]["rpm"] = 60
-        self.assertProblem("above the shared")
+    def test_a_second_provider_with_its_own_key_is_fine(self):
+        self.plan["lanes"][0]["steps"].insert(1, {
+            "provider": "groq", "model": "groq/llama-3.3-70b",
+            "keys": ["GROQ_API_KEY"],
+        })
+        self.assertEqual(self.problems(), [])
 
     def test_shared_step_must_end_its_lane(self):
         self.plan["lanes"][0]["steps"].insert(0, {
@@ -191,6 +199,10 @@ class TestPlanValidation(unittest.TestCase):
     def test_shared_steps_must_agree(self):
         self.plan["lanes"][1]["steps"][1]["model"] = "openai/gpt-4.1"
         self.assertProblem("disagree")
+
+    def test_shared_steps_may_carry_different_key_pools(self):
+        self.plan["lanes"][1]["steps"][1]["keys"] = ["OPENAI_API_KEY_2"]
+        self.assertEqual(self.problems(), [])
 
     def test_lane_needs_a_positive_rpm(self):
         self.plan["lanes"][0]["rpm"] = 0

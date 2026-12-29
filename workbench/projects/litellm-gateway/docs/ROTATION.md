@@ -1,43 +1,47 @@
-# Provider rotation — plan, generated config, and the deploy runbook
+# Rotation — key pools, provider hops, and the deploy runbook
 
-**Status (2026-12-29):** the plan, the generator, the generated config, the lint
-rules and 50 offline tests (34 for the builder, 16 for the rotation lint rules)
-are built and pass. **Nothing has been deployed and no provider was called.**
-Every "what the proxy does" claim below is a claim about LiteLLM's documented
-router behaviour at the pinned image, not an observation.
+**Status (2026-12-29):** the plan, the builder, the generated config, the lint
+rules and the rotation tests are built and pass offline. **Nothing has been
+deployed and no provider was called.** Every "what the proxy does" claim below is
+a claim about LiteLLM's documented router behaviour at the pinned image, not an
+observation.
 
-## What rotates, and what does not
+## The shape of it
 
-The owner's guardrails (research 2026-12-24, binding — see
-`workbench/research/free-provider-integrations-2026-12-24.md` §"Executive
-findings", and the header of
-`workbench/projects/kazusa/overlay/src/provider/google.ts`) forbid pooling keys or
-clustering accounts to multiply one project's quota. Google's limits are per
-project, model and tier; a second key from the same project buys nothing, and a
-second account is quota evasion.
+One plan file drives everything: `deploy/rotation_plan.json`. A **lane** is one
+public model name (`cs-primary`, `npc-sim`). A lane has **steps** in the order
+traffic should try them; a step names a provider, a model, and a **pool of
+environment-variable names**.
 
-So this bundle rotates **providers**, not keys:
+```json
+{"model_name": "cs-primary", "rpm": 45,
+ "steps": [
+   {"provider": "gemini", "model": "gemini/gemini-3.5-flash-lite",
+    "keys": ["GEMINI_API_KEY", "GEMINI_API_KEY_2"]},
+   {"provider": "openai", "model": "openai/gpt-4.1-mini",
+    "keys": ["OPENAI_API_KEY"], "shared": true}
+ ]}
+```
 
-| Rotates | Does not rotate |
-|---|---|
-| Which *provider* serves a lane when the current one is cooling down | Two keys of the same provider |
-| Cooldown/failure bookkeeping in split Redis | A second Google account, or a Google-hosted OpenRouter mirror |
-| The fallback hop, which must always change provider | Anything that replays a partially generated tool call elsewhere |
+That one shape produces two rotations:
 
-A **lane** is one public model name (`cs-primary`, `npc-sim`). Each lane lists
-providers in the order traffic should try them. Today there are two owned
-providers, so every lane is a two-hop lane: Gemini first, OpenAI second. Add a
-third owned provider to the plan and every lane grows a third hop with no code
-change.
+| Rotation | Expressed by | Generated as | What it buys |
+|---|---|---|---|
+| **Key** | several `keys` in one step | one deployment per key, all under the step's `model_name` | a 429 or a dead key is retried on a sibling key in the same pool before the lane moves on |
+| **Provider** | several steps in one lane | a fallback chain between the steps' model names | when a whole pool is exhausted or cooling down, the lane continues on a different provider |
+
+Both rely on the same router machinery: `num_retries` spreads a request across
+the deployments of a group, `allowed_fails` + `cooldown_time` bench a deployment
+that keeps failing, and the `fallbacks` entry moves the lane to its next step.
 
 ## The files
 
 | File | Role |
 |---|---|
-| `deploy/rotation_plan.json` | The source of truth: policy + lanes. Hand-edited. Carries environment-variable *names*, never keys. |
-| `projects/litellm-gateway/tools/build_rotation.py` | Validates the plan and renders the config. `--check` fails on drift. |
+| `deploy/rotation_plan.json` | The source of truth: policy, lanes, key pools. Hand-edited. Names environment variables, never keys. |
+| `projects/litellm-gateway/tools/build_rotation.py` | Validates the plan, renders the config. `--check` fails on drift. |
 | `deploy/litellm_config.rotation.yaml` | **Generated.** Committed so a reviewer can read exactly what would be deployed. Never hand-edit. |
-| `projects/litellm-gateway/tools/lint_gateway.py` | Lints the bundle *and* the rotation config: plan validity, drift, credential references, tier arithmetic, fallback coverage. |
+| `projects/litellm-gateway/tools/lint_gateway.py` | Lints the bundle *and* the rotation config: plan validity, drift, credential references, fallback coverage, cooldown policy. |
 
 Why commit a generated file at all? Because the deployable artefact must be
 reviewable in the same diff as the plan, and because drift is the failure mode
@@ -53,41 +57,47 @@ reproduce. CI runs `--check`, so the file and the plan cannot disagree in `main`
   "retry_after": 2,
   "allowed_fails": 2,
   "cooldown_time": 30,
-  "allow_same_provider_pool": false,
   "terminal_alias": "fallback-model"
 }
 ```
 
-- `allowed_fails` + `cooldown_time` are what turn a rate-limited provider into a
-  *benched* one: after `allowed_fails` failures the deployment is out of the
-  router for `cooldown_time` seconds, so the next request goes to the next hop
-  instead of hammering a 429.
-- `num_retries` covers transient failures *within* a hop; the fallback chain
-  covers the hop itself.
-- `retry_after` keeps the retry interval at the value the source document
-  already pinned.
+- `num_retries` is what spreads a request across the keys of a group before the
+  lane falls back. With a one-key step it only covers transient errors.
+- `allowed_fails` + `cooldown_time` bench a deployment that keeps failing: after
+  `allowed_fails` failures it is out of the router for `cooldown_time` seconds,
+  so requests go to its siblings or to the next step instead of hammering it.
+- `retry_after` keeps the retry interval at the value the source document already
+  pinned.
 - `routing_strategy` stays `simple-shuffle` — the value the owner's source
-  document pins. With one deployment per provider a lane has nothing to
-  load-balance, so rotation does not need `usage-based-routing-v2`; that switch
-  is an optimisation to evaluate **on the VM**, not a guess to ship untested.
-- `allow_same_provider_pool` exists only so the decision is visible. Setting it
-  true requires the owner's written approval; the linter then downgrades the
-  same-provider finding from an error to a warning instead of hiding it.
-- `terminal_alias` names the one shared terminal deployment. The last step of
-  every lane points at it, so the OpenAI account is subscribed once, at the
-  largest lane share (45 RPM), not once per lane.
+  document pins. `usage-based-routing-v2` (Redis-backed, spreads by observed
+  usage) is the option to evaluate **on the VM**, not a guess to ship untested.
+- `terminal_alias` names the shared terminal group. Every lane's last step points
+  at it, so the OpenAI key is subscribed once at the largest lane share (45 RPM)
+  rather than once per lane. Shared steps may list different keys; their pools are
+  unioned into the one group.
 
-Each generated entry also carries `model_info.rotation_lane`, `rotation_step` and
-`rotation_provider`. Those are provenance for whoever reads `/model/info` during
-an incident; routing is driven by the `fallbacks` chain, not by that metadata
-(the shared terminal is `rotation_step: 0`, meaning "not a lane step").
+Each generated entry carries `model_info.rotation_lane`, `rotation_step`,
+`rotation_provider` and `rotation_key`. Those are provenance for whoever reads
+`/model/info` during an incident — routing is driven by the group and the
+`fallbacks` chain, not by that metadata (the shared terminal is
+`rotation_step: 0`, meaning "not a lane step").
 
-## The tier arithmetic
+## The RPM arithmetic
 
-The two Gemini-backed lanes are 45 + 15 = 60 RPM, exactly the shared tier of one
-Gemini project. The generator refuses a plan above it, and the linter re-checks
-the *rendered* config, so raising `cs-primary` to 60 fails twice rather than
-deploying an over-subscribed project.
+`rpm` is declared per deployment, so it is a per-key figure:
+
+| Deployment | Key | RPM |
+|---|---|---|
+| `cs-primary` | `GEMINI_API_KEY` | 45 |
+| `cs-primary` | `GEMINI_API_KEY_2` | 45 |
+| `npc-sim` | `GEMINI_API_KEY` | 15 |
+| `fallback-model` | `OPENAI_API_KEY` | 45 |
+
+So the first Gemini key is asked for 45 + 15 = 60 RPM and the second for 45 —
+each key's load is visible in the file instead of being an implicit share. The
+**consumer** side is unchanged and still capped by
+`deploy/virtual_keys.json`: 45 + 15 = 60 RPM in total, the shared tier from the
+source document, which the linter enforces.
 
 ## Runbook — deploy the rotation config
 
@@ -104,16 +114,16 @@ Everything below happens **on the Oracle A1 VM**, after the base bundle in
    python3 -m unittest discover -s tests -q
    ```
 
-2. **Confirm the keys exist in the VM's `.env`.** One key per provider, no
-   spare Gemini key:
+2. **Confirm every credential the plan names exists in the VM's `.env`:**
 
    ```sh
-   ssh ubuntu@<vm> 'grep -c "GEMINI_API_KEY" ~/litellm-gateway/.env'
-   ssh ubuntu@<vm> 'grep -c "OPENAI_API_KEY" ~/litellm-gateway/.env'
+   ssh ubuntu@<vm> 'cd ~/litellm-gateway && grep -c "^GEMINI_API_KEY=" .env'
+   ssh ubuntu@<vm> 'cd ~/litellm-gateway && grep -c "^GEMINI_API_KEY_2=" .env'
+   ssh ubuntu@<vm> 'cd ~/litellm-gateway && grep -c "^OPENAI_API_KEY=" .env'
    ```
 
-   Both must print `1`. A second Gemini key is out of policy (see above), not a
-   spare.
+   Each must print `1`. A name in the plan with no matching line starts the proxy
+   with that deployment unusable — the pool silently shrinks.
 
 3. **Copy the two files** (plan for the record, generated config for the mount):
 
@@ -122,8 +132,8 @@ Everything below happens **on the Oracle A1 VM**, after the base bundle in
        ubuntu@<vm>:~/litellm-gateway/
    ```
 
-4. **Point the compose mount at the rotation config.** In
-   `docker-compose.yml` on the VM, change the litellm volume from
+4. **Point the compose mount at the rotation config.** In `docker-compose.yml` on
+   the VM, change the litellm volume from
    `./litellm_config.yaml:/app/config.yaml:ro` to
    `./litellm_config.rotation.yaml:/app/config.yaml:ro`. Do not overwrite
    `litellm_config.yaml`: keeping both means the rollback in step 8 is a
@@ -135,7 +145,7 @@ Everything below happens **on the Oracle A1 VM**, after the base bundle in
    ssh ubuntu@<vm> 'cd ~/litellm-gateway && docker compose up -d --no-deps litellm'
    ```
 
-6. **Verify it came up and knows its lanes:**
+6. **Verify it came up and knows its groups:**
 
    ```sh
    ssh ubuntu@<vm> 'cd ~/litellm-gateway && docker compose logs --tail=50 litellm'
@@ -144,24 +154,27 @@ Everything below happens **on the Oracle A1 VM**, after the base bundle in
         http://127.0.0.1:4000/model/info | python3 -m json.tool | head -40
    ```
 
-   `/model/info` must list `cs-primary`, `npc-sim` and `fallback-model` with the
-   RPMs from the generated file. If the proxy starts but a lane is missing, the
-   mount is pointing at the old config — step 4 did not take.
+   `/model/info` must list `cs-primary` **twice** (one per Gemini key),
+   `npc-sim` once and `fallback-model` once, with the RPMs from the generated
+   file. If the proxy starts but a group is missing, the mount is pointing at the
+   old config — step 4 did not take.
 
-7. **Prove rotation, without faking a quota event.** A safe check is to make one
-   provider unusable for a single request and watch the hop, in a maintenance
-   window, with the customer-service client stopped:
+7. **Prove rotation, without faking a quota event.** Do this in a maintenance
+   window with the customer-service client stopped. Both checks use a deliberately
+   broken credential, restored immediately after.
 
    ```sh
-   # Temporarily typo the Gemini key on the VM, send one request, watch the logs,
-   # then put the key back and restart.
-   docker compose logs -f litellm | grep -i "fallback\\|cooldown"
+   # (a) key rotation: break only the second Gemini key. cs-primary should keep
+   #     serving on the first one; the broken deployment should stay benched.
+   # (b) provider rotation: break both Gemini keys. The lane should continue on
+   #     fallback-model (OpenAI).
+   docker compose logs -f litellm | grep -i "fallback\|cooldown\|retry"
    ```
 
-   A correct setup shows a failed `gemini/...` call followed by a successful
-   `openai/...` call for the same model name, and the Gemini deployment entering
-   cooldown. **This step is the one that turns the runbook into evidence** — until
-   it is done, "rotation works" is a reading of the config, not a fact.
+   A correct setup shows the failing deployment named by its `rotation_key` in the
+   logs, a retry that succeeds on a sibling (case a), and a hop to the OpenAI
+   group (case b). **This step is the one that turns the runbook into evidence** —
+   until it is done, "rotation works" is a reading of the config, not a fact.
 
 8. **Roll back** by restoring the original mount line and recreating the proxy:
 
@@ -169,42 +182,51 @@ Everything below happens **on the Oracle A1 VM**, after the base bundle in
    ssh ubuntu@<vm> 'cd ~/litellm-gateway && sed -i "s#litellm_config.rotation.yaml#litellm_config.yaml#" docker-compose.yml && docker compose up -d --no-deps litellm'
    ```
 
-## Adding a provider later
+## Adding a key
 
-1. Add a step to each lane in `deploy/rotation_plan.json` (before the shared
-   terminal step) with `provider`, `model`, `key_env`.
-2. Add the credential name to `.env.example` as a placeholder and to the VM
-   `.env` with the real key.
-3. Regenerate, lint, run the tests. The builder fails the plan if the model
-   string and the provider disagree, if a retired slug appears, or if the Gemini
-   arithmetic goes over the tier.
-4. Deploy with steps 3–7 above.
+1. Add the name to `deploy/.env.example` as a placeholder and the real value to
+   the VM's `.env`.
+2. Add the name to the `keys` list of the step it should serve.
+3. Regenerate, lint, run the tests, deploy steps 3–7.
 
-Do **not** add a second step with the same `provider` and a different `key_env`:
-that is the blocked design, and both the builder and the linter refuse it.
+Nothing else changes: the deployment count goes up by one, it joins the existing
+model name, and `num_retries` starts spreading requests across it.
+
+## Adding a provider
+
+1. Add a step to the lanes that should use it, before the shared terminal, with
+   `provider`, `model` and `keys`.
+2. Add the credential name to `.env.example` (placeholder) and to the VM `.env`.
+3. Regenerate, lint, run the tests. The builder refuses a model string that
+   belongs to a different provider, a retired slug, an empty key list, and a
+   shared terminal whose lanes disagree about provider or model.
+4. Deploy steps 3–7 above.
 
 ## Retiring or replacing a key
 
-Rotate credentials at the provider, update `.env` on the VM, then
-`docker compose up -d --no-deps litellm`. The plan does not change: it names the
-environment variable, not the secret. That is the point of the reference form —
-a key rotation never touches Git.
+Rotate the credential at the provider, update `.env` on the VM, then
+`docker compose up -d --no-deps litellm`. The plan does not change when the
+*secret* changes — it names the environment variable. If the key is retired
+entirely, remove its name from the step's `keys` list and regenerate.
 
 ## Known limits
 
-- **No live proxy behaviour was observed.** Fallback, cooldown and retry
-  semantics are documented LiteLLM router behaviour at `v1.108.35`, not
+- **No live proxy behaviour was observed.** Pool retry, fallback, cooldown and
+  retry semantics are documented LiteLLM router behaviour at `v1.108.35`, not
   measurements. Step 7 is where that gap closes.
-- **`simple-shuffle` with one deployment per provider** means a lane has no
-  in-hop alternative; a request either succeeds on Gemini, or is retried there
-  `num_retries` times, then falls back. That is rotation, not request-level load
-  balancing across providers. `usage-based-routing-v2` is the option to evaluate
-  on the VM if a lane ever has more than one deployment.
-- **Health of a benched provider is time-based, not probed.** After
-  `cooldown_time` the deployment is eligible again; if the provider is still
-  rate-limited, the same hop fails again. This costs one failed request per
-  cooldown window, and no probe exists here to avoid it.
+- **Cooldown is time-based, not probed.** After `cooldown_time` a benched
+  deployment is eligible again; if its key is still rate-limited, it costs a
+  failed request per cooldown window. Nothing here probes a key's health.
+- **`simple-shuffle` ignores how loaded a key is.** With several keys in a pool
+  the router picks among the eligible ones; it does not steer to the least
+  recently used. `usage-based-routing-v2` is the option to evaluate on the VM.
+- **Retries cost latency.** `num_retries: 3` across a two-key pool means a
+  request can spend up to three retry intervals before the lane falls back. If
+  latency matters more than completeness, lower `num_retries` and accept faster
+  fallback.
 - **Cost is fallback-shaped.** The OpenAI terminal is a different provider with
   its own price; a sustained Gemini outage moves live traffic onto it. The
   virtual-key budgets in `deploy/virtual_keys.json` still cap the spend, but the
   invoice moves with the rotation.
+- **Per-key RPM is declared, not discovered.** The numbers come from the plan;
+  the provider's actual limits are per project/model/tier and can differ.

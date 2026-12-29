@@ -73,9 +73,9 @@
       "id": "projects/litellm-gateway",
       "kind": "project",
       "layer": "project",
-      "stack": "LiteLLM proxy + PostgreSQL virtual keys (ARM64 Oracle A1 Flex), split Redis, declarative provider-rotation plan generated into a committed config",
+      "stack": "LiteLLM proxy + PostgreSQL virtual keys (ARM64 Oracle A1 Flex), split Redis, declarative rotation plan with per-step key pools, generated into a committed config",
       "entry": "projects/litellm-gateway/README.md",
-      "read_when": "the production LLM gateway behind the customer-service backend and the 400-entity NPC/world simulation — LiteLLM proxy with PostgreSQL virtual keys and budgets, split Redis cache vs rate-limit state, the two capped key tiers, the Oracle Always Free A1 Flex deployment, provider rotation (rotation plan -> generated config -> drift check -> deploy runbook in docs/ROTATION.md), or checking the deploy bundle against the owner's constraints with the linter in `projects/litellm-gateway/tools/`",
+      "read_when": "the production LLM gateway behind the customer-service backend and the 400-entity NPC/world simulation — LiteLLM proxy with PostgreSQL virtual keys and budgets, split Redis cache vs rate-limit state, the two capped key tiers, the Oracle Always Free A1 Flex deployment, auto-rotation of keys and providers (rotation plan -> generated config -> drift check -> deploy runbook in docs/ROTATION.md), or checking the deploy bundle against the owner's constraints with the linter in `projects/litellm-gateway/tools/`",
       "skip_when": "any other project; not deployed — no Oracle VM, Docker daemon, LiteLLM process, provider key or live quota check happened here, and the v1.108.35 image pin sits above the Odysseus floor 1.100.4 but below its tested 1.113.4 — resolve the pin before deploying",
       "session_added": "2026-12-25",
       "last_verified": "2026-12-29"

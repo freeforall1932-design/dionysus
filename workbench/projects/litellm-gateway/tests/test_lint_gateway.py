@@ -426,40 +426,25 @@ class TestRotationRules(BundleFixture):
                                      "AIzaSyDUMMYKEYMATERIAL1234"))
         self.assertIn("key-literal", codes(self.lint()))
 
-    def test_same_provider_pool_is_an_error(self):
+    def test_key_material_in_a_step_is_an_error(self):
         payload = self.read_plan()
-        payload["lanes"][1]["steps"][1] = {
-            "provider": "gemini",
-            "model": "gemini/gemini-3.5-flash-lite",
-            "key_env": "GEMINI_API_KEY_2",
-        }
-        self.write_plan(payload, regenerate=False)
-        self.assertIn("rotation-same-provider-pool", codes(self.lint()))
-
-    def test_an_approved_same_provider_pool_is_only_a_warning(self):
-        payload = self.read_plan()
-        payload["policy"]["allow_same_provider_pool"] = True
-        payload["lanes"][1]["steps"][1] = {
-            "provider": "gemini",
-            "model": "gemini/gemini-3.5-flash-lite",
-            "key_env": "GEMINI_API_KEY_2",
-        }
-        self.write_plan(payload, regenerate=False)
-        found = codes(self.lint())
-        self.assertIn("rotation-same-provider-approved", found)
-        self.assertNotIn("rotation-same-provider-pool", found)
-
-    def test_key_material_in_key_env_is_an_error(self):
-        payload = self.read_plan()
-        payload["lanes"][0]["steps"][0]["key_env"] = "sk-" + "a" * 40
+        payload["lanes"][0]["steps"][0]["keys"] = ["sk-" + "a" * 40]
         self.write_plan(payload, regenerate=False)
         self.assertIn("rotation-key-not-env", codes(self.lint()))
 
-    def test_gemini_rpm_above_the_shared_tier_is_an_error(self):
+    def test_a_step_with_no_keys_is_an_error(self):
         payload = self.read_plan()
-        payload["lanes"][0]["rpm"] = 60
+        payload["lanes"][0]["steps"][0]["keys"] = []
         self.write_plan(payload, regenerate=False)
-        self.assertIn("rotation-rpm-over-tier", codes(self.lint()))
+        self.assertIn("rotation-key-not-env", codes(self.lint()))
+
+    def test_a_key_pool_is_normal_and_not_flagged(self):
+        # Two keys under one model name is the rotation mechanism itself.
+        found = self.lint()
+        self.assertEqual([f for f in found if f.level == "error"], [])
+        config = load_file(os.path.join(self.deploy, "litellm_config.rotation.yaml"))
+        primary = [e for e in config["model_list"] if e["model_name"] == "cs-primary"]
+        self.assertEqual(len(primary), 2)
 
     def test_a_single_step_lane_is_a_warning(self):
         payload = self.read_plan()

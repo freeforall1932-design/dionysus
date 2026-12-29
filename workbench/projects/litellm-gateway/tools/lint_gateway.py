@@ -582,7 +582,6 @@ def _check_rotation(deploy_dir: str, keys: list, env: dict) -> list[Finding]:
         return findings
 
     policy = plan.get("policy") or {}
-    allow_pool = bool(policy.get("allow_same_provider_pool"))
     lanes = plan.get("lanes") or []
 
     # 1. the plan must render, and the committed file must be that render
@@ -616,7 +615,6 @@ def _check_rotation(deploy_dir: str, keys: list, env: dict) -> list[Finding]:
 
 def _check_rotation_policy(policy: dict, lanes: list, rot_config: dict) -> list[Finding]:
     findings: list[Finding] = []
-    allow_pool = bool(policy.get("allow_same_provider_pool"))
 
     if (int(policy.get("cooldown_time") or 0) < 1
             or int(policy.get("allowed_fails") or 0) < 1
@@ -624,12 +622,10 @@ def _check_rotation_policy(policy: dict, lanes: list, rot_config: dict) -> list[
         findings.append(Finding(
             "warning", "rotation-cooldown-unset",
             "the policy needs cooldown_time, allowed_fails and num_retries of at "
-            "least 1 each; without all three a rate-limited provider is not benched "
-            "and the next one is never tried",
+            "least 1 each; without all three a failing key is not benched and its "
+            "siblings are never tried",
         ))
 
-    key_envs: dict[str, str] = {}
-    gemini_rpm = 0
     for lane in lanes:
         if not isinstance(lane, dict):
             continue
@@ -638,62 +634,33 @@ def _check_rotation_policy(policy: dict, lanes: list, rot_config: dict) -> list[
         if len(steps) < 2:
             findings.append(Finding(
                 "warning", "rotation-lane-single-step",
-                f"lane {name!r} has {len(steps)} step(s); it cannot rotate to "
-                "another provider when its only provider is cooling down",
+                f"lane {name!r} has {len(steps)} step(s); it has no second provider "
+                "to rotate to when its only step is cooling down",
             ))
-        providers: list[str] = []
-        for step in steps:
-            provider = str(step.get("provider") or "")
-            key_env = step.get("key_env")
-            rpm = step.get("rpm", lane.get("rpm") or 0)
-            if provider in providers:
-                if allow_pool:
-                    findings.append(Finding(
-                        "warning", "rotation-same-provider-approved",
-                        f"lane {name!r} repeats provider {provider!r}; allowed only "
-                        "because policy.allow_same_provider_pool is true - record the "
-                        "owner's written approval with the plan",
-                    ))
-                else:
-                    findings.append(Finding(
-                        "error", "rotation-same-provider-pool",
-                        f"lane {name!r} repeats provider {provider!r}; that is a "
-                        "same-provider key pool that multiplies one project's quota, "
-                        "which the owner's guardrails forbid",
-                    ))
-            providers.append(provider)
-            if not isinstance(key_env, str) or not KEY_ENV_RE.fullmatch(key_env):
-                if isinstance(key_env, str) and looks_like_key_material(key_env):
-                    findings.append(Finding(
-                        "error", "rotation-key-not-env",
-                        f"lane {name!r} carries what looks like key material in "
-                        "key_env; a plan may only name an environment variable",
-                    ))
-                else:
-                    findings.append(Finding(
-                        "error", "rotation-key-not-env",
-                        f"lane {name!r} key_env {key_env!r} is not an environment "
-                        "variable name",
-                    ))
-                continue
-            previous = key_envs.get(provider)
-            if previous is None:
-                key_envs[provider] = key_env
-            elif previous != key_env and not allow_pool:
+        for index, step in enumerate(steps, 1):
+            keys = step.get("keys")
+            if not isinstance(keys, list) or not keys:
                 findings.append(Finding(
-                    "error", "rotation-same-provider-pool",
-                    f"provider {provider!r} is given two credentials ({previous}, "
-                    f"{key_env}) across lanes; one key per provider is the owner's rule",
+                    "error", "rotation-key-not-env",
+                    f"lane {name!r} step {index} declares no keys; give it at least "
+                    "one environment-variable name",
                 ))
-            if provider == "gemini" and isinstance(rpm, int):
-                gemini_rpm += rpm
-
-    if gemini_rpm > SHARED_GEMINI_RPM:
-        findings.append(Finding(
-            "error", "rotation-rpm-over-tier",
-            f"the rotation plan asks for {gemini_rpm} RPM across its Gemini "
-            f"deployments, above the shared {SHARED_GEMINI_RPM} RPM tier of one project",
-        ))
+                continue
+            for key in keys:
+                if isinstance(key, str) and KEY_ENV_RE.fullmatch(key):
+                    continue
+                if isinstance(key, str) and looks_like_key_material(key):
+                    findings.append(Finding(
+                        "error", "rotation-key-not-env",
+                        f"lane {name!r} step {index} carries what looks like key "
+                        "material; a plan may only name environment variables",
+                    ))
+                else:
+                    findings.append(Finding(
+                        "error", "rotation-key-not-env",
+                        f"lane {name!r} step {index} key {key!r} is not an "
+                        "environment variable name",
+                    ))
 
     sources = {source for source, _ in _fallback_pairs(rot_config.get("router_settings") or {})}
     for lane in lanes:

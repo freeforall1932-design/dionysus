@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import re
 
-# The shared Gemini tier that every Gemini-backed lane must fit inside. Owner's
-# source document: the two virtual keys share one project's 60 RPM.
+# The shared Gemini tier the two virtual keys are capped against (owner's source
+# document, §6). It bounds consumer demand, not the number of keys a plan may use.
 SHARED_GEMINI_RPM = 60
 
 # Model slugs the owner ruled out: gemini-2.5-flash is deprecated (1 Dec 2026).
