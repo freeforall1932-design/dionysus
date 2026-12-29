@@ -44,14 +44,21 @@ DEFAULT_DEPLOY_DIR = os.path.join(
 # Images that must never appear: floating tags and the tags named in the
 # 21 Oct 2026 supply-chain incident.
 FORBIDDEN_TAGS = ("latest", "main-latest", "main-stable", "main")
-# Model slugs the owner ruled out: gemini-2.5-flash is deprecated (1 Dec 2026).
-RETIRED_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
-# The owner's rule: fall back to a different provider, never to a duplicate
-# account and never to a Google-hosted OpenRouter mirror.
-GEMINI_HOSTED_MIRRORS = ("openrouter/google", "openrouter/gemini")
+# Rules shared with the rotation builder live in one module so the linter and
+# the builder cannot disagree about a tier, a retired slug or a key reference.
+from tools import build_rotation  # noqa: E402
+from tools.gateway_rules import (  # noqa: E402
+    GEMINI_HOSTED_MIRRORS,
+    KEY_ENV_RE,
+    RETIRED_MODELS,
+    SHARED_GEMINI_RPM,
+    is_env_reference,
+    looks_like_key_material,
+)
 
-# The shared Gemini tier that the two virtual keys must fit inside.
-SHARED_GEMINI_RPM = 60
+# The rotation plan and the config it generates, both optional in a bundle.
+ROTATION_PLAN = "rotation_plan.json"
+ROTATION_CONFIG = "litellm_config.rotation.yaml"
 
 
 class Finding:
@@ -103,7 +110,27 @@ def lint(deploy_dir: str = DEFAULT_DEPLOY_DIR) -> list[Finding]:
     findings += _check_virtual_keys(keys, config, env)
     findings += _check_placeholders(compose, env)
     findings += _check_secrets(env)
-    return findings
+    findings += _check_key_references(config)
+    findings += _check_rotation(deploy_dir, keys, env)
+    return _dedupe(findings)
+
+
+def _dedupe(findings: list[Finding]) -> list[Finding]:
+    """Report each (level, code, message) once.
+
+    The rotation config is a second deployable config, so the same fact (a
+    virtual key with no budget, say) can be reached twice. Repeating it makes the
+    output look like two problems where there is one.
+    """
+    seen: set[tuple[str, str, str]] = set()
+    unique: list[Finding] = []
+    for finding in findings:
+        key = (finding.level, finding.code, finding.message)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(finding)
+    return unique
 
 
 # --------------------------------------------------------------------------
@@ -490,6 +517,195 @@ def _check_secrets(env: dict) -> list[Finding]:
                 "error", "secret-in-example-env",
                 f"{name} in .env.example looks like a real secret; the example "
                 "file must carry placeholders only",
+            ))
+    return findings
+
+
+# --------------------------------------------------------------------------
+# credential references and provider rotation
+# --------------------------------------------------------------------------
+
+def _check_key_references(config: dict) -> list[Finding]:
+    """A model's credential must be an ``os.environ/NAME`` reference.
+
+    A literal key in a committed config is a leak, and a leak in a file this
+    repository checks in is a leak in every fork of it.
+    """
+    findings: list[Finding] = []
+    for entry in config.get("model_list") or []:
+        alias = entry.get("model_name") or "?"
+        params = entry.get("litellm_params") or {}
+        api_key = params.get("api_key")
+        if api_key is None:
+            continue
+        if is_env_reference(str(api_key)):
+            continue
+        findings.append(Finding(
+            "error", "key-literal",
+            f"model {alias!r} carries api_key {str(api_key)[:6]!r}...; the config "
+            "must reference credentials as os.environ/NAME, never contain them",
+        ))
+    return findings
+
+
+def _check_rotation(deploy_dir: str, keys: list, env: dict) -> list[Finding]:
+    """Check the rotation plan and the config generated from it.
+
+    Runs only when ``rotation_plan.json`` is present, so a bundle that does not
+    use provider rotation is linted exactly as before. When it is present, the
+    generated config is linted as a deployable config in its own right *and*
+    against the plan, because a plan nobody rendered is a plan nobody deployed.
+    """
+    findings: list[Finding] = []
+    plan_path = os.path.join(deploy_dir, ROTATION_PLAN)
+    rot_path = os.path.join(deploy_dir, ROTATION_CONFIG)
+    if not os.path.isfile(plan_path):
+        return findings  # this bundle does not use provider rotation
+    try:
+        with open(plan_path, "r", encoding="utf-8") as handle:
+            plan = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        findings.append(Finding("error", "rotation-plan-invalid",
+                                f"{ROTATION_PLAN} does not parse: {exc}"))
+        return findings
+    if not isinstance(plan, dict) or not isinstance(plan.get("lanes"), list):
+        findings.append(Finding("error", "rotation-plan-invalid",
+                                f"{ROTATION_PLAN} has no lanes list"))
+        return findings
+
+    if not os.path.isfile(rot_path):
+        findings.append(Finding(
+            "error", "rotation-config-missing",
+            f"{ROTATION_PLAN} exists but {ROTATION_CONFIG} does not; run "
+            "`python3 tools/build_rotation.py`",
+        ))
+        return findings
+
+    policy = plan.get("policy") or {}
+    allow_pool = bool(policy.get("allow_same_provider_pool"))
+    lanes = plan.get("lanes") or []
+
+    # 1. the plan must render, and the committed file must be that render
+    try:
+        expected = build_rotation.render(plan)
+    except build_rotation.PlanError as exc:
+        for problem in exc.problems:
+            findings.append(Finding("error", "rotation-plan-invalid", problem))
+        expected = None
+    if expected is not None:
+        with open(rot_path, "r", encoding="utf-8") as handle:
+            if handle.read() != expected:
+                findings.append(Finding(
+                    "error", "rotation-config-stale",
+                    f"{ROTATION_CONFIG} is not what {ROTATION_PLAN} renders; run "
+                    "`python3 tools/build_rotation.py` and review the diff",
+                ))
+
+    # 2. the generated config must satisfy the deployable-config rules itself
+    rot_config = load_file(rot_path)
+    findings += _check_model_slugs(rot_config)
+    findings += _check_fallbacks(rot_config)
+    findings += _check_rate_limits(rot_config)
+    findings += _check_virtual_keys(keys, rot_config, env)
+    findings += _check_key_references(rot_config)
+
+    # 3. plan-level rules
+    findings += _check_rotation_policy(policy, lanes, rot_config)
+    return findings
+
+
+def _check_rotation_policy(policy: dict, lanes: list, rot_config: dict) -> list[Finding]:
+    findings: list[Finding] = []
+    allow_pool = bool(policy.get("allow_same_provider_pool"))
+
+    if (int(policy.get("cooldown_time") or 0) < 1
+            or int(policy.get("allowed_fails") or 0) < 1
+            or int(policy.get("num_retries") or 0) < 1):
+        findings.append(Finding(
+            "warning", "rotation-cooldown-unset",
+            "the policy needs cooldown_time, allowed_fails and num_retries of at "
+            "least 1 each; without all three a rate-limited provider is not benched "
+            "and the next one is never tried",
+        ))
+
+    key_envs: dict[str, str] = {}
+    gemini_rpm = 0
+    for lane in lanes:
+        if not isinstance(lane, dict):
+            continue
+        name = lane.get("model_name") or "?"
+        steps = [s for s in (lane.get("steps") or []) if isinstance(s, dict)]
+        if len(steps) < 2:
+            findings.append(Finding(
+                "warning", "rotation-lane-single-step",
+                f"lane {name!r} has {len(steps)} step(s); it cannot rotate to "
+                "another provider when its only provider is cooling down",
+            ))
+        providers: list[str] = []
+        for step in steps:
+            provider = str(step.get("provider") or "")
+            key_env = step.get("key_env")
+            rpm = step.get("rpm", lane.get("rpm") or 0)
+            if provider in providers:
+                if allow_pool:
+                    findings.append(Finding(
+                        "warning", "rotation-same-provider-approved",
+                        f"lane {name!r} repeats provider {provider!r}; allowed only "
+                        "because policy.allow_same_provider_pool is true - record the "
+                        "owner's written approval with the plan",
+                    ))
+                else:
+                    findings.append(Finding(
+                        "error", "rotation-same-provider-pool",
+                        f"lane {name!r} repeats provider {provider!r}; that is a "
+                        "same-provider key pool that multiplies one project's quota, "
+                        "which the owner's guardrails forbid",
+                    ))
+            providers.append(provider)
+            if not isinstance(key_env, str) or not KEY_ENV_RE.fullmatch(key_env):
+                if isinstance(key_env, str) and looks_like_key_material(key_env):
+                    findings.append(Finding(
+                        "error", "rotation-key-not-env",
+                        f"lane {name!r} carries what looks like key material in "
+                        "key_env; a plan may only name an environment variable",
+                    ))
+                else:
+                    findings.append(Finding(
+                        "error", "rotation-key-not-env",
+                        f"lane {name!r} key_env {key_env!r} is not an environment "
+                        "variable name",
+                    ))
+                continue
+            previous = key_envs.get(provider)
+            if previous is None:
+                key_envs[provider] = key_env
+            elif previous != key_env and not allow_pool:
+                findings.append(Finding(
+                    "error", "rotation-same-provider-pool",
+                    f"provider {provider!r} is given two credentials ({previous}, "
+                    f"{key_env}) across lanes; one key per provider is the owner's rule",
+                ))
+            if provider == "gemini" and isinstance(rpm, int):
+                gemini_rpm += rpm
+
+    if gemini_rpm > SHARED_GEMINI_RPM:
+        findings.append(Finding(
+            "error", "rotation-rpm-over-tier",
+            f"the rotation plan asks for {gemini_rpm} RPM across its Gemini "
+            f"deployments, above the shared {SHARED_GEMINI_RPM} RPM tier of one project",
+        ))
+
+    sources = {source for source, _ in _fallback_pairs(rot_config.get("router_settings") or {})}
+    for lane in lanes:
+        if not isinstance(lane, dict):
+            continue
+        name = lane.get("model_name")
+        steps = lane.get("steps") or []
+        if name and len(steps) >= 2 and name not in sources:
+            findings.append(Finding(
+                "error", "rotation-lane-uncovered",
+                f"lane {name!r} has {len(steps)} steps but no fallback entry; traffic "
+                "on it would never reach the second provider",
             ))
     return findings
 

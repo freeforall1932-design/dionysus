@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "provisioned_by": "workbench/tools/project-scaffold/scaffold.py",
+  "provisioned_on": "2026-12-29",
+  "template": "plain",
+  "kind": "project",
+  "required_sections": [
+    "Open this when",
+    "Skip when",
+    "Provider rotation",
+    "Tests",
+    "Not verifiable here"
+  ],
+  "checks": [
+    {
+      "name": "gateway-lint",
+      "argv": [
+        "python3",
+        "tools/lint_gateway.py"
+      ]
+    },
+    {
+      "name": "rotation-config-reproducible",
+      "argv": [
+        "python3",
+        "tools/build_rotation.py",
+        "--check"
+      ]
+    },
+    {
+      "name": "unit-tests",
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-q"
+      ]
+    }
+  ]
+}

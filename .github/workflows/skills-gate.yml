@@ -115,6 +115,12 @@ jobs:
       - name: soundboard-porter unit tests (offline, fake CDN transport)
         run: cd workbench/projects/soundboard-porter && python3 -m unittest discover -s tests -q
 
+      - name: project-scaffold unit tests (offline; miniature workbench judged by the real gate)
+        run: cd workbench/tools/project-scaffold && python3 -m unittest discover -s tests -q
+
+      - name: workbench unit audit (index/triage registrations + provision.json contracts)
+        run: python3 workbench/tools/project-scaffold/scaffold.py audit
+
       - name: litellm-gateway unit tests (offline; deploy bundle + constraint linter)
         run: |
           set -e
@@ -143,6 +149,13 @@ jobs:
 
       - name: litellm-gateway deploy bundle lints clean (the shipped bundle must satisfy every hard rule)
         run: cd workbench/projects/litellm-gateway && python3 tools/lint_gateway.py
+
+      - name: litellm-gateway rotation config is exactly what its plan renders
+        run: |-
+          cd workbench/projects/litellm-gateway
+          python3 tools/build_rotation.py --check
+          # The committed file must be the render, not a hand edit that happens to
+          # parse: --check compares bytes, and the linter re-proves the drift rule.
 
       - name: skills-repo compiler suite (offline; the drop-in packs must match compile.py)
         run: |

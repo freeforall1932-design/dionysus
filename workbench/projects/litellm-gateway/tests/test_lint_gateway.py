@@ -368,6 +368,142 @@ class TestEntryPoint(unittest.TestCase):
         self.assertEqual(status, 1)
 
 
+
+class TestRotationRules(BundleFixture):
+    """The provider-rotation plan and the config generated from it.
+
+    Each test breaks one rule in a copy of the real bundle and asserts the rule's
+    code appears, so no rotation rule can ship untested.
+    """
+
+    def plan_path(self):
+        return os.path.join(self.deploy, "rotation_plan.json")
+
+    def rot_path(self, name="litellm_config.rotation.yaml"):
+        return os.path.join(self.deploy, name)
+
+    def read_plan(self):
+        with open(self.plan_path(), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def write_plan(self, payload, regenerate=True):
+        with open(self.plan_path(), "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2)
+        if not regenerate:
+            return
+        from tools import build_rotation
+        with open(self.rot_path(), "w", encoding="utf-8") as fh:
+            fh.write(build_rotation.render(payload))
+
+    def test_shipped_rotation_bundle_has_no_errors(self):
+        found = self.lint()
+        self.assertEqual([f for f in found if f.level == "error"], [])
+        self.assertNotIn("rotation-config-stale", codes(found))
+
+    def test_drift_from_the_plan_is_an_error(self):
+        with open(self.rot_path(), "a", encoding="utf-8") as fh:
+            fh.write("# hand edit\n")
+        self.assertIn("rotation-config-stale", codes(self.lint()))
+
+    def test_missing_rotation_config_is_an_error(self):
+        os.remove(self.rot_path())
+        self.assertIn("rotation-config-missing", codes(self.lint()))
+
+    def test_unparsable_plan_is_an_error(self):
+        with open(self.plan_path(), "w", encoding="utf-8") as fh:
+            fh.write("{not json")
+        self.assertIn("rotation-plan-invalid", codes(self.lint()))
+
+    def test_plan_without_lanes_is_an_error(self):
+        with open(self.plan_path(), "w", encoding="utf-8") as fh:
+            json.dump({"schema_version": 1}, fh)
+        self.assertIn("rotation-plan-invalid", codes(self.lint()))
+
+    def test_a_literal_credential_in_the_rotation_config_is_an_error(self):
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("os.environ/GEMINI_API_KEY",
+                                     "AIzaSyDUMMYKEYMATERIAL1234"))
+        self.assertIn("key-literal", codes(self.lint()))
+
+    def test_same_provider_pool_is_an_error(self):
+        payload = self.read_plan()
+        payload["lanes"][1]["steps"][1] = {
+            "provider": "gemini",
+            "model": "gemini/gemini-3.5-flash-lite",
+            "key_env": "GEMINI_API_KEY_2",
+        }
+        self.write_plan(payload, regenerate=False)
+        self.assertIn("rotation-same-provider-pool", codes(self.lint()))
+
+    def test_an_approved_same_provider_pool_is_only_a_warning(self):
+        payload = self.read_plan()
+        payload["policy"]["allow_same_provider_pool"] = True
+        payload["lanes"][1]["steps"][1] = {
+            "provider": "gemini",
+            "model": "gemini/gemini-3.5-flash-lite",
+            "key_env": "GEMINI_API_KEY_2",
+        }
+        self.write_plan(payload, regenerate=False)
+        found = codes(self.lint())
+        self.assertIn("rotation-same-provider-approved", found)
+        self.assertNotIn("rotation-same-provider-pool", found)
+
+    def test_key_material_in_key_env_is_an_error(self):
+        payload = self.read_plan()
+        payload["lanes"][0]["steps"][0]["key_env"] = "sk-" + "a" * 40
+        self.write_plan(payload, regenerate=False)
+        self.assertIn("rotation-key-not-env", codes(self.lint()))
+
+    def test_gemini_rpm_above_the_shared_tier_is_an_error(self):
+        payload = self.read_plan()
+        payload["lanes"][0]["rpm"] = 60
+        self.write_plan(payload, regenerate=False)
+        self.assertIn("rotation-rpm-over-tier", codes(self.lint()))
+
+    def test_a_single_step_lane_is_a_warning(self):
+        payload = self.read_plan()
+        payload["lanes"][1]["steps"] = payload["lanes"][1]["steps"][:1]
+        self.write_plan(payload)
+        found = {f.code: f.level for f in self.lint()}
+        self.assertEqual(found.get("rotation-lane-single-step"), "warning")
+
+    def test_a_lane_without_a_fallback_is_an_error(self):
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace('    - npc-sim: ["fallback-model"]\n', ""))
+        self.assertIn("rotation-lane-uncovered", codes(self.lint()))
+
+    def test_missing_cooldown_policy_is_a_warning(self):
+        payload = self.read_plan()
+        payload["policy"]["cooldown_time"] = 0
+        self.write_plan(payload, regenerate=False)
+        found = {f.code: f.level for f in self.lint()}
+        self.assertEqual(found.get("rotation-cooldown-unset"), "warning")
+
+    def test_without_a_plan_no_rotation_rule_fires(self):
+        os.remove(self.plan_path())
+        os.remove(self.rot_path())
+        found = codes(self.lint())
+        self.assertFalse([c for c in found if c.startswith("rotation-")])
+
+    def test_the_rotation_config_is_linted_as_a_deployable_config(self):
+        # A retired slug in the generated config is an error even though the
+        # plan was not the source of it.
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("gemini/gemini-3.5-flash-lite",
+                                     "gemini/gemini-2.5-flash"))
+        self.assertIn("model-retired", codes(self.lint()))
+
+    def test_virtual_keys_are_checked_against_the_rotation_config(self):
+        with open(os.path.join(self.deploy, "virtual_keys.json"), encoding="utf-8") as fh:
+            payload = json.load(fh)
+        payload["keys"][0]["rpm_limit"] = 55
+        self.write_json("virtual_keys.json", payload)
+        self.assertIn("virtual-key-rpm-over-tier", codes(self.lint()))
+
+
 if __name__ == "__main__":
     unittest.main()
 
