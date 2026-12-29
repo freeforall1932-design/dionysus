@@ -472,6 +472,39 @@ class TestRotationRules(BundleFixture):
         found = codes(self.lint())
         self.assertFalse([c for c in found if c.startswith("rotation-")])
 
+    def test_a_deployment_without_tpm_is_an_error(self):
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("      tpm: 200000\n", "", 1))
+        self.assertIn("rotation-tpm-unset", codes(self.lint()))
+
+    def test_a_key_over_its_declared_ceiling_is_an_error(self):
+        payload = self.read_plan()
+        payload["limits"]["gemini"]["rpm"] = 50
+        self.write_plan(payload, regenerate=False)
+        self.assertIn("rotation-key-limit-exceeded", codes(self.lint()))
+
+    def test_retries_below_the_pool_are_a_warning(self):
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("  num_retries: 3\n", "  num_retries: 1\n"))
+        found = {f.code: f.level for f in self.lint()}
+        self.assertEqual(found.get("rotation-retries-below-pool"), "warning")
+
+    def test_drop_params_off_is_a_warning(self):
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("  drop_params: true\n", "  drop_params: false\n"))
+        found = {f.code: f.level for f in self.lint()}
+        self.assertEqual(found.get("rotation-drop-params-off"), "warning")
+
+    def test_a_missing_request_timeout_is_a_warning(self):
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("  request_timeout: 30\n", ""))
+        found = {f.code: f.level for f in self.lint()}
+        self.assertEqual(found.get("rotation-timeout-unset"), "warning")
+
     def test_the_rotation_config_is_linted_as_a_deployable_config(self):
         # A retired slug in the generated config is an error even though the
         # plan was not the source of it.

@@ -9,7 +9,8 @@ Three claims are proved here:
    chain reaches a different provider, and the virtual keys still resolve.
 3. The plan validator refuses what cannot deploy - a provider that disagrees
    with its model string, a retired slug, literal key material, a step with no
-   keys, a shared terminal whose lanes disagree - and says why.
+   keys, a shared terminal whose lanes disagree - and, above all, a plan whose
+   declared load on one key would trip the provider's rate or token limit.
 """
 
 import json
@@ -74,6 +75,36 @@ class TestShippedPlan(unittest.TestCase):
             groups.setdefault(entry["model_name"], []).append(entry["key_env"])
         for name, keys in groups.items():
             self.assertEqual(len(keys), len(set(keys)), f"{name}: {keys}")
+
+    def test_every_deployment_carries_rpm_and_tpm_from_the_plan(self):
+        plan = load_plan()
+        entries = build_rotation.build_entries(plan)
+        expected = {lane["model_name"]: (lane["rpm"], lane["tpm"]) for lane in plan["lanes"]}
+        for entry in entries:
+            if entry["shared"]:
+                self.assertEqual((entry["rpm"], entry["tpm"]),
+                                 max(expected.values(), key=lambda pair: pair[1]))
+            else:
+                self.assertEqual((entry["rpm"], entry["tpm"]), expected[entry["lane"]])
+
+    def test_declared_load_per_key_fits_its_ceiling(self):
+        plan = load_plan()
+        usage = build_rotation._key_usage(plan)
+        for key, bucket in usage.items():
+            ceiling = plan["limits"][bucket["provider"]]
+            self.assertLessEqual(bucket["rpm"], ceiling["rpm"], key)
+            self.assertLessEqual(bucket["tpm"], ceiling["tpm"], key)
+        # The two Gemini lanes share the first key exactly up to the ceiling.
+        self.assertEqual(usage["GEMINI_API_KEY"]["rpm"], plan["limits"]["gemini"]["rpm"])
+        self.assertEqual(usage["GEMINI_API_KEY"]["tpm"], plan["limits"]["gemini"]["tpm"])
+
+    def test_generated_config_sets_the_error_guards(self):
+        config = load_file(ROT_PATH)
+        self.assertTrue(config["litellm_settings"]["drop_params"])
+        self.assertEqual(config["litellm_settings"]["request_timeout"],
+                         load_plan()["policy"]["request_timeout"])
+        self.assertIn("enforce_model_rate_limits",
+                      config["router_settings"]["optional_pre_call_checks"])
 
     def test_the_shared_terminal_unions_the_key_pools_of_its_lanes(self):
         plan = load_plan()
@@ -183,11 +214,36 @@ class TestPlanValidation(unittest.TestCase):
         self.assertProblem("twice")
 
     def test_a_second_provider_with_its_own_key_is_fine(self):
+        self.plan["limits"]["groq"] = {"rpm": 30, "tpm": 100000}
         self.plan["lanes"][0]["steps"].insert(1, {
             "provider": "groq", "model": "groq/llama-3.3-70b",
-            "keys": ["GROQ_API_KEY"],
+            "keys": ["GROQ_API_KEY"], "rpm": 30, "tpm": 100000,
         })
         self.assertEqual(self.problems(), [])
+
+    def test_a_provider_without_a_ceiling_is_refused(self):
+        del self.plan["limits"]["openai"]
+        self.assertProblem("no ceiling for provider")
+
+    def test_a_lane_without_tpm_is_refused(self):
+        del self.plan["lanes"][0]["tpm"]
+        self.assertProblem("positive integer tpm")
+
+    def test_a_key_over_its_rpm_ceiling_is_refused(self):
+        self.plan["limits"]["gemini"]["rpm"] = 50
+        self.assertProblem("above the declared")
+
+    def test_a_key_over_its_tpm_ceiling_is_refused(self):
+        self.plan["limits"]["gemini"]["tpm"] = 240000
+        self.assertProblem("TPM")
+
+    def test_a_retry_count_below_the_pool_is_refused(self):
+        self.plan["policy"]["num_retries"] = 1
+        self.assertProblem("largest key pool")
+
+    def test_a_zero_timeout_is_refused(self):
+        self.plan["policy"]["request_timeout"] = 0
+        self.assertProblem("request_timeout")
 
     def test_shared_step_must_end_its_lane(self):
         self.plan["lanes"][0]["steps"].insert(0, {

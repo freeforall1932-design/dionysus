@@ -11,6 +11,15 @@ mechanism:
   them; the fallback chain moves to the next provider when the current one is
   out of the pool.
 
+Rate limits are declared, not discovered: every lane carries ``rpm`` and ``tpm``
+per key, and ``limits`` holds each provider's ceiling per credential. The builder
+refuses a plan whose declared load on a single key would exceed its ceiling, so an
+over-quota config fails here rather than as a 429 in production. The generated
+config also sets ``drop_params`` (unsupported parameters are dropped instead of
+becoming a 400) and ``request_timeout`` (a stalled provider fails fast instead of
+hanging the caller), and ``num_retries`` must be at least the largest key pool so
+a rate-limited request can reach every sibling key before falling back.
+
 Shape of a plan::
 
     {
@@ -71,6 +80,7 @@ REQUIRED_POLICY = {
     "retry_after": int,
     "allowed_fails": int,
     "cooldown_time": int,
+    "request_timeout": int,
 }
 
 
@@ -107,6 +117,67 @@ def _check_keys(label: str, keys) -> list[str]:
     return problems
 
 
+def _step_budget(lane: dict, step: dict, field: str) -> int:
+    value = step.get(field, lane.get(field) or 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _largest_pool(plan) -> int:
+    """The biggest key pool in one step: the reach a retry needs."""
+    biggest = 0
+    for lane in plan.get("lanes") or []:
+        if not isinstance(lane, dict):
+            continue
+        for step in lane.get("steps") or []:
+            if isinstance(step, dict):
+                keys = step.get("keys")
+                if isinstance(keys, list):
+                    biggest = max(biggest, len(keys))
+    return biggest
+
+
+def _key_usage(plan) -> dict:
+    """Declared load per credential: {key_env: {provider, rpm, tpm}}.
+
+    A shared terminal is one group, so its budget applies once (the largest lane
+    share) rather than once per lane, matching what ``build_entries`` renders.
+    """
+    usage: dict[str, dict] = {}
+    shared: dict[str, dict] = {}
+
+    def add(key: str, provider: str, rpm: int, tpm: int) -> None:
+        entry = usage.setdefault(key, {"provider": provider, "rpm": 0, "tpm": 0})
+        entry["rpm"] += rpm
+        entry["tpm"] += tpm
+
+    for lane in plan.get("lanes") or []:
+        if not isinstance(lane, dict):
+            continue
+        for step in lane.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            keys = [k for k in (step.get("keys") or []) if isinstance(k, str)]
+            rpm = _step_budget(lane, step, "rpm")
+            tpm = _step_budget(lane, step, "tpm")
+            if step.get("shared"):
+                alias = (plan.get("policy") or {}).get("terminal_alias") or "<shared>"
+                group = shared.setdefault(alias, {"provider": step.get("provider"),
+                                                  "rpm": 0, "tpm": 0, "keys": []})
+                group["rpm"] = max(group["rpm"], rpm)
+                group["tpm"] = max(group["tpm"], tpm)
+                for key in keys:
+                    if key not in group["keys"]:
+                        group["keys"].append(key)
+                continue
+            for key in keys:
+                add(key, str(step.get("provider")), rpm, tpm)
+
+    for group in shared.values():
+        for key in group["keys"]:
+            add(key, str(group["provider"]), group["rpm"], group["tpm"])
+    return usage
+
+
 def plan_problems(plan) -> list[str]:
     """Every reason *plan* cannot be rendered. Empty means it is valid."""
     problems: list[str] = []
@@ -137,9 +208,28 @@ def plan_problems(plan) -> list[str]:
         problems.append("policy.cooldown_time must be at least 1 second")
     if isinstance(policy.get("retry_after"), int) and policy["retry_after"] < 0:
         problems.append("policy.retry_after must not be negative")
+    if isinstance(policy.get("request_timeout"), int) and policy["request_timeout"] < 1:
+        problems.append("policy.request_timeout must be at least 1 second, or a "
+                        "stalled provider hangs the caller")
+    if not isinstance(policy.get("drop_params", True), bool):
+        problems.append("policy.drop_params must be true or false")
     alias = policy.get("terminal_alias")
     if alias is not None and (not isinstance(alias, str) or not ALIAS_RE.fullmatch(alias)):
         problems.append("policy.terminal_alias must be a kebab-case model name")
+
+    limits = plan.get("limits")
+    if not isinstance(limits, dict) or not limits:
+        problems.append("limits must declare each provider's per-credential ceiling, "
+                        "e.g. {\"gemini\": {\"rpm\": 60, \"tpm\": 250000}}")
+        limits = {}
+    for provider, ceiling in sorted(limits.items()):
+        if not isinstance(ceiling, dict):
+            problems.append(f"limits.{provider} must be an object with rpm/tpm")
+            continue
+        for field in ("rpm", "tpm"):
+            value = ceiling.get(field)
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                problems.append(f"limits.{provider}.{field} must be a positive integer")
 
     lanes = plan.get("lanes")
     if not isinstance(lanes, list) or not lanes:
@@ -165,6 +255,10 @@ def plan_problems(plan) -> list[str]:
         if not isinstance(rpm, int) or isinstance(rpm, bool) or rpm <= 0:
             problems.append(f"{label} needs a positive integer rpm")
             rpm = 0
+        tpm = lane.get("tpm")
+        if not isinstance(tpm, int) or isinstance(tpm, bool) or tpm <= 0:
+            problems.append(f"{label} needs a positive integer tpm; a lane with no "
+                            "token budget is capped only by the provider")
         steps = lane.get("steps")
         if not isinstance(steps, list) or not steps:
             problems.append(f"{label} needs at least one step")
@@ -193,12 +287,39 @@ def plan_problems(plan) -> list[str]:
             step_rpm = step.get("rpm", rpm)
             if not isinstance(step_rpm, int) or isinstance(step_rpm, bool) or step_rpm < 0:
                 problems.append(f"{step_label}.rpm must be a non-negative integer")
+            step_tpm = step.get("tpm", tpm)
+            if not isinstance(step_tpm, int) or isinstance(step_tpm, bool) or step_tpm < 0:
+                problems.append(f"{step_label}.tpm must be a non-negative integer")
             if step.get("shared"):
                 if step_index != len(steps) - 1:
                     problems.append(f"{step_label} is marked shared but is not the last "
                                     "step; a shared terminal must end the lane")
                 shared_steps.append({"label": step_label, "provider": provider,
                                      "model": model, "keys": step.get("keys") or []})
+
+    # Declared load per credential must fit the provider ceiling. This is the
+    # check that turns "we think the tier is big enough" into a build failure.
+    for key_env, usage in sorted(_key_usage(plan).items()):
+        ceiling = limits.get(usage["provider"])
+        if not isinstance(ceiling, dict):
+            problems.append(
+                f"limits has no ceiling for provider {usage['provider']!r}, which "
+                f"key {key_env} serves; declare it so the plan can be checked")
+            continue
+        for field, unit in (("rpm", "RPM"), ("tpm", "TPM")):
+            limit_value = ceiling.get(field)
+            if isinstance(limit_value, int) and usage[field] > limit_value:
+                problems.append(
+                    f"key {key_env} would be asked for {usage[field]} {unit} across "
+                    f"its deployments, above the declared {usage['provider']} "
+                    f"ceiling of {limit_value} {unit}")
+
+    pool = _largest_pool(plan)
+    retries = policy.get("num_retries")
+    if isinstance(retries, int) and retries < pool:
+        problems.append(
+            f"policy.num_retries is {retries} but the largest key pool is {pool} "
+            f"keys; a rate-limited request could not reach every sibling key")
 
     if shared_steps:
         if not isinstance(alias, str):
@@ -236,6 +357,7 @@ def build_entries(plan: dict) -> list[dict]:
         name = lane["model_name"]
         for index, step in enumerate(lane["steps"]):
             rpm = step.get("rpm", lane["rpm"])
+            tpm = step.get("tpm", lane["tpm"])
             keys = list(step.get("keys") or [])
             if step.get("shared"):
                 existing = shared.get(shared_alias)
@@ -246,6 +368,7 @@ def build_entries(plan: dict) -> list[dict]:
                         "provider": step["provider"],
                         "keys": keys,
                         "rpm": rpm,
+                        "tpm": tpm,
                         "lane": "shared",
                         "step": 0,
                         "shared": True,
@@ -255,6 +378,7 @@ def build_entries(plan: dict) -> list[dict]:
                         if key not in existing["keys"]:
                             existing["keys"].append(key)
                     existing["rpm"] = max(existing["rpm"], rpm)
+                    existing["tpm"] = max(existing["tpm"], tpm)
                 continue
             for key in keys:
                 entries.append({
@@ -263,6 +387,7 @@ def build_entries(plan: dict) -> list[dict]:
                     "provider": step["provider"],
                     "key_env": key,
                     "rpm": rpm,
+                    "tpm": tpm,
                     "lane": name,
                     "step": index + 1,
                     "shared": False,
@@ -277,6 +402,7 @@ def build_entries(plan: dict) -> list[dict]:
                 "provider": group["provider"],
                 "key_env": key,
                 "rpm": group["rpm"],
+                "tpm": group["tpm"],
                 "lane": "shared",
                 "step": 0,
                 "shared": True,
@@ -332,6 +458,7 @@ def render(plan: dict) -> str:
         out.append(f"      model: {entry['model']}")
         out.append(f"      api_key: {gateway_rules.ENV_PREFIX}{entry['key_env']}")
         out.append(f"      rpm: {entry['rpm']}")
+        out.append(f"      tpm: {entry['tpm']}")
         out.append("    model_info:")
         out.append(f"      rotation_lane: {entry['lane']}")
         out.append(f"      rotation_step: {entry['step']}")
@@ -357,13 +484,14 @@ def render(plan: dict) -> str:
 
     out.append("litellm_settings:")
     out.append("  cache: true")
+    out.append(f"  drop_params: {str(policy.get('drop_params', True)).lower()}")
     out.append("  cache_params:")
     out.append("    type: redis")
     out.append("    host: redis-cache")
     out.append("    port: 6379")
     out.append(f"    password: {gateway_rules.ENV_PREFIX}REDIS_CACHE_PASSWORD")
     out.append("    ttl: 300")
-    out.append("  request_timeout: 30")
+    out.append(f"  request_timeout: {policy['request_timeout']}")
     out.append("")
 
     out.append("general_settings:")

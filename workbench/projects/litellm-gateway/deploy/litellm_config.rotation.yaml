@@ -13,6 +13,7 @@ model_list:
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY
       rpm: 45
+      tpm: 200000
     model_info:
       rotation_lane: cs-primary
       rotation_step: 1
@@ -24,6 +25,7 @@ model_list:
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY_2
       rpm: 45
+      tpm: 200000
     model_info:
       rotation_lane: cs-primary
       rotation_step: 1
@@ -35,6 +37,7 @@ model_list:
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY
       rpm: 15
+      tpm: 50000
     model_info:
       rotation_lane: npc-sim
       rotation_step: 1
@@ -46,6 +49,7 @@ model_list:
       model: openai/gpt-4.1-mini
       api_key: os.environ/OPENAI_API_KEY
       rpm: 45
+      tpm: 200000
     model_info:
       rotation_lane: shared
       rotation_step: 0
@@ -69,6 +73,7 @@ router_settings:
 
 litellm_settings:
   cache: true
+  drop_params: true
   cache_params:
     type: redis
     host: redis-cache

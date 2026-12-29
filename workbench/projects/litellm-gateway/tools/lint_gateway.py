@@ -48,12 +48,14 @@ FORBIDDEN_TAGS = ("latest", "main-latest", "main-stable", "main")
 # the builder cannot disagree about a tier, a retired slug or a key reference.
 from tools import build_rotation  # noqa: E402
 from tools.gateway_rules import (  # noqa: E402
+    ENV_PREFIX,
     GEMINI_HOSTED_MIRRORS,
     KEY_ENV_RE,
     RETIRED_MODELS,
     SHARED_GEMINI_RPM,
     is_env_reference,
     looks_like_key_material,
+    model_provider,
 )
 
 # The rotation plan and the config it generates, both optional in a bundle.
@@ -608,8 +610,81 @@ def _check_rotation(deploy_dir: str, keys: list, env: dict) -> list[Finding]:
     findings += _check_virtual_keys(keys, rot_config, env)
     findings += _check_key_references(rot_config)
 
-    # 3. plan-level rules
+    # 3. plan-level rules and the quota guards that keep a request from
+    #    becoming a provider error
     findings += _check_rotation_policy(policy, lanes, rot_config)
+    findings += _check_rotation_guards(plan, rot_config)
+    return findings
+
+
+def _check_rotation_guards(plan: dict, rot_config: dict) -> list[Finding]:
+    """The limits that turn an API error into a refusal or a retry.
+
+    Every deployment must carry a token budget (an unbudgeted deployment is
+    capped only by the provider, which answers 429 and costs the request), the
+    declared load per key must fit the plan's ceiling, the retry count must be
+    able to reach every key in a pool, and the two settings that prevent common
+    provider errors must be on.
+    """
+    findings: list[Finding] = []
+    entries = rot_config.get("model_list") or []
+    router = rot_config.get("router_settings") or {}
+    settings = rot_config.get("litellm_settings") or {}
+    limits = plan.get("limits") or {}
+
+    usage: dict[str, dict] = {}
+    sizes: dict[str, int] = {}
+    for entry in entries:
+        alias = entry.get("model_name") or "?"
+        params = entry.get("litellm_params") or {}
+        sizes[alias] = sizes.get(alias, 0) + 1
+        if params.get("tpm") is None:
+            findings.append(Finding(
+                "error", "rotation-tpm-unset",
+                f"deployment {alias!r} declares no tpm; without a token budget the "
+                "provider's 429 is the only limit",
+            ))
+        api_key = str(params.get("api_key") or "")
+        name = api_key[len(ENV_PREFIX):] if api_key.startswith(ENV_PREFIX) else api_key
+        bucket = usage.setdefault(name, {"provider": model_provider(params.get("model")),
+                                         "rpm": 0, "tpm": 0})
+        bucket["rpm"] += int(params.get("rpm") or 0)
+        bucket["tpm"] += int(params.get("tpm") or 0)
+
+    for name, bucket in sorted(usage.items()):
+        ceiling = limits.get(bucket["provider"]) or {}
+        for field, unit in (("rpm", "RPM"), ("tpm", "TPM")):
+            declared = ceiling.get(field)
+            if isinstance(declared, int) and bucket[field] > declared:
+                findings.append(Finding(
+                    "error", "rotation-key-limit-exceeded",
+                    f"key {name} is asked for {bucket[field]} {unit} across its "
+                    f"deployments, above the declared {bucket['provider']} ceiling of "
+                    f"{declared} {unit}; the provider would answer 429",
+                ))
+
+    biggest = max(sizes.values()) if sizes else 0
+    retries = router.get("num_retries")
+    if isinstance(retries, int) and retries < biggest:
+        findings.append(Finding(
+            "warning", "rotation-retries-below-pool",
+            f"num_retries is {retries} but the largest key pool is {biggest}; a "
+            "rate-limited request cannot reach every key before falling back",
+        ))
+
+    if settings.get("drop_params") is not True:
+        findings.append(Finding(
+            "warning", "rotation-drop-params-off",
+            "litellm_settings.drop_params is not true; a parameter one provider does "
+            "not support becomes a 400 instead of being dropped",
+        ))
+    timeout = settings.get("request_timeout")
+    if not isinstance(timeout, int) or timeout < 1:
+        findings.append(Finding(
+            "warning", "rotation-timeout-unset",
+            "litellm_settings.request_timeout is unset; a stalled provider hangs the "
+            "caller instead of failing fast",
+        ))
     return findings
 
 

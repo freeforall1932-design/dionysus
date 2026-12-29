@@ -6,12 +6,19 @@
     "retry_after": 2,
     "allowed_fails": 2,
     "cooldown_time": 30,
+    "request_timeout": 30,
+    "drop_params": true,
     "terminal_alias": "fallback-model"
+  },
+  "limits": {
+    "gemini": {"rpm": 60, "tpm": 250000},
+    "openai": {"rpm": 500, "tpm": 2000000}
   },
   "lanes": [
     {
       "model_name": "cs-primary",
       "rpm": 45,
+      "tpm": 200000,
       "steps": [
         {
           "provider": "gemini",
@@ -29,6 +36,7 @@
     {
       "model_name": "npc-sim",
       "rpm": 15,
+      "tpm": 50000,
       "steps": [
         {
           "provider": "gemini",
