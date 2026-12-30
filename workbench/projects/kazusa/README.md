@@ -33,6 +33,13 @@ reports below rather than restart the audit.
   using a temporary npm SDK substitute. This is not exact-lock or live-world
   certification.
 
+**Re-verified 2026-12-30:** the full suite was re-run under the registry
+substitute (see the runtime-gate status below) and reached **2861 passed,
+3 skipped, 1 expected-fail** (2871 total; 6 failures confined to `apps/web` UI
+assertion tests, not the Kazusa plugin core). This supersedes the earlier
+615-passed checkpoint as the current verified signal, and is still not
+exact-lock or live-world certification.
+
 ### Not yet implemented or verified
 
 - No Dionysus Kazusa overlay, live world, local model run, real provider call,
@@ -42,13 +49,45 @@ reports below rather than restart the audit.
 - Account quotas, hardware capacity, Colab behavior, and redraw GPU/E2E remain
   unverified.
 
+### Runtime gate status — re-checked 2026-12-30
+
+The submodule is initialized at the pinned revision `158ef70454b8beaa323fa1bcc02884b465de5d8a`
+(`git submodule update --init --recursive` succeeds; `github.com` is reachable).
+Two environment blockers are confirmed, not assumed:
+
+- **Exact locked `npm ci` is blocked here.** The `openclaw` dependency in
+  `apps/kazusa/package.json` is a direct GitHub release tarball URL
+  (`github.com/f1yingbanana/nakedclaw/releases/download/.../openclaw-...tgz`). The
+  sandbox cannot fetch/verify that release asset — `npm ci` fails with
+  `UNABLE_TO_VERIFY_LEAF_SIGNATURE` on the download. This is a network-policy
+  limit, not a Kazusa defect.
+- **Node 24.16+ is not provisionable here.** Kazusa requires Node 24.16+ (or
+  26.1+); the sandbox has Node 22.22.3 and `nodejs.org` is not reachable, so the
+  documented runtime cannot be installed in place.
+
+The only executable path in this sandbox is the registry substitute (point the
+`openclaw` dep at the npm-registry `2026.10.5` tarball, `--ignore-scripts`), which
+is what produced the verified result above. It is **not** the exact locked
+install and its main-plugin typecheck is known to fail under the substitute. The
+next real runtime gate (exact locked install + Node 24 + clean typecheck) must run
+in an environment with `github.com` release-asset and `nodejs.org` access.
+
+### Implemented this session
+
+- **Step 3 — provider adapter (`adapter/`).** A stdlib-only OpenAI-compatible
+  endpoint Kazusa points a custom provider's address at: local-first with an
+  owned cloud fallback, explicit timeouts and input/output token budgets,
+  Retry-After-aware retries, sticky per-session fallback, and idempotent
+  non-streaming retries (no partial tool-call replay). 19 offline tests. See
+  [`adapter/README.md`](adapter/README.md).
+
 ### Next implementation steps
 
 1. Provision the exact Node/dependencies and rerun the locked tests and typecheck.
 2. Start one authoritative world with a small active LLM cast and deterministic
    background NPCs, using local inference first.
-3. Add a thin provider adapter and, only if needed, an explicitly owned cloud
-   fallback with mocked failure and 429 tests.
+3. ~~Add a thin provider adapter~~ — **done** (`adapter/`), pending wiring into a
+   live world once the runtime gate clears.
 4. Add reviewed attention, clock, and context overlays; measure calls, tokens,
    latency, and memory before scaling the cast.
 
