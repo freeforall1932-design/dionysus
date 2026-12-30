@@ -68,7 +68,7 @@ Both came from reading *this* repository, not from the configuration document.
 The captured compose pins `ghcr.io/berriai/litellm-database:v1.108.35`. In this
 repository:
 
-- the **enforced floor** is `1.100.4` (`tests/test_litellm_pin_advisories.py`),
+- the **enforced floor** is `1.101.0` (`tests/test_litellm_pin_advisories.py`),
 - the **tested/target** version is `1.113.4` (the live router test runs
   against that),
 - `v1.108.35` sits **between** them — above the floor, below what is tested,

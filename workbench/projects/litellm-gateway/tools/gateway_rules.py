@@ -19,6 +19,13 @@ SHARED_GEMINI_RPM = 60
 # Model slugs the owner ruled out: gemini-2.5-flash is deprecated (1 Dec 2026).
 RETIRED_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
 
+# The oldest LiteLLM release the gateway's image pin may use. GHSA-237m-2qxv-ww7c
+# (a semantic-cache cross-tenant response leak) is patched in 1.101.0, so any
+# pin below this floor is a known-vulnerable pin. The linter enforces this as a
+# hard error on the litellm image tag; the decision on top of it (bump to the
+# version this repo actually tests) stays with the owner.
+MIN_SAFE_LITELLM_VERSION = "1.101.0"
+
 # The owner's rule: fall back to a different provider, never to a duplicate
 # account and never to a Google-hosted OpenRouter mirror.
 GEMINI_HOSTED_MIRRORS = ("openrouter/google", "openrouter/gemini")

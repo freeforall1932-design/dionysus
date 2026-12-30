@@ -99,7 +99,8 @@ Against it:
 
 | Version | Open advisories | Status in this repo |
 |---|---|---|
-| `1.100.4` | 0 | **enforced floor** (`LITELLM_MIN_SAFE_VERSION`) |
+| `1.100.4` | 1 | superseded — vulnerable to GHSA-237m-2qxv-ww7c (patched `1.101.0`) |
+| `1.101.0` | 0 | **enforced floor** (`LITELLM_MIN_SAFE_VERSION`) |
 | `1.108.35` | not audited in this repo | **above the floor, below the tested version** |
 | `1.113.4` | 0 | **tested / target** — the branch ships it, e2e suite runs on it |
 

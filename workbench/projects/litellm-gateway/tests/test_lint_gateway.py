@@ -210,6 +210,14 @@ class TestEnvRules(BundleFixture):
         self.write_yaml("docker-compose.yml", text)
         self.assertIn("env-placeholder-undefined", codes(self.lint()))
 
+    def test_a_key_reference_missing_from_the_env_example_is_an_error(self):
+        """os.environ/NAME with no matching entry in .env.example fails lint."""
+        text = self.read_yaml("litellm_config.yaml")
+        text = text.replace("os.environ/OPENAI_API_KEY",
+                            "os.environ/OPENAI_API_KEY_MISSING")
+        self.write_yaml("litellm_config.yaml", text)
+        self.assertIn("env-ref-undefined", codes(self.lint()))
+
     def test_real_secret_in_the_example_env_is_an_error(self):
         path = os.path.join(self.deploy, ".env.example")
         with open(path, encoding="utf-8") as fh:
@@ -256,6 +264,25 @@ class TestRemainingRuleCoverage(BundleFixture):
         )
         self.write_yaml("docker-compose.yml", text)
         self.assertIn("image-not-exact-pin", codes(self.lint()))
+
+    def test_a_pin_below_the_advisory_floor_is_an_error(self):
+        """GHSA-237m-2qxv-ww7c is patched in 1.101.0; older pins are errors."""
+        text = self.read_yaml("docker-compose.yml")
+        text = text.replace(
+            "ghcr.io/berriai/litellm-database:v1.108.35",
+            "ghcr.io/berriai/litellm-database:v1.100.4",
+        )
+        self.write_yaml("docker-compose.yml", text)
+        self.assertIn("image-below-safe-floor", codes(self.lint()))
+
+    def test_a_pin_at_the_floor_passes(self):
+        text = self.read_yaml("docker-compose.yml")
+        text = text.replace(
+            "ghcr.io/berriai/litellm-database:v1.108.35",
+            "ghcr.io/berriai/litellm-database:v1.101.0",
+        )
+        self.write_yaml("docker-compose.yml", text)
+        self.assertNotIn("image-below-safe-floor", codes(self.lint()))
 
     # -- topology --------------------------------------------------------
     def test_missing_postgres_service_is_an_error(self):
@@ -520,6 +547,35 @@ class TestRotationRules(BundleFixture):
         payload["keys"][0]["rpm_limit"] = 55
         self.write_json("virtual_keys.json", payload)
         self.assertIn("virtual-key-rpm-over-tier", codes(self.lint()))
+
+    def test_a_malformed_rpm_reports_a_finding_instead_of_crashing(self):
+        """A hand-edited non-integer rpm must be a finding, not a ValueError."""
+        text = self.read_yaml("litellm_config.rotation.yaml")
+        self.write_yaml("litellm_config.rotation.yaml",
+                        text.replace("      rpm: 45\n", "      rpm: forty-five\n", 1))
+        # Before the fix this raised ValueError: invalid literal for int(); the
+        # linter must return findings (the drift rule catches the tampered
+        # config) rather than crash the whole run.
+        self.assertIn("rotation-config-stale", codes(self.lint()))
+
+    def test_a_rotation_plan_without_a_rotation_mount_is_a_warning(self):
+        """A shipped plan whose compose mounts the non-rotation config warns."""
+        text = self.read_yaml("docker-compose.yml")
+        # The bundle mounts the rotation config; point the mount back at the
+        # non-rotation config while the rotation plan still ships, and the
+        # mismatch must warn.
+        text = text.replace("./litellm_config.rotation.yaml:/app/config.yaml:ro",
+                            "./litellm_config.yaml:/app/config.yaml:ro")
+        self.write_yaml("docker-compose.yml", text)
+        found = {f.code: f.level for f in self.lint()}
+        self.assertEqual(found.get("rotation-mount-mismatch"), "warning")
+
+    def test_the_shipped_bundle_mounts_the_rotation_config(self):
+        """After the fix, the shipped compose must mount the rotation config."""
+        compose = load_file(os.path.join(self.deploy, "docker-compose.yml"))
+        mounts = [str(v) for v in compose["services"]["litellm"]["volumes"]]
+        self.assertTrue(any("litellm_config.rotation.yaml" in m for m in mounts),
+                        f"expected rotation config mount, got {mounts}")
 
 
 if __name__ == "__main__":
