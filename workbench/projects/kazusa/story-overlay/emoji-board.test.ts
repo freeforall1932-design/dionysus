@@ -87,11 +87,11 @@ eq(plainFrame.isStory, false, "a line without an emoji is not a story beat");
 
 // --- reactionFrame: unknown speaker still renders a frame --------------
 
-const ghostLine = { speakerId: "nobody", text: "A line from no one.", emoji: "😂" };
-const ghostFrame = reactionFrame(MOCK_CAST, ghostLine);
-eq(ghostFrame.speaker.id, "nobody", "unknown speaker id is kept");
-eq(ghostFrame.mood, "happy", "unknown speaker mood comes from the emoji");
-eq(ghostFrame.isStory, true, "unknown speaker with emoji is a story beat");
+const unknownLine = { speakerId: "nobody", text: "A line from no one.", emoji: "😂" };
+const unknownFrame = reactionFrame(MOCK_CAST, unknownLine);
+eq(unknownFrame.speaker.id, "nobody", "unknown speaker id is kept");
+eq(unknownFrame.mood, "happy", "unknown speaker mood comes from the emoji");
+eq(unknownFrame.isStory, true, "unknown speaker with emoji is a story beat");
 
 // --- the mocked conversation: each emoji line is a beat -----------------
 

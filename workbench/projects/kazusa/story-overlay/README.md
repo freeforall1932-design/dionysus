@@ -22,7 +22,8 @@ they wear, when the board is "on." That's this overlay.
   `😅` → sheepish/embarrassed. (`emoji-board.ts`)
 - **Nobody looking → normal chat.** Board off: just the text, no stage.
 - **You looking → live story board.** Board on: the live frame for the current
-  chat line, synced to the chat, with a **ghost viewer** who walked up to watch.
+  chat line, synced to the chat, with a **god** that peeks in to watch the
+  character's chat.
 
 ## How it reuses the scene view
 
@@ -30,7 +31,7 @@ The board does **not** draw figures or panels itself. It turns the current
 line's frame into the same `SceneEvent`s a live director emits and feeds them
 into `applySceneEvent(chatId, event)` via `scene-bridge.ts`, then renders the
 real `SceneView` — which draws `SceneFigure`, `DialogueBox`, and `Backdrop`
-from the scene store the events mutate. The ghost viewer is just another figure
+from the scene store the events mutate. The god peeker is just another figure
 on that stage. No parallel renderer.
 
 ## Files
@@ -39,8 +40,8 @@ on that stage. No parallel renderer.
 | --- | --- |
 | `emoji-board.ts` | The emoji → expression/accessory map + the frame computed from one chat line. Pure, the core logic. |
 | `scene-bridge.ts` | Maps a `ReactionFrame` to the scene-store `SceneEvent`s. The reuse seam. |
-| `ReactionBoard.tsx` | The component: board on/off switch, live sync to the current line, ghost viewer, advance. Reuses `SceneView`. |
-| `mock-cast.ts` | Mocked cast + ghost viewer + a mocked conversation (the "current chat"). |
+| `ReactionBoard.tsx` | The component: board on/off switch, live sync to the current line, god peeker, advance. Reuses `SceneView`. |
+| `mock-cast.ts` | Mocked cast + god peeker + a mocked conversation (the "current chat"). |
 | `emoji-board.test.ts`, `scene-bridge.test.ts` | Offline tests (no React, no store, no network). |
 
 ## Run the tests offline
@@ -60,7 +61,7 @@ to render, exactly as the live scene view does. To make it live:
 
 1. Point `cast` at the real characters and `lines` at the live chat stream
    (each incoming message with an emoji becomes a board beat).
-2. Give the ghost viewer a real translucent portrait.
+2. Give the god peeker a real portrait.
 3. The `applySceneEvent` calls in the component then drive the real scene, and
    `SceneFigure`/`DialogueBox` render it — the same components the live scene
    view uses.

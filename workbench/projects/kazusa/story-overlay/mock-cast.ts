@@ -47,16 +47,16 @@ export const MOCK_CAST: readonly CastMember[] = [
 ];
 
 /**
- * The ghost viewer: the figure that walks up to the conversation when the
- * story board is on. It never speaks; it just observes. Its portrait is a
- * translucent overlay in a real run.
+ * The god peeker: a deity that suddenly peeks in to watch the character's
+ * chat when the story board is on. It never speaks; it just observes from the
+ * stage. Its portrait is a god figure in a real run.
  */
-export const GHOST_VIEWER: CastMember = {
-  id: "viewer",
-  name: "You (viewer)",
+export const GOD_PEEKER: CastMember = {
+  id: "god",
+  name: "The God",
   portraits: {
-    neutral: "https://example.test/viewer/ghost.png",
-    default: "https://example.test/viewer/ghost.png",
+    neutral: "https://example.test/god/peeker.png",
+    default: "https://example.test/god/peeker.png",
   },
 };
 

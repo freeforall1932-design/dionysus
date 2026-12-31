@@ -10,7 +10,7 @@
 
 import { frameToEvents } from "./scene-bridge.ts";
 import { reactionFrame } from "./emoji-board.ts";
-import { MOCK_CAST, MOCK_CHAT, GHOST_VIEWER } from "./mock-cast.ts";
+import { MOCK_CAST, MOCK_CHAT, GOD_PEEKER } from "./mock-cast.ts";
 
 let passed = 0;
 let failed = 0;
@@ -34,22 +34,22 @@ function eq<T>(actual: T, expected: T, msg: string): void {
 const beatLine = MOCK_CHAT[3]; // kyouyama with 💧
 const frame = reactionFrame(MOCK_CAST, beatLine);
 eq(frame.isStory, true, "beat line is a story beat");
-const events = frameToEvents(frame, 1000, GHOST_VIEWER.id);
+const events = frameToEvents(frame, 1000, GOD_PEEKER.id);
 
 eq(events.length, 3, "a frame emits three events (members, look, message)");
 eq(events[0].type, "members", "first event places the cast");
 eq(events[1].type, "look", "second event sets the speaker's face");
 eq(events[2].type, "message", "third event reveals the line");
 
-// members event carries the speaker AND the ghost viewer.
+// members event carries the speaker AND the god peeker.
 const members = events[0];
 assert(members.type === "members", "members event is members");
 if (members.type === "members") {
   eq(members.members[0], "kyouyama", "members lists the speaker first");
   eq(
     members.members[1],
-    GHOST_VIEWER.id,
-    "members lists the ghost viewer second",
+    GOD_PEEKER.id,
+    "members lists the god peeker second",
   );
 }
 
@@ -82,22 +82,22 @@ const plainFrame = reactionFrame(MOCK_CAST, {
   speakerId: "sora",
   text: "Just talking.",
 });
-const plainLook = frameToEvents(plainFrame, 2000, GHOST_VIEWER.id)[1];
+const plainLook = frameToEvents(plainFrame, 2000, GOD_PEEKER.id)[1];
 assert(plainLook.type === "look", "plain frame emits a look");
 if (plainLook.type === "look") {
   eq(plainLook.look.mood, undefined, "neutral mood → look.mood undefined");
 }
 
-// --- ghost viewer is on the stage for every frame ------------------------
+// --- the god peeker is on the stage for every frame ----------------------
 
-const plainEvents = frameToEvents(plainFrame, 3000, GHOST_VIEWER.id);
+const plainEvents = frameToEvents(plainFrame, 3000, GOD_PEEKER.id);
 const plainMembers = plainEvents[0];
 assert(plainMembers.type === "members", "plain frame emits a members event");
 if (plainMembers.type === "members") {
   eq(
-    plainMembers.members.includes(GHOST_VIEWER.id),
+    plainMembers.members.includes(GOD_PEEKER.id),
     true,
-    "the ghost viewer is on the stage even for a plain line",
+    "the god peeker is on the stage even for a plain line",
   );
 }
 
@@ -109,7 +109,7 @@ const angryFrame = reactionFrame(MOCK_CAST, {
   emoji: "😠",
 });
 eq(angryFrame.mood, "angry", "😠 → angry mood");
-const angryLook = frameToEvents(angryFrame, 4000, GHOST_VIEWER.id)[1];
+const angryLook = frameToEvents(angryFrame, 4000, GOD_PEEKER.id)[1];
 assert(angryLook.type === "look", "angry frame emits a look");
 if (angryLook.type === "look") {
   eq(angryLook.look.mood, "angry", "😠 → look mood angry");

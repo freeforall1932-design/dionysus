@@ -6,7 +6,7 @@
  *     the speaker's expression + accessory PNG ("the file").
  *   - Nobody looking → the board is off; it's just chat.
  *   - You looking → the board is on; it shows the live frame for the current
- *     line, synced to the chat, with a ghost viewer on the stage.
+ *     line, synced to the chat, with a god peeker on the stage.
  *
  * The actual moving-PNG rendering (figure, dialogue, backdrop) is *not*
  * reimplemented here — it already exists in kazusa's scene view. This module

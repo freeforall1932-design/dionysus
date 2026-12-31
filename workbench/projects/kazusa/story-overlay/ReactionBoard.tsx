@@ -8,14 +8,14 @@
  *     speaker's expression + accessory (the "file").
  *   - Board OFF (nobody looking): just the chat text, no stage.
  *   - Board ON (you looking): the live story board for the current line, synced
- *     to the chat, with a ghost viewer who walked up to watch.
+ *     to the chat, with a god that peeks in to watch the character's chat.
  *
  * Reuse, not reimplementation: the board does NOT draw figures or panels itself.
  * It turns the current line's frame into the same `SceneEvent`s a live
  * director emits and feeds them into `applySceneEvent`, then renders the real
  * `SceneView` — which draws `SceneFigure` (PNG portrait, walk-in, slide,
  * expression-by-mood), `DialogueBox` (speaker plate + reveal), and `Backdrop`
- * from the scene store the events mutate. The ghost viewer is just another
+ * from the scene store the events mutate. The god peeker is just another
  * figure on that stage.
  *
  * The cast and the conversation are injected (mocked), so the logic runs and
@@ -35,8 +35,8 @@ export interface ReactionBoardProps {
   cast: readonly CastMember[];
   /** The (mocked) conversation; the board syncs to the current line. */
   lines: readonly ChatLine[];
-  /** The ghost viewer's cast member (walks up when the board is on). */
-  ghost: CastMember;
+  /** The god peeker's cast member (peeks in when the board is on). */
+  peeker: CastMember;
   /** Synthetic chat id for the story-board scene. */
   chatId?: string;
 }
@@ -44,13 +44,13 @@ export interface ReactionBoardProps {
 /**
  * The theatrical reaction board. `boardOn` is the "is anyone looking" switch:
  * off = plain chat, on = live story board synced to the current line, with the
- * ghost viewer on the stage. Advance moves to the next chat line (the same
+ * god peeker on the stage. Advance moves to the next chat line (the same
  * click / Enter / Space / → the live scene view uses).
  */
 export function ReactionBoard({
   cast,
   lines,
-  ghost,
+  peeker,
   chatId = "story-board",
 }: ReactionBoardProps) {
   const [boardOn, setBoardOn] = useState(false);
@@ -63,10 +63,10 @@ export function ReactionBoard({
   // would. SceneView + SceneFigure + DialogueBox render from that store.
   useEffect(() => {
     if (!boardOn) return;
-    for (const event of frameToEvents(frame, at, ghost.id)) {
+    for (const event of frameToEvents(frame, at, peeker.id)) {
       applySceneEvent(chatId, event);
     }
-  }, [boardOn, frame, ghost.id, chatId, at]);
+  }, [boardOn, frame, peeker.id, chatId, at]);
 
   const advance = useCallback(() => {
     setIndex((i) => Math.min(i + 1, lines.length - 1));

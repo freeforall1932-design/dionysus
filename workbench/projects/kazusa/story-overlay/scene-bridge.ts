@@ -8,7 +8,7 @@
  * the events mutate. So a story-board frame is delivered by emitting the same
  * events a live director would — a `look` event for the speaker's mood, a
  * `message` event for the line, a `members` event to put the speaker and the
- * ghost viewer on the stage.
+ * god peeker on the stage.
  *
  * `frameToEvents` is pure: no React, no store, no network — testable offline
  * with `node --experimental-strip-types`. `ReactionBoard` feeds the events it
@@ -20,8 +20,8 @@ import type { ReactionFrame } from "./emoji-board.ts";
 /**
  * The subset of kazusa's `SceneEvent` that the overlay emits, shaped exactly
  * like the real ones (`lib/scene/director.ts`): a `look` for the speaker's
- * face, a `message` for the line, and `members` to place the speaker + ghost
- * viewer on the stage. Kept local so this module stays dependency-free and
+ * face, a `message` for the line, and `members` to place the speaker + god
+ * peeker on the stage. Kept local so this module stays dependency-free and
  * offline-testable; `ReactionBoard` passes them straight to `applySceneEvent`,
  * which accepts the real union.
  */
@@ -50,19 +50,19 @@ export type StorySceneEvent =
 /**
  * Convert one reaction frame into the scene events that make the existing
  * scene view show it. The order matters: `members` places the speaker and the
- * ghost viewer on the stage, `look` sets the speaker's face, then `message`
+ * god peeker on the stage, `look` sets the speaker's face, then `message`
  * reveals the line (mirroring how a live line is committed).
  */
 export function frameToEvents(
   frame: ReactionFrame,
   at: number,
-  ghostId: string,
+  peekerId: string,
 ): StorySceneEvent[] {
   return [
     {
       type: "members",
-      // The speaker, plus the ghost viewer who walked up to watch.
-      members: [frame.speaker.id, ghostId],
+      // The speaker, plus the god that peeks in to watch the chat.
+      members: [frame.speaker.id, peekerId],
     },
     {
       type: "look",
