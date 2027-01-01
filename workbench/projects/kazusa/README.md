@@ -25,8 +25,20 @@ bash workbench/projects/kazusa/scripts/bootstrap.sh  # pinned submodule + overla
 make -C workbench/projects/kazusa check               # offline test suites only
 ```
 
-See `RUNBOOK.md` for keys, runtime setup, and "Thinking at once" sizing, and
-`.env.example` for the environment variables.
+See `RUNBOOK.md` for keys, runtime setup, "Thinking at once" sizing, and the
+shareable public live-view link; `.env.example` lists the environment variables.
+
+## Related Dionysus projects — read before adding a gateway/pool/link
+
+Work on Kazusa does **not** happen in isolation; these sibling projects exist in
+this repository and already solve adjacent problems. Do not duplicate them:
+
+| Path | What it is | Boundary |
+|---|---|---|
+| `workbench/projects/litellm-gateway/` | Oracle A1 LiteLLM proxy + Postgres virtual keys + split Redis, with declarative key-pool rotation (`deploy/rotation_plan.json`), linter, 127 offline tests, and its own `.github/workflows/litellm-gateway.yml` | **Production gateway** for customer service + the 400-entity NPC sim. Staged for migration to `freeforall1932-design/odysseus-fork-but-api-dev` (`MIGRATION.md`). Never merge it into this folder's Python `adapter/router.py` or Odysseus's embedded Hermes Lite router (Odysseus `GATEWAY_HANDOFF.md` F5). |
+| `workbench/projects/kobold-cli/` | Colab-hosted, password-protected KoboldCpp OpenAI-style API endpoint (`COLAB_LINK.txt`) | A pooled **inference endpoint** for the AI team — not a viewer link. Koboldcpp itself has no read-only live-view URL. |
+| `workbench/research/hermes-koboldcpp-live-viewer-2027-01-01.md` | Hermes/Odysseus/koboldcpp research, duplicate-feature audit, feasibility verdict, shareable-link answer | Start here before designing rotation, swarms, or live viewing. |
+| `workbench/research/post-p3-findings-and-tasks-2027-01-01.md` | Cross-repo task board (A–D), withdrawn asks, evidence index | Check before starting any new Kazusa feature. |
 
 - Upstream: https://github.com/f1yingbanana/kazusa.git
 - Pinned revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`

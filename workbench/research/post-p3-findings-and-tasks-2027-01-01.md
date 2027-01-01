@@ -84,3 +84,15 @@ These were offered at the end of the previous message and are now **retracted** 
 | litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 5 warnings, drift OK |
 
 **Not verified:** live provider call, koboldcpp process, Oracle deployment, exact upstream `npm ci`, any public viewer in a browser.
+
+---
+
+## 4. Cross-repo sync status (checked 2027-01-01)
+
+Question: was `litellm-gateway` synced into the upstream/destination source repo?
+
+- **Destination** is `freeforall1932-design/odysseus-fork-but-api-dev` (not `f1yingbanana/kazusa`, which is the pinned simulation source). Issue **#36** ("Document the standalone Oracle A1 LiteLLM gateway and its boundary with the embedded router") is **CLOSED**.
+- **Landed there:** `GATEWAY_HANDOFF.md` (6169 bytes — an *adapted cherry-pick*, not byte-identical to the 11475-byte staged drop-in), `docs/ORACLE_A1_LITELLM_GATEWAY.md`, `docs/LITELLM_PIN_RESEARCH.md`, and Track F in `WORKLIST.md`.
+- **Not synced (by design):** `deploy/`, `tools/`, `tests/`, `rotation_plan.json`, and the generated rotation config do **not** exist in Odysseus. `GATEWAY_HANDOFF.md` §1/§6 states `dionysus/workbench/projects/litellm-gateway/` is the source to edit for Track F2–F4, and F5 forbids merging the two LiteLLMs.
+- **Today's A3/A4 edits** (test-count doc fix, `fallback-model` rpm/tpm, digest-pinning runbook step) are in `dionysus` only; they have **not** been pushed to Odysseus (sandbox token has `contents:write` on `dionysus` only), and per F5 should not be blindly copy-pasted into the embedded router.
+- **Discoverability:** `workbench/projects/kazusa/README.md` now has a "Related Dionysus projects — read before adding a gateway/pool/link" table pointing to `litellm-gateway/`, `kobold-cli/`, and both research/task-board docs, so future sessions working only in `kazusa/` cannot miss them. Copying the gateway folder into `kazusa/` was intentionally avoided: it would duplicate 127 tests, a CI workflow, and the migration patch, creating two drifting sources of truth.
