@@ -104,15 +104,21 @@ jobs:
             start --hostname 127.0.0.1 --port 3000 > /tmp/kazusa-web.log 2>&1) &
           # Wait until the server answers at all. A private world answers 401 on
           # /kazusa/access, so readiness cannot be a 2xx check: a 401 IS ready.
+          # `|| true` keeps `code` at curl's own 000 when nothing listens yet;
+          # a 2xx/3xx/4xx means the server is up (401 is the private default).
           ready=0
           for i in $(seq 1 60); do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' \
-              http://127.0.0.1:3000/kazusa/access 2>/dev/null || echo 000)
-            if [ "$code" != "000" ]; then ready=1; break; fi
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              http://127.0.0.1:3000/kazusa/access 2>/dev/null || true)
+            case "$code" in
+              2??|3??|4??) ready=1; break ;;
+            esac
             sleep 1
           done
           if [ "$ready" != "1" ]; then
-            echo "server never answered"; cat /tmp/kazusa-web.log || true; exit 1
+            echo "server never answered on :3000 (last code: ${code:-none})"
+            cat /tmp/kazusa-web.log || true
+            exit 1
           fi
           curl -sS -i http://127.0.0.1:3000/kazusa/access > /tmp/kazusa-curl.txt || true
           # No `|| true` here: the smoke's exit code is the gate.
