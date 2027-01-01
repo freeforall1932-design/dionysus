@@ -4,6 +4,7 @@ import {
   OpenAICompatibleAdapter,
   ProviderHttpError,
   NonReplayableCompletionError,
+  parseRetryAfterMs,
   withRetryAfter,
   type FetchImpl,
 } from "../src/provider/adapter.ts";
@@ -55,6 +56,32 @@ describe("withRetryAfter", () => {
     ).rejects.toBeInstanceOf(NonReplayableCompletionError);
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  it("retries 503s as well as 429s", async () => {
+    let calls = 0;
+    const result = await withRetryAfter(
+      async () => {
+        calls += 1;
+        if (calls === 1) throw new ProviderHttpError(503, "unavailable", 100);
+        return "ok";
+      },
+      { maxAttempts: 3, sleep: async () => {} },
+    );
+    expect(result).toBe("ok");
+    expect(calls).toBe(2);
+  });
+});
+
+describe("parseRetryAfterMs", () => {
+  it("parses seconds and HTTP-dates, never NaN", () => {
+    expect(parseRetryAfterMs("2")).toBe(2000);
+    expect(parseRetryAfterMs(null)).toBeUndefined();
+    expect(parseRetryAfterMs("garbage")).toBeUndefined();
+    const future = new Date(Date.now() + 60_000).toUTCString();
+    const ms = parseRetryAfterMs(future);
+    expect(ms).toBeGreaterThan(50_000);
+    expect(ms).toBeLessThanOrEqual(60_000);
+  });
 });
 
 describe("OpenAICompatibleAdapter", () => {
@@ -81,17 +108,59 @@ describe("StickyRouter", () => {
     { id: "local", baseUrl: "http://localhost:11434", models: ["m"] },
     { id: "cloud", baseUrl: "https://api.example.com", models: ["m"] },
   ];
+  const stubFetch: FetchImpl = async () => ({
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({
+      model: "m",
+      choices: [{ message: { content: "ok" } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    }),
+  });
+
+  it("requires a fetchImpl (no silent MockProvider)", () => {
+    // @ts-expect-error — deliberately missing fetchImpl
+    expect(() => new StickyRouter(providers)).toThrow(/fetchImpl/);
+  });
 
   it("binds a character to the primary provider and stays sticky", () => {
-    const r = new StickyRouter(providers, undefined);
+    const r = new StickyRouter(providers, stubFetch);
     const a = r.routeFor("char-1");
     expect(a.id).toBe("local");
     expect(r.routeFor("char-1").id).toBe("local");
   });
 
   it("can bind a character to an owned fallback provider", () => {
-    const r = new StickyRouter(providers, undefined);
+    const r = new StickyRouter(providers, stubFetch);
     r.bind("char-2", "cloud");
     expect(r.routeFor("char-2").id).toBe("cloud");
+  });
+
+  it("fails over to the next provider on 429/5xx", async () => {
+    const flaky: FetchImpl = async (url) => {
+      if (url.includes("localhost")) {
+        return { status: 429, headers: { get: () => "1" }, json: async () => ({}) };
+      }
+      return {
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          model: "m",
+          choices: [{ message: { content: "from-cloud" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
+      };
+    };
+    const r = new StickyRouter(providers, flaky);
+    const c = await r.chat("char-1", req);
+    expect(c.content).toBe("from-cloud");
+  });
+
+  it("never fails over a NonReplayableCompletionError", async () => {
+    const partial: FetchImpl = async () => {
+      throw new NonReplayableCompletionError("partial stream");
+    };
+    const r = new StickyRouter(providers, partial);
+    await expect(r.chat("char-1", req)).rejects.toBeInstanceOf(NonReplayableCompletionError);
   });
 });

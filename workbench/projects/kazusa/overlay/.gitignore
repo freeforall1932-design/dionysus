@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.env
 .state/
+# Router slot pool: plain-text keys, never commit.
+pool-data/
+pool_state.json

@@ -32,4 +32,18 @@ describe("assembleContext", () => {
     expect(res.infeasible).toBe(true);
     expect(res.dropped).toBe(1);
   });
+
+  it("includes the system prompt in the assembled messages", () => {
+    const res = assembleContext("SYS", [msg("hello")], { cap: 100 });
+    expect(res.messages[0]).toEqual({ role: "system", content: "SYS" });
+    expect(res.messages.at(-1)?.content).toBe("hello");
+    expect(res.infeasible).toBe(false);
+  });
+
+  it("flags infeasible when the newest message alone overflows the cap", () => {
+    const huge = msg("x".repeat(10_000));
+    const res = assembleContext("SYS", [huge], { cap: 100 });
+    expect(res.infeasible).toBe(true);
+    expect(res.totalTokens).toBeGreaterThan(100);
+  });
 });

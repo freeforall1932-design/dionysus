@@ -27,8 +27,19 @@ describe("AttentionPolicy", () => {
     expect(d.source).toBe("automatic");
   });
 
-  it("queues routine lines while idle for the next turn", () => {
+  it("defers routine lines while idle (does not wake for gossip)", () => {
     const d = policy.decide(msg(), { busy: false, simTime: 0 });
+    expect(d.action).toBe("DEFER");
+    expect(d.delayMs).toBeGreaterThan(0);
+  });
+
+  it("queues urgent lines while idle for the next turn", () => {
+    const d = policy.decide(msg({ text: "help, the ferry is taking on water" }), { busy: false, simTime: 0 });
     expect(d.action).toBe("QUEUE_NEXT");
+  });
+
+  it("defers urgent lines while busy (does not interrupt, does not drop)", () => {
+    const d = policy.decide(msg({ text: "emergency at the clinic" }), { busy: true, simTime: 0 });
+    expect(d.action).toBe("DEFER");
   });
 });

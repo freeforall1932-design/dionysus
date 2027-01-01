@@ -1,0 +1,7 @@
+# Secrets: keys come from the environment only, never commit them.
+.env
+*.env
+# Router slot pool (plain-text keys) and pacing state.
+pool-data/
+pool_state.json
+__pycache__/

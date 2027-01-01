@@ -27,6 +27,7 @@ hermetically with no network.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -107,13 +108,19 @@ class ProviderAdapter:
         transport=None,
         clock=time.monotonic,
         sleep=time.sleep,
+        wall_clock=time.time,
     ):
         self.config = config
         self._transport = transport or default_transport
         self._clock = clock
         self._sleep = sleep
+        # Wall clock for HTTP-date Retry-After math (epoch seconds). The
+        # monotonic `clock` must NOT be used there: epoch - monotonic is
+        # ~1.7B seconds, which benches a provider effectively forever.
+        self._wall_clock = wall_clock
         # Sessions that have already fallen back to the cloud stay on it.
         self._sticky_cloud: set[str] = set()
+        self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ public
 
@@ -126,6 +133,7 @@ class ProviderAdapter:
         temperature: float | None = None,
         max_tokens: int | None = None,
         prefer_cloud: bool = False,
+        thinking: str | None = None,
     ) -> dict:
         """Return an OpenAI-shaped chat-completion response dict.
 
@@ -140,7 +148,6 @@ class ProviderAdapter:
 
         out_cap = min(max_tokens or cfg.max_output_tokens, cfg.max_output_tokens)
         body: dict = {
-            "model": model or cfg.local.model,
             "messages": messages,
             "max_tokens": out_cap,
         }
@@ -148,11 +155,20 @@ class ProviderAdapter:
             body["temperature"] = temperature
         if tools:
             body["tools"] = tools
+        if thinking is not None:
+            # DeepSeek thinks by default and rejects a 2nd tool turn unless
+            # reasoning is replayed (Kazusa runtime doesn't). Send
+            # `thinking: disabled` until reasoning store/replay exists.
+            body["thinking"] = thinking
 
         last_reason = "no provider configured"
         for provider, is_cloud in self._order(session_id, prefer_cloud):
             if provider is None:
                 continue
+            # Each provider serves its own model: an explicit caller model
+            # wins, otherwise use this provider's model (not always the
+            # local one, which the cloud endpoint would reject).
+            body["model"] = model or provider.model
             try:
                 result = self._call_with_retry(provider, body)
             except _Fallback as exc:
@@ -160,7 +176,8 @@ class ProviderAdapter:
                 continue
             if is_cloud and session_id:
                 # Sticky: once a session has served on the cloud, keep it there.
-                self._sticky_cloud.add(session_id)
+                with self._lock:
+                    self._sticky_cloud.add(session_id)
             return result
 
         raise NoProviderAvailable(last_reason)
@@ -168,7 +185,17 @@ class ProviderAdapter:
     # ------------------------------------------------------------------- budget
 
     def _check_input_budget(self, messages: list[dict]) -> None:
-        total = sum(estimate_tokens(str(m.get("content", ""))) for m in messages)
+        if not isinstance(messages, list):
+            raise AdapterError("messages must be a list of message dicts")
+        total = 0
+        for m in messages:
+            if not isinstance(m, dict):
+                raise AdapterError("messages must be a list of message dicts")
+            content = m.get("content", "")
+            # Multimodal content is a list of parts; estimate from its JSON
+            # form so the gate still bounds the request.
+            text = content if isinstance(content, str) else json.dumps(content)
+            total += estimate_tokens(text)
         if total > self.config.max_input_tokens:
             raise BudgetExceeded(
                 f"prompt estimates {total} tokens, over the "
@@ -180,7 +207,8 @@ class ProviderAdapter:
         """Providers to try, most-preferred first."""
         cfg = self.config
         cloud = cfg.cloud if (cfg.cloud and cfg.cloud_fallback_enabled) else None
-        sticky = session_id is not None and session_id in self._sticky_cloud
+        with self._lock:
+            sticky = session_id is not None and session_id in self._sticky_cloud
         if (cloud is not None and (prefer_cloud or sticky)):
             return [(cloud, True), (cfg.local, False)]
         return [(cfg.local, False), (cloud, True)]
@@ -207,6 +235,11 @@ class ProviderAdapter:
 
             last_status = status
             if 200 <= status < 300:
+                # A 200 with no choices (empty/invalid body) is not a
+                # success: fall back instead of returning {} to the caller.
+                if not isinstance(resp, dict) or not resp.get("choices"):
+                    raise _Fallback(
+                        f"{provider.base_url}: empty response (no choices)")
                 return resp
 
             if status in (429, 503) and attempt < attempts - 1:
@@ -235,7 +268,7 @@ class ProviderAdapter:
         try:
             when = parsedate_to_datetime(text)
             if when is not None:
-                return max(0.0, when.timestamp() - self._clock())
+                return max(0.0, when.timestamp() - self._wall_clock())
         except (TypeError, ValueError):
             pass
         return None
