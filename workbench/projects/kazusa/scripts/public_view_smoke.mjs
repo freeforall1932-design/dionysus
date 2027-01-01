@@ -3,12 +3,12 @@
  * B2 public live-view security smoke — no Playwright or third-party deps.
  *
  * Exercises the auth contract of the fork the owner actually runs
- * (`freeforall1932-design/kazusa-fork@032a046aab61`), not the older pinned
+ * (`freeforall1932-design/kazusa-fork@6dfdbc2b057a`), not the older pinned
  * upstream snapshot `158ef704`. Two generations differ:
  *
  *  158ef704  public mode = everyone is `visitor`; owner pastes the Gateway
  *            token at `POST /owner` (JSON body, 200 + Access JSON).
- *  032a046   public mode = the world is PRIVATE until its owner opens it:
+ *  6dfdbc2   public mode = the world is PRIVATE until its owner opens it:
  *            `POST /sign-in` with `{code}` is the one door for everyone
  *            (owner = Gateway token, guests = their access code from
  *            Settings > Access). `POST /owner` is the *hosting server's*
@@ -95,7 +95,7 @@ function cookieFor(response, name) {
 const signIn = (code) => req("/sign-in", { method: "POST", body: { code } });
 
 // --- 1. A stranger is shown nothing until let in ---------------------------
-// 032a046: `GET /kazusa/access` (and every kazusa route) is 401 while the
+// 6dfdbc2: `GET /kazusa/access` (and every kazusa route) is 401 while the
 // world is private; a world its owner opened answers `visitor` + `observe`.
 await check("stranger is 401 on /kazusa/access while the world is private", async () => {
   const r = await req("/kazusa/access");
@@ -247,7 +247,7 @@ const failed = results.filter((r) => !r.ok).length;
 if (JSON_OUT) {
   console.log(JSON.stringify({
     base: BASE,
-    contract: "kazusa-fork@032a046",
+    contract: "kazusa-fork@6dfdbc2",
     results,
     failed,
   }, null, 2));

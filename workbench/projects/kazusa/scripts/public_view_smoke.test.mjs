@@ -2,7 +2,7 @@
  * Offline hermetic test for public_view_smoke.mjs — no Kazusa server or network
  * beyond loopback.
  *
- * The mock mirrors `freeforall1932-design/kazusa-fork@032a046aab61`: a private
+ * The mock mirrors `freeforall1932-design/kazusa-fork@6dfdbc2b057a`: a private
  * world by default, one sign-in door (`POST /sign-in` with `{code}`, 204), host
  * sign-in at `POST /owner` (204, no Origin), `GET/POST /access` owner-only, and
  * watchers seeing only `observed` SSE. Mutants that open the world to a
@@ -184,7 +184,7 @@ test("passes against the private-world mock and never prints the token", async (
     assert.ok(!r.out.includes(TOKEN) && !r.err.includes(TOKEN), "token leaked");
     const parsed = JSON.parse(r.out);
     assert.equal(parsed.failed, 0);
-    assert.equal(parsed.contract, "kazusa-fork@032a046");
+    assert.equal(parsed.contract, "kazusa-fork@6dfdbc2");
     assert.ok(parsed.results.some((x) => x.name.includes("private")));
   });
 });

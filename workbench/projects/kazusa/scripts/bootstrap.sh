@@ -17,7 +17,7 @@ KAZUSA="$(cd "$HERE/.." && pwd)"
 ROOT="$(cd "$KAZUSA/../../.." && pwd)"
 PINNED="158ef70454b8beaa323fa1bcc02884b465de5d8a"          # reference submodule
 FORK_URL="https://github.com/freeforall1932-design/kazusa-fork.git"
-FORK_PIN="032a046aab61d661b438e6352cd5e74ab26b5f5d"        # the app you run
+FORK_PIN="6dfdbc2b057aedb3cd97a135a773835aff70c3f1"        # the app you run
 
 echo "==> Initializing pinned upstream submodule ($PINNED)"
 git -C "$ROOT" submodule update --init --recursive

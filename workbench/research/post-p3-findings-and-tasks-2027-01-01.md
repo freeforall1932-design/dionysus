@@ -42,7 +42,7 @@ These were offered at the end of the previous message and are now **retracted** 
 - [x] **B1 — Fork runtime gate:** **PASSED on GitHub Actions** (`kazusa-fork-gate` run 53077550488 on `kazusa-fork@main`, Node 24.24.0: exact `npm ci`, `npm run typecheck`, vitest with 20s CI timeout, `npm run lint` all green); local sandbox still blocked by Node 22 / `openclaw` TLS — Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
 - [~] **B2 — Live viewer smoke test:** static + HTTP halves **done**; only the visual browser check remains.
   - **CORRECTION (2027-01-01, later):** the earlier claim that B2 passed in CI was **wrong** — `1f4be50` added `|| true` to the smoke invocation, which swallowed the 401. Removed.
-  - Root cause of the 401: the smoke encoded the **pinned `158ef704`** model (stranger ⇒ `visitor` on `/kazusa/access`). The fork (`032a046`) is **private by default**: a stranger gets **401** until the owner opens the world, and owner sign-in moved to `POST /sign-in {code}` → 204. Rewrote `public_view_smoke.mjs` for the fork contract, added `--open-world` to prove private → public → visitor(observe-only) → 403 on send, and rewrote the mock (6 offline tests).
+  - Root cause of the 401: the smoke encoded the **pinned `158ef704`** model (stranger ⇒ `visitor` on `/kazusa/access`). The fork (`6dfdbc2`) is **private by default**: a stranger gets **401** until the owner opens the world, and owner sign-in moved to `POST /sign-in {code}` → 204. Rewrote `public_view_smoke.mjs` for the fork contract, added `--open-world` to prove private → public → visitor(observe-only) → 403 on send, and rewrote the mock (6 offline tests).
   - Static guards (`adapter/tests/test_public_view_contract.py`) repointed: **11 fork guards** (private-by-default, one sign-in door, host-only `/owner`, owner-only `/access`, codes ≠ token, `SameSite=Lax` HMAC cookie, observed-only SSE) + the original 7 pinned-upstream guards, skipped when that checkout is absent. CI runs them via `KAZUSA_FORK_DIR` (step B1e).
   - Still manual: open the tunnel URL in a browser and confirm `watch-view` follows a character and Settings → Access shows the public switch.
 - [ ] **B3 — Koboldcpp lane check:** choose GGUF + GPU; verify `--jinjatools` tool-call format and whether `--parallelrequests` actually batches Kazusa's turns or falls back to serial. Check `/api/extra/perf` queue depth under load.
@@ -118,11 +118,11 @@ Question: was `litellm-gateway` synced into the upstream/destination source repo
 - **Boundary cleanup:** Oracle A1 / litellm-gateway gates were removed from `kazusa/scripts/owner_gates.py`; it now reports only Kazusa gates G0–G5 plus a cross-project pointer footer.
 
 **Checkout layout (2027-01-01, updated):** `workbench/projects/kazusa/fork/` =
-**the reference**: the owner's whole `kazusa-fork@032a046` checkout, gitignored
+**the reference**: the owner's whole `kazusa-fork@6dfdbc2b057a` checkout, gitignored
 (local, never merged into the harness). `workbench/projects/kazusa/upstream/` =
 pinned submodule `158ef704`, kept only as the arrival snapshot; it is no longer
 what the contract tests or RUNBOOK §8 describe. `bootstrap.sh` fetches the fork
-whole (`--depth 1 origin 032a046…`), and `owner_gates.py` G1 now **FAILs** on a
+whole (`--depth 1 origin 6dfdbc2…`), and `owner_gates.py` G1 now **FAILs** on a
 moved fork and only reports the old pin.
 
 **Full-repo testing (2027-01-01):** the fork is tested whole, not in pieces.

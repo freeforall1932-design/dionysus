@@ -15,7 +15,7 @@ G3 public viewer, G4 koboldcpp lane, G5 authoritative-world decision.
 
 Two Kazusa checkouts may exist side by side and both are checked: the pinned
 upstream submodule `upstream/` (arrival reference, 158ef704) and the owner's
-running fork `fork/` (032a046, gitignored). Neither is ever modified here.
+running fork `fork/` (6dfdbc2, gitignored). Neither is ever modified here.
 """
 
 import argparse
@@ -33,7 +33,7 @@ DIONYSUS = ROOT.parents[2]                          # repo root
 UPSTREAM = ROOT / "upstream"
 FORK = ROOT / "fork"                                 # gitignored owner checkout
 PIN = "158ef70454b8beaa323fa1bcc02884b465de5d8a"
-FORK_PIN = "032a046aab61d661b438e6352cd5e74ab26b5f5d"
+FORK_PIN = "6dfdbc2b057aedb3cd97a135a773835aff70c3f1"
 KEY_RE = re.compile(r"^KAZUSA_[A-Z0-9_]+_KEY$")
 
 

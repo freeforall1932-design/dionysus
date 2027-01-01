@@ -25,7 +25,7 @@ make -C workbench/projects/kazusa check               # run all offline checks o
 
 | Path | What it is | Status |
 |---|---|---|
-| `fork/` | **the reference**: your whole `kazusa-fork` at `032a046aab61`, gitignored | the app you run; §8 is written against it |
+| `fork/` | **the reference**: your whole `kazusa-fork` at `6dfdbc2b057a`, gitignored | the app you run; §8 is written against it |
 | `upstream/` | submodule `f1yingbanana/kazusa@158ef704…` | arrival snapshot only; its viewer model is older |
 
 Then it runs `npm ci` in `overlay/` and `make check` (Python adapter tests, TS
@@ -204,7 +204,7 @@ and `--multiplayer` shares a writable story. Do not share those.
 
 The app you actually run is `freeforall1932-design/kazusa-fork`, checked out at
 `workbench/projects/kazusa/fork/` (gitignored). Everything below was read from
-that checkout at `032a046aab61` inside this session, so it is **[verified]** on
+that checkout at `6dfdbc2b057a` inside this session, so it is **[verified]** on
 the source, not on a live browser.
 
 ```sh

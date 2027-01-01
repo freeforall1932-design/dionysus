@@ -11,9 +11,9 @@ contract is guarded by tests + CI. Grounded in `git` state, GitHub API reads on
 | Place | What it actually is |
 |---|---|
 | `workbench/projects/kazusa/` (this folder, in `dionysus`) | **Dionysus-side harness**: Python `adapter/`, TS `overlay/`, `story-overlay/`, `scripts/`, `RUNBOOK.md`, `.env.example`, `Makefile`, docs. Standalone prototype + contract checks; **not** a copy of the Kazusa application. |
-| `workbench/projects/kazusa/fork/` | **The reference — your `kazusa-fork`, whole repo** at `032a046aab61`, cloned beside `upstream/` so the names do not collide. **Gitignored**, a local working copy, never committed to Dionysus. The contract tests, `RUNBOOK.md` §8 and the smoke are written against **this**, not the old pin. |
+| `workbench/projects/kazusa/fork/` | **The reference — your `kazusa-fork`, whole repo** at `6dfdbc2b057a`, cloned beside `upstream/` so the names do not collide. **Gitignored**, a local working copy, never committed to Dionysus. The contract tests, `RUNBOOK.md` §8 and the smoke are written against **this**, not the old pin. |
 | `workbench/projects/kazusa/upstream/` | Git submodule pinned to **`f1yingbanana/kazusa@158ef70454b8beaa323fa1bcc02884b465de5d8a`** (Apache-2.0). Kept only as the arrival snapshot our first docs were written against; its viewer model is **older** (§1.1) and a moved pin is informational, not a failure. |
-| `https://github.com/freeforall1932-design/kazusa-fork` | **Your Kazusa fork** (`main`, mirror of `f1yingbanana/kazusa`, 0 owner commits as of the last audit). Current head `032a046aab61` ("Let players say what their character is doing (#283)"), **50 commits ahead** of our pinned `158ef704`, 0 behind. This is where the real Kazusa app runs. |
+| `https://github.com/freeforall1932-design/kazusa-fork` | **Your Kazusa fork** (`main`, mirror of `f1yingbanana/kazusa`, 0 owner commits as of the last audit). Current head `6dfdbc2b057a` ("Let players say what their character is doing (#283)"), **50 commits ahead** of our pinned `158ef704`, 0 behind. This is where the real Kazusa app runs. |
 
 So there are **two separate codebases**: the harness here and the app in
 `kazusa-fork`. They are not merged; the harness is wired to the fork only by
@@ -23,7 +23,7 @@ So there are **two separate codebases**: the harness here and the app in
 ### 1.0 The whole repo, not bits of it
 
 The fork is cloned **whole** and tested **whole**. `bootstrap.sh` fetches it
-(`git fetch --depth 1 origin 032a046… && checkout --detach`) next to the
+(`git fetch --depth 1 origin 6dfdbc2… && checkout --detach`) next to the
 submodule; `make check` runs the repo's own `vitest`; CI runs
 `node24-and-public-view` (full checkout, `npm ci` of every public dep, the
 repo's `typecheck` / `vitest` / `lint` / `web:build`, then the B2 HTTP viewer
@@ -43,7 +43,7 @@ Dionysus harness plus the repo's static guards rather than the repo's full
 
 ### 1.1 The two generations differ (important)
 
-| | pinned `upstream/` `158ef704` | your `fork/` `032a046` |
+| | pinned `upstream/` `158ef704` | your `fork/` `6dfdbc2` |
 |---|---|---|
 | `KAZUSA_AUTH_MODE` values | `local`, `public`, `trusted-proxy` | `local`, `public` only |
 | public mode, stranger | `visitor` (`observe`) immediately | **401** — world is private until the owner opens it |
@@ -79,13 +79,15 @@ The 11 fork guards cover: private-by-default 401, one sign-in door, host-only
 `/owner`, owner-only `/access`, access codes ≠ Gateway token, `visitor`
 observe-only + 403 clamp, `SameSite=Lax` HMAC cookie that never holds the token,
 `observed`-only SSE, and RUNBOOK §8 staying accurate. They are pinned to
-**your fork** at `032a046`: a moved fork fails them on purpose — that is the
+**your fork** at `6dfdbc2`: a moved fork fails them on purpose — that is the
 re-verify step when you push a new commit to `kazusa-fork`.
 
-**Upstream has moved on too:** `f1yingbanana/kazusa` is now at `6dfdbc2b057a`
-(62 commits ahead of the `158ef704` submodule pin). Irrelevant to the gates:
-the fork is the reference, `owner_gates.py` G1 FAILs on a moved fork and only
-*reports* the old pin.
+**The fork follows upstream main:** on 2027-01-01 `freeforall1932-design/kazusa-fork`
+moved from `032a046aab61` to **`6dfdbc2b057a`** — the same commit as upstream
+`main`, 62 commits on from the `158ef704` submodule pin. The 11 guards were
+re-run against `6dfdbc2b057a` and still hold (nothing in the viewer/auth paths
+changed in those 62 commits). The submodule pin is now purely historical:
+`owner_gates.py` G1 FAILs on a moved fork and only *reports* the old pin.
 
 ### Step 2 — Your `kazusa-fork` (owner machine, Node 24.16+ or 26.1+)
 
@@ -124,7 +126,7 @@ Gateway `:18789` and koboldcpp `:5001` stay loopback. See `RUNBOOK.md` §8 and
 
 **Drift warning:** our 7 `test_public_view_contract.py` checks are pinned to
 `f1yingbanana/kazusa@158ef704`. They intentionally fail if the pin moves; if
-you decide to track `kazusa-fork@032a046` here instead, re-verify those 7
+you decide to track `kazusa-fork@6dfdbc2` here instead, re-verify those 7
 invariants on the new commit before updating `PIN` (50 upstream commits may have
 changed auth/viewer/SSE code).
 

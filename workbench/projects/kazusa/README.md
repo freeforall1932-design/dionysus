@@ -44,7 +44,7 @@ this repository and already solve adjacent problems. Do not duplicate them:
 
 - Upstream: https://github.com/f1yingbanana/kazusa.git
 - Pinned upstream submodule revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`
-- Your fork checkout: `fork/` at `032a046aab61` — **gitignored**, never committed
+- Your fork checkout: `fork/` at `6dfdbc2b057a` — **gitignored**, never committed
   (see `INTEGRATION.md` §1.1 for how its viewer model differs from the pin)
 - Source submodule: `upstream/`
 

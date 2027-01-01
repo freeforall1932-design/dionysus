@@ -7,7 +7,7 @@ actually runs still matches the security promise our RUNBOOK makes, so an
 upstream bump or local edit cannot silently turn a viewer-only link into a
 writable one.
 
-**The fork is the reference** (`freeforall1932-design/kazusa-fork@032a046`,
+**The fork is the reference** (`freeforall1932-design/kazusa-fork@6dfdbc2`,
 checked out whole at `fork/`, gitignored, or at `$KAZUSA_FORK_DIR` in CI). The
 pinned upstream submodule (`upstream/`, `158ef704`) is only the arrival
 snapshot that our first copy of the docs was written against, and its viewer
@@ -15,7 +15,7 @@ model is older:
 
   158ef704  (submodule `upstream/`)  public mode = everyone a visitor; the
             owner pastes the Gateway token at `POST /owner` (200 + Access JSON).
-  032a046   (owner fork `fork/`)     public mode = the world is PRIVATE until
+  6dfdbc2   (owner fork `fork/`)     public mode = the world is PRIVATE until
             its owner opens it; `POST /sign-in` `{code}` is the one door,
             `POST /owner` is the hosting server's endpoint (204), and
             `GET/POST /access` is owner-only.
@@ -43,7 +43,7 @@ FORK = Path(os.environ.get("KAZUSA_FORK_DIR") or (ROOT / "fork"))
 RUNBOOK = ROOT / "RUNBOOK.md"
 
 PIN = "158ef70454b8beaa323fa1bcc02884b465de5d8a"
-FORK_PIN = "032a046aab61d661b438e6352cd5e74ab26b5f5d"
+FORK_PIN = "6dfdbc2b057aedb3cd97a135a773835aff70c3f1"
 
 
 def _text(base: Path, rel: str) -> str:
