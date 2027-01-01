@@ -2,7 +2,7 @@
 
 **Status:** A1–A4 (A4 partial) + D1 implemented and pushed; B/C gated; see §4 for cross-repo sync state.
 **Companion:** `workbench/research/hermes-koboldcpp-live-viewer-2027-01-01.md` (Hermes/Odysseus/koboldcpp research, duplicate-feature audit, feasibility, shareable-link answer).
-**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `e25f48d`.
+**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `31328ea` (see §5 for latest).
 
 ---
 
@@ -46,9 +46,9 @@ These were offered at the end of the previous message and are now **retracted** 
 
 ### C — Genuinely new work, deferred until a live world exists
 
-- [ ] **C1 — Event-driven `next_wake` / attention-gated 300-character world swarm**
+- [ ] **C1 — Event-driven `next_wake` / attention-gated 300-character world swarm** — capacity arithmetic + design sketch now written in `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` (burst 48–120/min vs `npc-sim` 15 rpm / shared Gemini 60 rpm); implementation still deferred
   *Not implemented anywhere.* Odysseus `docs/FREE_TIER_LLM_POOL.md` rule 5 explicitly calls it a future consumer-side design (today: cron-style `task_scheduler.py`); Odysseus Track F2 calls for an async worker queue in front of the NPC sim; Dionysus `litellm-gateway/deploy/rotation_plan.json` `npc-sim` lane is **rpm=15, tpm=50000, 1 Gemini key** — far short of 300 LLM brains. Start with 8–20 active LLM cast + 40–80 periodic + 200–250 deterministic background NPCs per `WORKLIST.md`.
-- [ ] **C2 — Decide the single authoritative world before any wiring**
+- [ ] **C2 — Decide the single authoritative world before any wiring** — recommendation (upstream Kazusa Gateway; Python adapter as offline harness) in `c1-c2-300-character-capacity-and-decision-2027-01-01.md` §4; awaiting owner confirmation
   Kazusa Gateway (`apps/web` + plugin) **or** our Dionysus Python overlay — never both. Only after that decision, decide whether `adapter/router.py` needs the small numbered-key/429-cooldown delta (~50–100 lines) or should publish Kazusa-shaped observer events.
 
 ### D — Optional DX
@@ -78,7 +78,7 @@ These were offered at the end of the previous message and are now **retracted** 
 
 | Suite | Result |
 |---|---|
-| Kazusa Python adapter | 87 tests OK (incl. 7 B2-static public-view contract guards on pinned upstream) |
+| Kazusa Python adapter | 94 tests OK (incl. 7 B2-static public-view contract guards + 7 owner-gates tests) |
 | Kazusa TS overlay | 50 tests OK, `tsc --noEmit` clean |
 | Kazusa story-overlay | 68 passed, 0 failed |
 | litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 4 warnings, drift OK |
@@ -96,3 +96,10 @@ Question: was `litellm-gateway` synced into the upstream/destination source repo
 - **Not synced (by design):** `deploy/`, `tools/`, `tests/`, `rotation_plan.json`, and the generated rotation config do **not** exist in Odysseus. `GATEWAY_HANDOFF.md` §1/§6 states `dionysus/workbench/projects/litellm-gateway/` is the source to edit for Track F2–F4, and F5 forbids merging the two LiteLLMs.
 - **Today's A3/A4 edits** (test-count doc fix, `fallback-model` rpm/tpm, digest-pinning runbook step) are in `dionysus` only; they have **not** been pushed to Odysseus (sandbox token has `contents:write` on `dionysus` only), and per F5 should not be blindly copy-pasted into the embedded router.
 - **Discoverability:** `workbench/projects/kazusa/README.md` now has a "Related Dionysus projects — read before adding a gateway/pool/link" table pointing to `litellm-gateway/`, `kobold-cli/`, and both research/task-board docs, so future sessions working only in `kazusa/` cannot miss them. Copying the gateway folder into `kazusa/` was intentionally avoided: it would duplicate 127 tests, a CI workflow, and the migration patch, creating two drifting sources of truth.
+
+---
+
+## 5. C1/C2 memo + checklist automation (2027-01-01, HEAD pending)
+
+- `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` — grounded capacity arithmetic, correction to `RUNBOOK.md` §4's inconsistent concurrency math, C2 single-authoritative-world recommendation (upstream Kazusa Gateway), and an event-driven `next_wake` design sketch reusing existing primitives (no fourth rotation engine).
+- `workbench/projects/kazusa/scripts/owner_gates.py` + `adapter/tests/test_owner_gates.py` (7 offline tests, 94 total) + `RUNBOOK.md` §9 — one-command owner-machine status (`--demo`, `--json`, `--run-probe`). Automates G0/G1/G2 checks and opt-in G4 live probe; generates exact commands for G3/G5/G6/G7 and flags G8 for the owner's decision. Never reads or prints secret values.

@@ -63,9 +63,14 @@ in `adapter/router.py` (`ProviderSpec.conc` 2–4 per lane). The router also
 enforces a global in-flight cap, token-bucket RPM, and daily/weekly token
 budgets, waiting up to `max_wait` then raising `RateLimited`.
 
-- **Start at 8 concurrent brains.** At ~10s/turn that is ~6,400 calls/day
-  ≈ 4.4/min, well under 1 in-flight on average; `complete_many(jobs, max_workers=8)`
+- **Start at 8 concurrent brains.** `complete_many(jobs, max_workers=8)`
   processes cross-character jobs in order with per-job failure isolation.
+  Concurrency is a *burst ceiling*, not a daily call rate: 8 saturated brains
+  at ~10s/turn would be 48 calls/min (69,120/day), while the tiered cast
+  (8–20 active + 40–80 periodic) averages ~48–260 calls/day. The binding
+  constraint is bursts — stagger `next_wake` so a burst stays under the lane's
+  declared rpm (`npc-sim` 15 rpm, shared Gemini tier 60 rpm). See
+  `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md`.
 - Raise `max_concurrent` only if the queue actually builds, after logging real
   cache-hit %. The 80% cache assumption drives the $19–$140/mo estimate and is
   **unmeasured**.
@@ -119,6 +124,28 @@ For each provider the probe does `GET /models` (confirm the slug exists) and one
 (`…1234`), `pool-probe.json` is gitignored, and `{account_id}` Cloudflare URLs
 are skipped unless `--account-id` is passed. Observed limits are starting points
 for lane config, not entitlements to spend up to blindly.
+
+## 9. Owner-machine gate checklist (what can be automated)
+
+One command shows what is ready and prints the exact next command for each
+blocked gate — no secret values are ever read or printed:
+
+```sh
+python3 scripts/owner_gates.py              # local preflight + next commands
+python3 scripts/owner_gates.py --demo       # offline synthetic demo
+python3 scripts/owner_gates.py --json       # machine-readable
+python3 scripts/owner_gates.py --run-probe  # opt-in LIVE provider calls (G4)
+```
+
+| Gate | Task | Automated? |
+|---|---|---|
+| G0 Kazusa offline suites, G1 litellm-gateway lint/drift/tests, G2 upstream pin + Node version | baseline / A4 / B1 | **Yes** — run locally |
+| G4 free-lane probe (`free_lane_probe.py`) | A2 | **Yes, opt-in** with `--run-probe` once `KAZUSA_<SLUG>_KEY` vars are exported |
+| G3 digest pin + `cosign verify` | A4 | Commands generated; editing compose + registry access is owner-side |
+| G5 public viewer 403 matrix + owner sign-in | B2 | Needs `cloudflared` + real browser |
+| G6 koboldcpp `--jinjatools` / batching | B3 | Needs GGUF + GPU choice |
+| G7 Oracle A1 deploy | B4 | Needs VM + OCI/Docker |
+| G8 authoritative-world decision | C2 | Human decision — recommendation in `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` §4 |
 
 ## 6. Token estimator convention (unified)
 

@@ -92,7 +92,7 @@ Kazusa's research conclusion (in `README.md` and `FACILITATION_PLAN.md`) is **lo
 | Periodic LLM cast | 40–80 | 1–3 turns/day, attention `DEFER` when idle (our `AttentionPolicy` already emits DEFER) | 40–240 | rotates through the same pool |
 | Deterministic background | 200–250 | rule-based location/desire/task updates, **zero API calls** | 0 | still visible on the map / timeline |
 
-So 300 characters ≠ 300 concurrent LLM calls. With 8–16 concurrent brains (`maxConcurrentBrains` default 16 upstream; start at 8 per `RUNBOOK.md`), average turn ~10s, ~300–500 LLM calls/day ≈ 3–6/min — a single koboldcpp lane plus a handful of free/cloud slots can carry it *if* the free hosts hold their quotas. Don't assume that: `default_pool()` entries are `unverified=True` until smoke-tested.
+So 300 characters ≠ 300 concurrent LLM calls. With 8–16 concurrent brains (`maxConcurrentBrains` default 16 upstream; start at 8 per `RUNBOOK.md`), average turn ~10s, the tier table works out to ~48–260 calls/day (≈0.03–0.18/min average), with bursts of ~3–6/min planned and 48–120/min if all 8–20 active brains wake at once (which would exceed the declared `npc-sim` 15 rpm and shared Gemini 60 rpm caps — hence the need for jittered `next_wake` staggering; see `c1-c2-300-character-capacity-and-decision-2027-01-01.md`). A single koboldcpp lane plus a handful of free/cloud slots can carry the *average* load *if* the free hosts hold their quotas. Don't assume that: `default_pool()` entries are `unverified=True` until smoke-tested.
 
 **koboldcpp as one local lane:**
 - It generates **one text request at a time**; `--multiuser 10` (default) means 1 running + 9 queued, 503 when full (`koboldcpp.net/docs/api/streaming/`).
