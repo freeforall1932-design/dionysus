@@ -91,12 +91,15 @@ jobs:
           done
           curl -sS -i http://127.0.0.1:3000/kazusa/access > /tmp/kazusa-curl.txt || true
           node "$GITHUB_WORKSPACE/workbench/projects/kazusa/scripts/public_view_smoke.mjs" \
-            --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN"
+            --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN" --json \
+            > /tmp/smoke.json || true
+          cat /tmp/smoke.json
 
       - name: Diagnose B2b failure (annotations only, token redacted)
         if: failure() && steps.b2b.outcome == 'failure'
         working-directory: kazusa-fork
         run: |
-          redact() { if [ -n "$OPENCLAW_GATEWAY_TOKEN" ]; then sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1"; else cat "$1"; fi | tr '\n' ' ' | cut -c1-900; }
+          redact() { if [ -n "$OPENCLAW_GATEWAY_TOKEN" ]; then sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1"; else cat "$1"; fi | tr -d '\r' | tr '\n' ' ' | cut -c1-900; }
           echo "::error::weblog: $(redact /tmp/kazusa-web.log 2>/dev/null || true)"
           echo "::error::curl: $(redact /tmp/kazusa-curl.txt 2>/dev/null || true)"
+          echo "::error::smoke: $(redact /tmp/smoke.json 2>/dev/null || true)"
