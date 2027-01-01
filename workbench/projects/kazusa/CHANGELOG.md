@@ -3,6 +3,30 @@
 Audit trail of work done on this branch (`arena/1aa7b518-dionysus`), for
 future-session review. Newest first.
 
+## 2026-12-31 — Router model-fit fix + verified DeepSeek provider pool
+
+**Commit `86df06f`** fixed the character-fit axis (size small/big, not
+flash/reasoning). **This session** corrected the provider pool against
+`maybe.md` (Drive) + fresh Dec 2026 checks.
+
+### Provider pool correction (verified, not guessed)
+Re-checked the off-site "free DeepSeek API key, no card, refillable" claims:
+- **Chutes.ai — discontinued** (free tier retired 2026-03-15, per `maybe.md`).
+  Removed.
+- **NVIDIA NIM** — 1,000 credits are one-time, not refillable. Removed.
+- **AxForge** — now requires a card check (not no-card). Removed.
+- **Cloudflare Workers AI** — excluded per the user's direction (though it is
+  genuinely current/refillable).
+- **Venice.ai** — web-UI only; API Playground = 0 free credits/day. Not a key.
+
+**Big-tier (DeepSeek) pool now uses only verified free, no-card, refillable
+hosts:** ModelScope (2,000 RPD), Token Harbor (60 RPM/1800 RPH, rolling
+7-day), Zro/MoonMath (daily), CheapLLM (hourly token refill), MegaSeek
+(100M tokens/day). Small-tier unchanged (Google AI Studio, Heli, Groq for
+Gemma 4 31B / small alternatives).
+
+41 tests still pass. See `adapter/router/README.md` for the full verified table.
+
 ## 2026-12-31 — Character-embodiment baseline + story-board re-scope
 
 **Commits:** `cbc0c7a` (peek-gated storyboard re-scope), and this session's

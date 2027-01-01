@@ -449,6 +449,11 @@ def default_pool() -> RouterConfig:
             rpm=30, rpd=1000, tpm=8000, tpd=200000,
         ),
         # --- big tier: a thinking step, big model (complex characters) ---
+        # Verified free, no-card, REFILLABLE DeepSeek hosts (Dec 2026 research +
+        # maybe.md). Cloudflare / NVIDIA / Chutes / AxForge excluded: user did
+        # not want Cloudflare/NVIDIA/Chutes, Chutes is discontinued (free tier
+        # retired 2026-03-15), NVIDIA's 1k credits are one-time not refillable,
+        # and AxForge now requires a card check.
         ProviderSpec(
             name="modelscope-deepseek-pro",
             base_url="https://api-inference.modelscope.cn/v1",
@@ -462,16 +467,28 @@ def default_pool() -> RouterConfig:
             rpm=0, rpd=2000, tpm=0, tpd=0,
         ),
         ProviderSpec(
-            name="cloudflare-deepseek",
-            base_url="https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
-            model="@cf/deepseek-ai/deepseek-v4.1-flash",
-            rpm=300, rpd=0, tpm=0, tpd=0,
+            name="token-harbor-deepseek",
+            base_url="https://tokenharbor.ai/v1",
+            model="deepseek-v4.1-flash:free",
+            rpm=60, rpd=0, tpm=0, tpd=0,
         ),
         ProviderSpec(
-            name="nvidia-nim-kimi",
-            base_url="https://integrate.api.nvidia.com/v1",
-            model="moonshotai/kimi-k3.1-pro",
-            rpm=40, rpd=0, tpm=0, tpd=0,
+            name="zro-deepseek",
+            base_url="https://zro.moonmath.ai/v1",
+            model="deepseek-v4.1-flash",
+            rpm=0, rpd=0, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="cheapllm-deepseek",
+            base_url="https://api.cheapllm.io/v1",
+            model="deepseek-v4.1-flash-1017",
+            rpm=0, rpd=0, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="megaseek-deepseek",
+            base_url="https://api.megaseek.io/v1",
+            model="deepseek-v4.1-flash",
+            rpm=10, rpd=0, tpm=0, tpd=0,
         ),
     )
     models = (
@@ -483,7 +500,8 @@ def default_pool() -> RouterConfig:
         # Big tier: characters that need a thinking step.
         ModelSpec("deepseek-ai/DeepSeek-V4-Pro", THINKING_BIG),
         ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash", THINKING_BIG),
-        ModelSpec("@cf/deepseek-ai/deepseek-v4.1-flash", THINKING_BIG),
-        ModelSpec("moonshotai/kimi-k3.1-pro", THINKING_BIG),
+        ModelSpec("deepseek-v4.1-flash:free", THINKING_BIG),
+        ModelSpec("deepseek-v4.1-flash", THINKING_BIG),
+        ModelSpec("deepseek-v4.1-flash-1017", THINKING_BIG),
     )
     return RouterConfig(providers=providers, models=models)

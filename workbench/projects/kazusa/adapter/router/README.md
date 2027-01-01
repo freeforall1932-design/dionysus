@@ -54,51 +54,71 @@ character traits
      strategic) → **big** model → **DeepSeek** (V4-Pro / V4.1-Flash) or another
      big model (Kimi-K3.1-Pro).
 
-## The free provider pool (from the two catalogs + off-site research)
+## The free provider pool (verified Dec 2026)
 
 ### Small tier — characters that don't need much thinking
 
-| Provider | Model served | Free-tier rate (from catalog) | Why it's here |
+| Provider | Model served | Free-tier rate | Why it's here |
 |---|---|---|---|
 | **Google AI Studio** | `gemma-4-31b-it` | Varies by model/account; 1M context, no card | canonical home of Gemma 4 31B |
 | **Heli** | `google/gemma-4-31b-it:free` | 10 RPM, 100 RPD | refillable free Gemma 4 31B |
 | **Groq** | `qwen/qwen3.8-27b` | 30 RPM, 1,000 RPD, 8,000 TPM | fast small model; big fallback headroom |
 | **Groq** | `openai/gpt-oss-20b` | 30 RPM, 1,000 RPD, 8,000 TPM | small MoE alternative |
 
-### Big tier — characters that need a thinking step
+### Big tier — characters that need a thinking step (DeepSeek)
 
-| Provider | Model served | Free-tier rate (from catalog/off-site) | Why it's here |
+All verified **free, no-card, refillable** as of Dec 2026 (from the two catalogs
++ `maybe.md` + fresh checks). Cloudflare / NVIDIA / Chutes / AxForge are
+**excluded** (see the research note below).
+
+| Provider | Model served | Free-tier rate | Refill |
 |---|---|---|---|
-| **ModelScope** | `deepseek-ai/DeepSeek-V4-Pro` | 2,000 RPD, no card | **off-site refillable DeepSeek** — gold site |
-| **ModelScope** | `deepseek-ai/DeepSeek-V4.1-Flash` | 2,000 RPD, no card | **off-site refillable DeepSeek** — fast big model |
-| **Cloudflare Workers AI** | `@cf/deepseek-ai/deepseek-v4.1-flash` | 300 RPM, 10,000 neurons/day | **off-site refillable DeepSeek** — huge RPM |
-| **NVIDIA NIM** | `moonshotai/kimi-k3.1-pro` | ~40 RPM, 1,000 free credits | big thinking model, no card |
+| **ModelScope** | `deepseek-ai/DeepSeek-V4-Pro` | 2,000 RPD total (≤500/model), no card | daily ✅ |
+| **ModelScope** | `deepseek-ai/DeepSeek-V4.1-Flash` | 2,000 RPD total (≤500/model), no card | daily ✅ |
+| **Token Harbor** | `deepseek-v4.1-flash:free` | 60 RPM / 1,800 RPH, no card | rolling 7-day ✅ |
+| **Zro (MoonMath)** | `deepseek-v4.1-flash` | daily allowance, no card | daily ✅ |
+| **CheapLLM** | `deepseek-v4.1-flash-1017` | 25K in + 2K out tokens/hr, no card | hourly ✅ |
+| **MegaSeek** | `deepseek-v4.1-flash` | 100M tokens/day, 10 RPM, no card | daily ✅ |
 
-All endpoints are OpenAI-compatible (`/chat/completions`), free, and refill
-daily. Keys are passed per-`ProviderSpec` (not stored here); the router sends
-each key only to its own provider's address.
+All endpoints are OpenAI-compatible (`/chat/completions`), free, and refill.
+Keys are passed per-`ProviderSpec` (not stored here); the router sends each key
+only to its own provider's address.
 
-## Off-site DeepSeek free-key research (refillable, good RPM/TPM)
+## Off-site DeepSeek free-key research (refillable, no card)
 
 The official DeepSeek API (`platform.deepseek.com`) has **no free tier** — it's
 pay-per-token with a prepaid balance, and it publishes **concurrency** limits
 (2,500 for `deepseek-flash`, 500 for `deepseek-v4-pro`), not RPM/TPM. So free,
-**refillable** DeepSeek comes from these off-site hosts instead:
+**refillable** DeepSeek comes from these off-site hosts. Verified against
+`maybe.md` (Drive) + the two catalogs + fresh Dec 2026 checks:
 
-- **ModelScope** (Alibaba) — `api-inference.modelscope.cn/v1`. **2,000 RPD**,
-  email signup, no card. Serves `deepseek-ai/DeepSeek-V4-Pro` and
-  `deepseek-ai/DeepSeek-V4.1-Flash`. Refills daily. **Best refillable DeepSeek
-  pick.**
-- **Cloudflare Workers AI** — **300 RPM** text, 10,000 neurons/day free.
-  Serves `@cf/deepseek-ai/deepseek-v4.1-flash`. Refills daily. Huge RPM.
-- **NVIDIA NIM** — 1,000 free inference credits on signup, ~40 RPM, hosts
-  DeepSeek V4.1 Flash. No card.
-- **SiliconFlow** (`api.siliconflow.cn/v1`) — the **most generous** free-tier
-  throughput tracked: **1,000 RPM / 50,000 TPM**, no card. Caveat: DeepSeek
-  itself is **paid** there; its free tier is small models (Qwen3-8B, etc.), so
-  it's a small-model host, not a DeepSeek host.
-- **Chutes.ai** (`llm.chutes.ai/v1`) — free DeepSeek-R1 (671B), no card, but
-  EU-blocked and its data policy is unclear. Use with a VPN and caution.
+**Included (verified free, no card, refillable):**
+- **ModelScope** (Alibaba) — `api-inference.modelscope.cn/v1` (CN) /
+  `api-inference.modelscope.ai/v1` (Global). **2,000 RPD** total (≤500/model),
+  no card. Serves `DeepSeek-V4-Pro` + `DeepSeek-V4.1-Flash`. **Best refillable
+  DeepSeek pick.** Caveat: CN signup needs an Alibaba account/phone.
+- **Token Harbor** — `tokenharbor.ai/v1`. `deepseek-v4.1-flash:free`, 60 RPM /
+  1,800 RPH, rolling 7-day allowance, no card. Free route must be enabled in
+  the dashboard; prompts may be retained for diagnostics.
+- **Zro (MoonMath)** — `zro.moonmath.ai/v1`. DeepSeek V4.1 Flash, daily
+  refill, no card. Requests may be retained.
+- **CheapLLM** — `deepseek-v4.1-flash-1017`, 25K in + 2K out tokens **per
+  hour** (hourly refill), no card.
+- **MegaSeek** — DeepSeek V4.1 Flash, **100M tokens/day**, 10 RPM, no card.
+
+**Excluded (and why — verified, not guessed):**
+- **Chutes.ai** — **discontinued**; free tier retired **March 15, 2026**
+  (per `maybe.md`). Not a current option.
+- **NVIDIA NIM** — 1,000 free credits are a **one-time grant**, not a recurring
+  refill. Excluded on the refill requirement.
+- **Cloudflare Workers AI** — genuinely current/refillable (10k neurons/day,
+  Dec 31 catalog) but excluded per the user's direction.
+- **AxForge** — now **requires a card check** (not no-card). Excluded.
+- **Venice.ai** — web-UI only (10 prompts/day); the API Playground gives
+  **0 free credits/day**. Not an API-key host.
+- **OpenRouter** — only 50 RPD and no frontier DeepSeek free. Too restrictive.
+- **SiliconFlow** — 1,000 RPM / 50k TPM but **DeepSeek is paid** there; free
+  tier is small models only. Not a DeepSeek host.
 
 ## Uzawa Reisa — the pick
 
@@ -119,12 +139,15 @@ A contrasting example (the thinking nerd):
 
 ```
 CharacterSpec("nerd", "a thinking nerd, analytical and strategic")
-   → big → deepseek-ai/DeepSeek-V4-Pro → cloudflare-deepseek → nvidia-nim-kimi → modelscope
+   → big → deepseek-v4.1-flash
+   → chain: token-harbor-deepseek → megaseek-deepseek → modelscope-deepseek-pro
+            → modelscope-deepseek-flash → zro-deepseek → cheapllm-deepseek
 ```
 
 A complex character that **needs a thinking step** to be embodied gets a **big
-model** (DeepSeek) — enough capacity to reason in character — with refillable
-big-model fallbacks.
+model** (DeepSeek) — enough capacity to reason in character — with six
+refillable, no-card DeepSeek fallbacks so a 429 or outage on one host never
+stops the character.
 
 ## Using it
 
