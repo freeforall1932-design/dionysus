@@ -25,8 +25,10 @@ bash workbench/projects/kazusa/scripts/bootstrap.sh  # pinned submodule + overla
 make -C workbench/projects/kazusa check               # offline test suites only
 ```
 
-See `RUNBOOK.md` for keys, runtime setup, "Thinking at once" sizing, and the
-shareable public live-view link; `.env.example` lists the environment variables.
+See `RUNBOOK.md` for keys, runtime setup, "Thinking at once" sizing, the
+shareable public live-view link, and the owner-gate checklist; `.env.example`
+lists the environment variables. See `INTEGRATION.md` for how this harness
+relates to your `freeforall1932-design/kazusa-fork` and how to test both.
 
 ## Related Dionysus projects — read before adding a gateway/pool/link
 
