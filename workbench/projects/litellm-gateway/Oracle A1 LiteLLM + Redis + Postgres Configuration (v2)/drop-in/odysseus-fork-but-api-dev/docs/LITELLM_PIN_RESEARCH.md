@@ -4,7 +4,7 @@
 `1.82.7`/`1.82.8` releases. **Question from the operator:** which pin is actually better for
 "a working multi-API orchestrator and council"?
 
-Short answer: **`>=1.100.4` (what the branch ships)**, with the caveat that the real planning
+Short answer: **`>=1.101.0` (what the branch ships)**, with the caveat that the real planning
 number is higher still — `>=1.113.4` — and that our own pacer is *not* redundant with LiteLLM's
 limit handling. Evidence below, all checked on 2026-12-14.
 
@@ -39,28 +39,37 @@ open at each version:
 | `1.84.0` | 3 | 1 high |
 | `1.88.6` | 1 | high — local file read via `vertex_ai_credentials` |
 | `1.96.2` | 1 | high — privilege escalation via salt-key reuse, fixed `1.100.4` |
-| **`1.100.4`** | **0** | — |
+| `1.100.4` | 1 | high — semantic-cache cross-tenant responses (GHSA-237m-2qxv-ww7c, fixed `1.101.0`) |
+| **`1.101.0`** | **0** | — |
 | `1.113.4` (current latest) | 0 | — |
 
-So the branch's `LITELLM_MIN_SAFE_VERSION = "1.100.4"` is the **oldest** version with a clean
+So the branch's `LITELLM_MIN_SAFE_VERSION` is the **oldest** version with a clean
 advisory record, and `litellm_version_ok()` refuses anything below it plus the two compromised
 builds. `tests/test_litellm_pin_advisories.py` pins that table offline, so the next advisory
 forces a deliberate decision instead of a silent drift.
 
+**Update (2026-12-30):** the floor moved from `1.100.4` to **`1.101.0`**. GHSA-237m-2qxv-ww7c
+(semantic-cache cross-tenant responses) affects `>=1.90.0rc1,<1.101.0` and is patched in
+`1.101.0`, so `1.100.4` — previously treated as the clean floor — is itself vulnerable.
+`LITELLM_MIN_SAFE_VERSION` is now `"1.101.0"`; the compromise blocklist
+(`1.82.7`/`1.82.8`) is unchanged and still rejected before any range check. The Dionysus
+gateway linter enforces the same `1.101.0` floor (`image-below-safe-floor`), so the two
+repos agree on the safe version.
+
 ## 3. Why not just pin the newest (1.113.4)?
 
-Because a pin is a *compatibility* decision as much as a security one, and `1.100.4` is where
+Because a pin is a *compatibility* decision as much as a security one, and `1.101.0` is where
 this codebase's evidence lives:
 
 - `tests/test_hermes_router_e2e.py` and the local `.venv` run on **1.113.4**, so "latest works"
   is verified for the router path.
-- `1.100.4` is verified only by advisory data, not by our test suite. It is the *floor*, not the
+- `1.101.0` is verified only by advisory data, not by our test suite. It is the *floor*, not the
   *recommendation*.
 - LiteLLM's 1.10x–1.11x line moved fast (queue-size knobs, router-rust steps, `itpm`/`otpm`,
   `rpd`/`tpd`). Pin the floor low enough to install on a stale Windows box, then let
   `pip install -U` land on latest where the tests run.
 
-**Recommendation:** `litellm>=1.100.4` as the enforced floor (shipped), with
+**Recommendation:** `litellm>=1.101.0` as the enforced floor (shipped), with
 `litellm>=1.113.4` documented as the tested/target version, and the compromise blocklist
 permanent.
 
@@ -105,7 +114,7 @@ on Oracle Cloud Always Free for a customer-service backend and a 400-entity NPC 
 (`docs/ORACLE_A1_LITELLM_GATEWAY.md`, Track F). It runs LiteLLM *without* the app's pacer in
 front of it, so the layering above inverts there: LiteLLM's own limit handling is the only
 thing enforcing the caps, and `enforce_model_rate_limits` becomes load-bearing rather than
-belt-and-braces. Its captured image tag `v1.108.35` sits **above** the `1.100.4` floor but
+belt-and-braces. Its captured image tag `v1.108.35` sits **above** the `1.101.0` floor but
 **below** the tested `1.113.4` — see Track F1 for the pin decision before it is deployed.
 
 ---

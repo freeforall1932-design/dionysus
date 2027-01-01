@@ -10,7 +10,7 @@ audit**. Tasks are sized for one sitting each: S ≈ under an hour, M ≈ half a
 merge commits that link the fork's history. Track A (A1–A6) + Hermes harness shipped on
 `arena/11068fbe-odysseus-fork-but-api-dev` (upstream sync @ `57c3bcea`, 278 commits; PR **#27**).
 The litellm pin question is resolved in `docs/LITELLM_PIN_RESEARCH.md` (shipped floor
-`>=1.100.4`; `1.82.9` is not installable and admits 20 advisories).
+`>=1.101.0`; `1.82.9` is not installable and admits 20 advisories).
 
 ## Decisions this worklist implements (from the Q&A)
 
@@ -316,7 +316,7 @@ sized for one sitting.
 **E6 — Ops: make setup genuinely zero-touch** · S · `scripts/`, `docs/`
 - [x] `python scripts/hermes_doctor.py`: prints masked `.env` key presence, litellm version vs the floor, pacing the app will apply, live NIM slug check (`--offline` skips it), `.venv`/environment health, and the exact next command; `--json` for machines; exit 0 ready / 1 blocking. Tests: `tests/test_hermes_doctor.py` (7).
 - [x] `pip-audit (advisory)` CI job: diagnosed. The failure was pip-audit 2.10.0's own dry-run resolver creating a throwaway venv on the runner interpreter, where `soupsieve>=4.0.0` (3.11.5+ wheel) cannot resolve; `--strict` turned that dependency-collection error into a failure with zero findings. `.github/workflows/dependency-review.yml` now runs `pip-audit -r <file>` without `--strict` for all four invocations, so real findings still fail the job (exit 1) and only a collection error degrades to a warning.
-- [x] Safe version pairing documented in `docs/HERMES_HARNESS.md`: litellm ≥ 1.100.4 (shipped 1.113.4) + Python 3.11.5+ (the `soupsieve>=4.0.0` floor).
+- [x] Safe version pairing documented in `docs/HERMES_HARNESS.md`: litellm ≥ 1.101.0 (shipped 1.113.4) + Python 3.11.5+ (the `soupsieve>=4.0.0` floor).
 
 **E7 — Reference-project intake (link-only, no vendoring)** · S each · `docs/REFERENCE_PROJECTS.md`
 - [x] `universal-modder` — **integration plan written** (requested 2026-12-14): `docs/UNIVERSAL_MODDER_PLAN.md` (4 phases: recon inventory → reversible patching → MCP-first RE/asset gen → skill pack + agent-team preset). Implementation stays open until approved.
@@ -347,7 +347,7 @@ The embedded router serves this app's own chat/agent/council traffic and is unch
 this. See `docs/ORACLE_A1_LITELLM_GATEWAY.md` §2 for the isolation boundary.
 
 **F1 — Resolve the image pin before anything else** · S · `docs/LITELLM_PIN_RESEARCH.md`, `tests/test_litellm_pin_advisories.py`
-- [ ] The captured compose pins `ghcr.io/berriai/litellm-database:v1.108.35`. That is **above** the enforced floor (`1.100.4`) but **below** the tested/target version (`1.113.4`), and it was never audited in this repo. Decision needed: bump to `v1.113.4` (tested here) or extend the advisory audit to cover `v1.108.35` and pin it in `tests/test_litellm_pin_advisories.py`.
+- [ ] The captured compose pins `ghcr.io/berriai/litellm-database:v1.108.35`. That is **above** the enforced floor (`1.101.0`) but **below** the tested/target version (`1.113.4`), and it was never audited in this repo. Decision needed: bump to `v1.113.4` (tested here) or extend the advisory audit to cover `v1.108.35` and pin it in `tests/test_litellm_pin_advisories.py`.
 - [ ] Re-check the advisory counts and the Oct 21, 2026 incident scope on the deploy date — these are vendor-side facts that go stale.
 - [ ] Verify the image signature on the exact digest with `cosign` before pulling. Never `:latest` / `:main-latest` / `:main-stable`.
 

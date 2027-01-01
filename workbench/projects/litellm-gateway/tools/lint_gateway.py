@@ -51,6 +51,7 @@ from tools.gateway_rules import (  # noqa: E402
     ENV_PREFIX,
     GEMINI_HOSTED_MIRRORS,
     KEY_ENV_RE,
+    MIN_SAFE_LITELLM_VERSION,
     RETIRED_MODELS,
     SHARED_GEMINI_RPM,
     is_env_reference,
@@ -113,6 +114,8 @@ def lint(deploy_dir: str = DEFAULT_DEPLOY_DIR) -> list[Finding]:
     findings += _check_placeholders(compose, env)
     findings += _check_secrets(env)
     findings += _check_key_references(config)
+    findings += _check_env_references(config, env)
+    findings += _check_rotation_mount(deploy_dir)
     findings += _check_rotation(deploy_dir, keys, env)
     return _dedupe(findings)
 
@@ -139,6 +142,14 @@ def _dedupe(findings: list[Finding]) -> list[Finding]:
 # image pinning
 # --------------------------------------------------------------------------
 
+def _version_tuple(text: str) -> tuple[int, ...] | None:
+    """Parse a dotted version string into a comparable tuple, or None."""
+    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)", str(text or "").strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
 def _check_images(compose: dict) -> list[Finding]:
     findings: list[Finding] = []
     services = compose.get("services") or {}
@@ -155,7 +166,20 @@ def _check_images(compose: dict) -> list[Finding]:
                 f"service {name!r} uses the floating tag {image!r}; the owner's "
                 "rule forbids :latest, :main-latest, :main-stable and :main",
             ))
-        elif tag and not re.fullmatch(r"v?\d+\.\d+\.\d+", tag) and name == "litellm":
+        elif name == "litellm" and tag:
+            # The pin must clear the advisory floor, not just be an exact tag.
+            # GHSA-237m-2qxv-ww7c (semantic-cache cross-tenant responses) is
+            # patched in 1.101.0; anything below it is a known-vulnerable pin.
+            floor = _version_tuple(MIN_SAFE_LITELLM_VERSION)
+            candidate = _version_tuple(tag)
+            if candidate is not None and floor is not None and candidate < floor:
+                findings.append(Finding(
+                    "error", "image-below-safe-floor",
+                    f"service {name!r} pins {image!r}, below the minimum safe "
+                    f"LiteLLM version {MIN_SAFE_LITELLM_VERSION} (GHSA-237m-2qxv-ww7c "
+                    "is patched there); bump the pin or extend the advisory audit",
+                ))
+        if tag and not re.fullmatch(r"v?\d+\.\d+\.\d+", tag) and name == "litellm":
             findings.append(Finding(
                 "warning", "image-not-exact-pin",
                 f"the litellm service pins {image!r}, which is not an exact "
@@ -323,6 +347,24 @@ def _to_mb(value) -> int:
     return int(round(amount * factor))
 
 
+def _as_int(value) -> int:
+    """Coerce a YAML scalar to int, treating anything unparseable as 0.
+
+    The rotation config is hand-editable on a VM, so a value like ``rpm:
+    forty-five`` must become a finding, not a ``ValueError`` that kills the
+    linter. Callers that need to distinguish "absent" from "malformed" check
+    the raw value first.
+    """
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, int):
+        return value
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return 0
+
+
 # --------------------------------------------------------------------------
 # models, fallbacks and rate limits
 # --------------------------------------------------------------------------
@@ -439,7 +481,7 @@ def _check_virtual_keys(keys: list, config: dict, env: dict) -> list[Finding]:
     gemini_keys = [k for k in keys
                    if any(models.get(m, "").startswith("gemini/")
                           for m in k.get("models") or [])]
-    total_rpm = sum(int(k.get("rpm_limit") or 0) for k in gemini_keys)
+    total_rpm = sum(_as_int(k.get("rpm_limit")) for k in gemini_keys)
     if total_rpm > SHARED_GEMINI_RPM:
         findings.append(Finding(
             "error", "virtual-key-rpm-over-tier",
@@ -527,6 +569,45 @@ def _check_secrets(env: dict) -> list[Finding]:
 # credential references and provider rotation
 # --------------------------------------------------------------------------
 
+def _walk_strings(node):
+    """Yield every string anywhere inside a parsed YAML/JSON structure."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from _walk_strings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _walk_strings(item)
+
+
+def _check_env_references(config: dict, env: dict) -> list[Finding]:
+    """Every ``os.environ/NAME`` the configs use must be defined in the env.
+
+    The linter already checks that a credential *looks* like an environment
+    reference, but a name that is never defined in ``.env.example`` deploys a
+    deployment whose credential is silently absent — the pool quietly shrinks
+    and the runbook's manual grep step is the only thing that catches it.
+    """
+    findings: list[Finding] = []
+    used: set[str] = set()
+    for text in _walk_strings(config):
+        if not text.startswith(ENV_PREFIX):
+            continue
+        name = text[len(ENV_PREFIX):]
+        if KEY_ENV_RE.fullmatch(name):
+            used.add(name)
+    for name in sorted(used):
+        if name not in env:
+            findings.append(Finding(
+                "error", "env-ref-undefined",
+                f"the config references os.environ/{name} but .env.example does "
+                "not define it; a deployment with an undefined credential name "
+                "starts with that deployment unusable",
+            ))
+    return findings
+
+
 def _check_key_references(config: dict) -> list[Finding]:
     """A model's credential must be an ``os.environ/NAME`` reference.
 
@@ -547,6 +628,40 @@ def _check_key_references(config: dict) -> list[Finding]:
             f"model {alias!r} carries api_key {str(api_key)[:6]!r}...; the config "
             "must reference credentials as os.environ/NAME, never contain them",
         ))
+    return findings
+
+
+def _check_rotation_mount(deploy_dir: str) -> list[Finding]:
+    """Warn when a rotation plan exists but the compose mounts the old config.
+
+    The rotation runbook switches the VM's compose mount to
+    ``litellm_config.rotation.yaml`` by hand. A bundle that ships a rotation
+    plan but leaves the mount on ``litellm_config.yaml`` deploys the weaker
+    non-rotation config (no tpm on the fallback, ``num_retries: 2``) while
+    looking like rotation is configured — the two artifacts disagree silently.
+    """
+    findings: list[Finding] = []
+    plan_path = os.path.join(deploy_dir, ROTATION_PLAN)
+    if not os.path.isfile(plan_path):
+        return findings  # this bundle does not use provider rotation
+    compose_path = os.path.join(deploy_dir, "docker-compose.yml")
+    if not os.path.isfile(compose_path):
+        return findings
+    compose = load_file(compose_path)
+    litellm = (compose.get("services") or {}).get("litellm") or {}
+    for volume in litellm.get("volumes") or []:
+        text = str(volume)
+        if ROTATION_CONFIG in text:
+            return findings  # the mount already points at the rotation config
+        if "litellm_config.yaml" in text:
+            findings.append(Finding(
+                "warning", "rotation-mount-mismatch",
+                f"{ROTATION_PLAN} exists but docker-compose.yml mounts "
+                "litellm_config.yaml; the deployed proxy runs the non-rotation "
+                "config. Point the mount at " + ROTATION_CONFIG + " (see "
+                "docs/ROTATION.md step 4), or drop the rotation artifacts",
+            ))
+            return findings
     return findings
 
 
@@ -609,6 +724,7 @@ def _check_rotation(deploy_dir: str, keys: list, env: dict) -> list[Finding]:
     findings += _check_rate_limits(rot_config)
     findings += _check_virtual_keys(keys, rot_config, env)
     findings += _check_key_references(rot_config)
+    findings += _check_env_references(rot_config, env)
 
     # 3. plan-level rules and the quota guards that keep a request from
     #    becoming a provider error
@@ -648,8 +764,8 @@ def _check_rotation_guards(plan: dict, rot_config: dict) -> list[Finding]:
         name = api_key[len(ENV_PREFIX):] if api_key.startswith(ENV_PREFIX) else api_key
         bucket = usage.setdefault(name, {"provider": model_provider(params.get("model")),
                                          "rpm": 0, "tpm": 0})
-        bucket["rpm"] += int(params.get("rpm") or 0)
-        bucket["tpm"] += int(params.get("tpm") or 0)
+        bucket["rpm"] += _as_int(params.get("rpm"))
+        bucket["tpm"] += _as_int(params.get("tpm"))
 
     for name, bucket in sorted(usage.items()):
         ceiling = limits.get(bucket["provider"]) or {}
