@@ -5,8 +5,8 @@ character pool needs:
 
 1. **Pick a provider list** — a pool of free, refillable, OpenAI-compatible
    endpoints (Google AI Studio, Groq, ModelScope, Cloudflare Workers AI,
-   NVIDIA NIM, Heli, …) whose RPM/TPM/RPD/TPD are not restrictive for serving
-   a single character.
+   Heli, AIHubMix, Requesty, AMD Radeon Cloud, Token Harbor, Zro, …) whose
+   RPM/TPM/RPD/TPD are not restrictive for serving a single character.
 2. **Pick what model each provider uses** — a model catalog keyed by *model
    size* (``small`` / ``big``), so each provider serves the model that fits.
 3. **Fallback chain** — if the chosen provider is unavailable, rate-limited
@@ -302,6 +302,11 @@ class Router:
         chain = self._chain(model)
         last_reason = f"no provider serves {model}"
         for spec in chain:
+            # Each provider serves its own model: a same-size fallback may be
+            # a different model (e.g. a Qwen 27B host when Gemma 4 31B was
+            # picked), so send the model this provider actually serves, not the
+            # originally-picked one (which it would reject).
+            body["model"] = spec.model
             try:
                 result = self._call_with_retry(spec, body)
             except _Fallback as exc:
@@ -415,12 +420,13 @@ def default_pool() -> RouterConfig:
     character. Models are chosen per provider to cover the two sizes.
 
     Small tier (characters that don't need much thinking): Gemma 4 31B (the
-    named pick) on Google AI Studio / Heli, plus small alternatives
-    (Qwen3.8-27B, GPT-OSS-20B) on Groq.
+    named pick) served by five free hosts (Google AI Studio, Heli, AIHubMix,
+    Requesty, AMD Radeon Cloud), plus equal 27B alternatives (Qwen3.8-27B on
+    Groq / ModelScope / Cloudflare, Qwen-SEA-LION-27B).
 
     Big tier (characters that need a thinking step): DeepSeek (V4-Pro,
-    V4.1-Flash) on the refillable-free ModelScope and Cloudflare, plus
-    Kimi-K3.1-Pro on NVIDIA NIM.
+    V4.1-Flash) on the refillable-free ModelScope, Cloudflare, Token Harbor,
+    Zro, CheapLLM and MegaSeek.
     """
     providers = (
         # --- small tier: no thinking step, cheap/fast (energetic characters) ---

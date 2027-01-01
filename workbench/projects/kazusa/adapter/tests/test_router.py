@@ -214,6 +214,32 @@ class Routing(unittest.TestCase):
         resp = r.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertEqual(resp["choices"][0]["message"]["content"], "from-other")
 
+    def test_fallback_sends_providers_own_model(self):
+        # A same-size fallback serves a DIFFERENT model (qwen 27b) than the
+        # picked one (gemma 4 31b). The request sent to that provider must
+        # carry the provider's own model, not the originally-picked gemma id
+        # (which it would reject). Regression for the model-swap bug.
+        config = cfg(
+            providers=[
+                spec("gemma-host", GEMMA, rpm=30, rpd=1000),
+                spec("qwen-host", "qwen/qwen3.8-27b", rpm=20, rpd=500),
+            ],
+            models=[
+                ModelSpec(GEMMA, THINKING_SMALL),
+                ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL),
+            ],
+        )
+        t = FakeTransport([
+            (429, {}, {}), (429, {}, {}), (429, {}, {}),  # gemma host exhausted
+            ok("from-qwen"),
+        ])
+        r = Router(config, transport=t, sleep=lambda s: None)
+        resp = r.complete([{"role": "user", "content": "x"}], model=GEMMA)
+        self.assertEqual(resp["choices"][0]["message"]["content"], "from-qwen")
+        # The qwen host must have received its own model, not gemma.
+        qwen_call = [c for c in t.calls if "qwen-host" in c["url"]][0]
+        self.assertEqual(qwen_call["body"]["model"], "qwen/qwen3.8-27b")
+
     def test_all_rate_limited_raises(self):
         t = FakeTransport([(429, {}, {}), (429, {}, {}), (429, {}, {})])
         r = Router(self.config, transport=t, sleep=lambda s: None)
