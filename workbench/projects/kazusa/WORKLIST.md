@@ -196,8 +196,9 @@ Prioritized review 2027-01-01 (repo audit + GDrive `Kazusa` folder, incl.
 - [x] **Unify token estimators:** Python `len//4` (floor), TS `ceil(len/4)`,
   `router.mjs` `byteLength/4`; budget checks ignore `tools`/multimodal.
   Fix: single estimator including tools.
-> **Done 2027-01-01:** all six P3 items implemented + tested. Python 74 tests
-> (was 68, +6 in `adapter/tests/test_p3_paths.py`), TS overlay 50 tests (was
+> **Done 2027-01-01:** all six P3 items implemented + tested. Python 80 tests
+> (was 68, +6 in `adapter/tests/test_p3_paths.py` and +6 in
+> `adapter/tests/test_free_lane_probe.py`), TS overlay 50 tests (was
 > 49, +1 in `context.test.ts`), story-overlay 68 tests (was 58, +10 in
 > `file-calls.test.ts`), `tsc --noEmit` clean. `make -C
 > workbench/projects/kazusa check` and `bash scripts/bootstrap.sh` both pass

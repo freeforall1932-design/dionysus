@@ -103,6 +103,23 @@ are deliberately excluded from the refillable pool. Free-tier limits change
 without notice; keep private code and customer data off hosts whose terms you
 have not read.
 
+**Bootstrap probe (rule 1 of Odysseus `docs/FREE_TIER_LLM_POOL.md`):** before
+trusting any `unverified=True` lane, run the offline self-test and then probe
+with real keys on the owner machine:
+
+```sh
+python3 scripts/free_lane_probe.py --demo                            # offline, no keys
+export KAZUSA_DLNEW_DEEPSEEK_KEY=...   # KAZUSA_<SLUG>_KEY per slot (see .env.example)
+python3 scripts/free_lane_probe.py --only-unverified --out pool-probe.json
+```
+
+For each provider the probe does `GET /models` (confirm the slug exists) and one
+1-token `POST /chat/completions`, recording status, latency, and observed
+`x-ratelimit-*` / `Retry-After` / `resets_at` headers. Keys are masked in output
+(`…1234`), `pool-probe.json` is gitignored, and `{account_id}` Cloudflare URLs
+are skipped unless `--account-id` is passed. Observed limits are starting points
+for lane config, not entitlements to spend up to blindly.
+
 ## 6. Token estimator convention (unified)
 
 Python (`adapter/llm.py`) and TypeScript (`overlay/src/context/budget.ts`) use
@@ -131,3 +148,38 @@ curl -s http://127.0.0.1:8788/v1/chat/completions \
 
 # 4. Non-loopback bind requires KAZUSA_ADAPTER_TOKEN and the bearer header
 ```
+
+## 8. Public live-view link (shareable, viewer-only)
+
+**The link to share with outside people is Kazusa's public frontend — not a
+koboldcpp URL.** Koboldcpp has no read-only view link: `http://localhost:5001`,
+the URL printed by `Remote-Link.cmd`, and the Colab tunnel in
+`workbench/projects/kobold-cli/` all open KoboldAI Lite (full chat/edit),
+and `--multiplayer` shares a writable story. Do not share those.
+
+From the pinned upstream checkout (`workbench/projects/kazusa/upstream/`,
+verified at `158ef704…` in `scripts/dev.mjs:11-20,626,646`,
+`apps/web/lib/auth/owner-session.ts`, `packages/client/src/access.ts`,
+`apps/web/features/world/watch-view.tsx`):
+
+```sh
+cd workbench/projects/kazusa/upstream
+npm run public                                   # KAZUSA_AUTH_MODE=public, KAZUSA_OWNER_SIGN_IN=1, serves :3000
+cloudflared tunnel --url http://localhost:3000   # prints https://<id>.trycloudflare.com
+```
+
+Share **`https://<id>.trycloudflare.com`** (or your own domain via a tunnel).
+What each role can do:
+
+| Who opens the link | Role | Capabilities |
+|---|---|---|
+| Any outside viewer | `visitor` (`observe` only) | Look around the map, follow a character (`watch-view.tsx`: their place, current task, latest thought, active huddle, observed chats, timeline). Cannot send messages, move characters, pause the clock, or change models/keys — `play`/`manage` routes return **403**, clamped server-side even if an owner header is asserted. The operator's played-character lines are filtered out (`watchesOnly`). |
+| You (owner) | sign in once from that same URL | Paste `OPENCLAW_GATEWAY_TOKEN` (from the setup/`.env`) at Settings → Connection to receive an HMAC-SHA256-signed `kazusa_owner` cookie (timestamp + signature only, never the token; 30-day max age, invalidated by rotating the token). |
+
+The Gateway stays on `127.0.0.1:18789` and koboldcpp stays on `127.0.0.1:5001`;
+the tunnel exposes **only** the Next frontend on `:3000`, so neither the Gateway
+token nor provider keys nor koboldcpp are reachable from the shared link. In
+Docker/`--container` mode (`Dockerfile` `EXPOSE 3000`), put a TLS reverse proxy
+or tunnel in front of `:3000` with the same `KAZUSA_AUTH_MODE=public` and
+`KAZUSA_OWNER_SIGN_IN=1` settings. Do not enable `trusted-proxy` role headers on
+the same public origin.

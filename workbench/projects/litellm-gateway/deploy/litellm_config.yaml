@@ -18,6 +18,8 @@ model_list:
     litellm_params:
       model: openai/gpt-4.1-mini
       api_key: os.environ/OPENAI_API_KEY
+      rpm: 45          # matches deploy/litellm_config.rotation.yaml shared lane
+      tpm: 200000
 
 router_settings:
   routing_strategy: simple-shuffle

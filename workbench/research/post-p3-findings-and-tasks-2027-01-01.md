@@ -21,20 +21,20 @@ These were offered at the end of the previous message and are now **retracted** 
 
 ### A — Do now, cheap, in-repo
 
-- [ ] **A1 — Public live-view link section in `workbench/projects/kazusa/RUNBOOK.md`**
+- [x] **A1 — Public live-view link section in `workbench/projects/kazusa/RUNBOOK.md`** (done 2027-01-01: §8)
   Add §"Public live-view link": `npm run public` (`KAZUSA_AUTH_MODE=public`, `KAZUSA_OWNER_SIGN_IN=1`, `:3000`) → `cloudflared tunnel --url http://localhost:3000` → share `https://<id>.trycloudflare.com`. Everyone is `visitor` (`observe` only); owner signs in with `OPENCLAW_GATEWAY_TOKEN` for an HMAC cookie; Gateway `:18789` and koboldcpp `:5001` stay on loopback. Note explicitly that **koboldcpp has no read-only share link** (`Remote-Link.cmd` / Colab tunnel open KoboldAI Lite with full chat/edit). *Why:* directly answers the owner's question with zero new code; prevents accidentally sharing a writable URL.
 
-- [ ] **A2 — Free-lane bootstrap probe (`scripts/free_lane_probe.py`)**
+- [x] **A2 — Free-lane bootstrap probe (`scripts/free_lane_probe.py`)** (done 2027-01-01: offline `--demo`, 6 offline tests; live owner-machine run pending in B-list)
   For each `unverified=True` entry in `default_pool()`: `GET /v1/models` to confirm the slug, one cheap request recording latency + `x-ratelimit-*` / `retry-after`, persist observed limits; only then flip `unverified` / trust `reset`. *Why:* Odysseus `docs/FREE_TIER_LLM_POOL.md` rule 1 and Kazusa `RUNBOOK.md` §5 both demand probe-before-trust; **no live provider call has ever been made**; this is the prerequisite for any 300-character capacity claim.
 
-- [ ] **A3 — Fix stale cross-project documentation**
+- [x] **A3 — Fix stale cross-project documentation** (done 2027-01-01: all 4 items fixed)
   - `workbench/projects/README.md:21` — litellm-gateway "121 tests pass" → **127 tests (125 pass, 2 self-skip offline)** (verified this session).
   - `workbench/projects/README.md:22` — kazusa row "Research handoff complete; prototype not implemented" → P0–P3 standalone adapter/overlay + CI + RUNBOOK shipped on PR #31; upstream initialized at `158ef704…`.
   - `workbench/projects/litellm-gateway/README.md:14` — "127 tests, all passing offline" → 125 passed, 2 skipped (PyYAML-equivalence tests).
   - `workbench/projects/kobold-cli/COLAB_LINK.txt` + `README.md:29` — link still points to old branch `arena/5bf33a0c-dionysus`; README itself notes it should be updated after merge (update to default branch in one small commit).
   *Why:* these registers are how humans and agents decide what already exists; stale counts/status caused the earlier duplicate-design risk.
 
-- [ ] **A4 — Harden `litellm-gateway` deploy bundle (5 linter warnings)**
+- [~] **A4 — Harden `litellm-gateway` deploy bundle (5 → 4 linter warnings)** (done 2027-01-01: `fallback-model` rpm/tpm set in `deploy/litellm_config.yaml`; digest pinning documented in `docs/ROTATION.md` step 0 and left for an owner machine with registry access — sandbox cannot reach ghcr.io/Docker Hub)
   `python3 tools/lint_gateway.py` → 0 errors, **5 warnings**: 4× `image-not-digest-pinned` (`litellm-database:v1.108.35`, `postgres:16-alpine`, `redis:7-alpine` ×2) in `deploy/docker-compose.yml`, and `model-rpm-unset` on `fallback-model` (`openai/gpt-4.1-mini`). Pin digests and set an explicit `rpm` on the fallback; re-check `v1.108.35` advisories on deploy date. *Why:* tags can be repointed; Odysseus `GATEWAY_HANDOFF.md` §3 lists "never a floating image tag" as a hard owner constraint.
 
 ### B — Owner-machine gates (blocked in this sandbox)
@@ -53,7 +53,7 @@ These were offered at the end of the previous message and are now **retracted** 
 
 ### D — Optional DX
 
-- [ ] **D1 — Root `README.md` "In-repo projects"** still describes Kazusa only as a research handoff; add a pointer to PR #31 prototype and this findings board.
+- [x] **D1 — Root `README.md` "In-repo projects"** updated 2027-01-01 to point at PR #31 prototype, `RUNBOOK.md`, and this findings board.
 
 ---
 
@@ -78,7 +78,7 @@ These were offered at the end of the previous message and are now **retracted** 
 
 | Suite | Result |
 |---|---|
-| Kazusa Python adapter | 74 tests OK |
+| Kazusa Python adapter | 80 tests OK |
 | Kazusa TS overlay | 50 tests OK, `tsc --noEmit` clean |
 | Kazusa story-overlay | 68 passed, 0 failed |
 | litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 5 warnings, drift OK |

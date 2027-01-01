@@ -11,7 +11,7 @@
 > **Status (2026-12-29):** the deploy bundle, a constraint linter and a rotation
 > build are built and tested here. `deploy/` holds the three files the VM needs
 > plus the rotation plan and the config generated from it; `tools/` holds the
-> linter and the rotation builder; `tests/` holds 127 tests, all passing offline.
+> linter and the rotation builder; `tests/` holds 127 tests offline (125 passed, 2 PyYAML-equivalence tests skipped).
 > **Not deployed** — no Oracle VM, no Docker daemon, no provider keys, no LiteLLM
 > process, no provider call has run here.
 
