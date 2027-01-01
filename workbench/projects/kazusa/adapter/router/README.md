@@ -209,7 +209,7 @@ python3 -m unittest discover -s adapter/tests
 ```
 
 23 router tests + 14 adapter + 5 server tests + 19 P0/P1 regression tests
-+ 4 P2 path tests + 3 contract tests + 6 P3 tests + 6 probe tests = **80, all offline** (counts verified
++ 4 P2 path tests + 3 contract tests + 6 P3 tests + 6 probe tests + 7 public-view contract tests = **87, all offline** (counts verified
 2027-01-01; recount with the command above). The router
 tests cover: model-size derivation, model-fit (uzawa → small/Gemma, nerd →
 big/DeepSeek), chain ordering by headroom, same-size compatible fallbacks,

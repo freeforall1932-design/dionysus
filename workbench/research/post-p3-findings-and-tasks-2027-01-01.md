@@ -1,8 +1,8 @@
 # Post-P3 findings & task board — 2027-01-01
 
-**Status:** audit + task list only; **no implementation started**.
+**Status:** A1–A4 (A4 partial) + D1 implemented and pushed; B/C gated; see §4 for cross-repo sync state.
 **Companion:** `workbench/research/hermes-koboldcpp-live-viewer-2027-01-01.md` (Hermes/Odysseus/koboldcpp research, duplicate-feature audit, feasibility, shareable-link answer).
-**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `fbb7c6b`.
+**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `e25f48d`.
 
 ---
 
@@ -40,7 +40,7 @@ These were offered at the end of the previous message and are now **retracted** 
 ### B — Owner-machine gates (blocked in this sandbox)
 
 - [ ] **B1 — Upstream Kazusa runtime gate:** Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
-- [ ] **B2 — Live viewer smoke test:** run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
+- [~] **B2 — Live viewer smoke test:** static half done 2027-01-01 (`adapter/tests/test_public_view_contract.py`, 7 offline guards on pinned upstream `158ef704` + RUNBOOK §8); browser half still pending — run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
 - [ ] **B3 — Koboldcpp lane check:** choose GGUF + GPU; verify `--jinjatools` tool-call format and whether `--parallelrequests` actually batches Kazusa's turns or falls back to serial. Check `/api/extra/perf` queue depth under load.
 - [ ] **B4 — Oracle A1 LiteLLM deployment (Odysseus Track F):** `GATEWAY_HANDOFF.md` says *documented, not built* — provision VM, Postgres 16, split Redis (cache `allkeys-lru` / state `noeviction`+AOF), create virtual keys, daily off-VM `pg_dump`, back up `LITELLM_SALT_KEY` separately. Keep it separate from the embedded Hermes Lite router (F5).
 
@@ -78,12 +78,12 @@ These were offered at the end of the previous message and are now **retracted** 
 
 | Suite | Result |
 |---|---|
-| Kazusa Python adapter | 80 tests OK |
+| Kazusa Python adapter | 87 tests OK (incl. 7 B2-static public-view contract guards on pinned upstream) |
 | Kazusa TS overlay | 50 tests OK, `tsc --noEmit` clean |
 | Kazusa story-overlay | 68 passed, 0 failed |
-| litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 5 warnings, drift OK |
+| litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 4 warnings, drift OK |
 
-**Not verified:** live provider call, koboldcpp process, Oracle deployment, exact upstream `npm ci`, any public viewer in a browser.
+**Not verified:** live provider call, koboldcpp process, Oracle deployment, exact upstream `npm ci`, any public viewer in a browser, image digests / cosign signatures.
 
 ---
 
