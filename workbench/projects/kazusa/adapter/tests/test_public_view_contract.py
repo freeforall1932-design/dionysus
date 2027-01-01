@@ -7,8 +7,11 @@ actually runs still matches the security promise our RUNBOOK makes, so an
 upstream bump or local edit cannot silently turn a viewer-only link into a
 writable one.
 
-Two generations are guarded because the owner runs a fork that is ahead of the
-pinned submodule:
+**The fork is the reference** (`freeforall1932-design/kazusa-fork@032a046`,
+checked out whole at `fork/`, gitignored, or at `$KAZUSA_FORK_DIR` in CI). The
+pinned upstream submodule (`upstream/`, `158ef704`) is only the arrival
+snapshot that our first copy of the docs was written against, and its viewer
+model is older:
 
   158ef704  (submodule `upstream/`)  public mode = everyone a visitor; the
             owner pastes the Gateway token at `POST /owner` (200 + Access JSON).
@@ -17,14 +20,14 @@ pinned submodule:
             `POST /owner` is the hosting server's endpoint (204), and
             `GET/POST /access` is owner-only.
 
-Whichever checkout exists is checked against its own pin. Both must keep
-`visitor: ["observe"]` and the 403 clamp; the fork additionally must keep the
-private-by-default rule and the host/browser split.
+Both generations must keep `visitor: ["observe"]` and the 403 clamp; the fork
+additionally must keep the private-by-default rule, the host/browser split and
+the access-code door. A moved fork fails on purpose.
 
-Skipped when neither checkout exists; run `scripts/bootstrap.sh` (submodule) or
-clone the fork to `fork/` (gitignored). The live HTTP check is
-`scripts/public_view_smoke.mjs` (also run in CI); the visual `watch-view` check
-stays manual on the owner machine.
+Skipped when a checkout is absent; `scripts/bootstrap.sh` fetches both. The
+live HTTP check is `scripts/public_view_smoke.mjs` (also run in CI, including
+inside the repo's own Docker image); the visual `watch-view` check stays manual
+on the owner machine.
 """
 
 import os

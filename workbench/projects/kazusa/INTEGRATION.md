@@ -11,14 +11,35 @@ contract is guarded by tests + CI. Grounded in `git` state, GitHub API reads on
 | Place | What it actually is |
 |---|---|
 | `workbench/projects/kazusa/` (this folder, in `dionysus`) | **Dionysus-side harness**: Python `adapter/`, TS `overlay/`, `story-overlay/`, `scripts/`, `RUNBOOK.md`, `.env.example`, `Makefile`, docs. Standalone prototype + contract checks; **not** a copy of the Kazusa application. |
-| `workbench/projects/kazusa/upstream/` | Git submodule pinned to **`f1yingbanana/kazusa@158ef70454b8beaa323fa1bcc02884b465de5d8a`** (Apache-2.0, direct upstream — not your fork). Read-only arrival reference; its viewer model is **older** than the fork's (see §1.1). |
-| `workbench/projects/kazusa/fork/` | **Your `kazusa-fork` checkout** at `032a046aab61`, cloned beside `upstream/` so the names do not collide. **Gitignored** (`workbench/projects/kazusa/fork/` in the root `.gitignore`) — a local working copy, never committed to Dionysus. This is the app you run. |
+| `workbench/projects/kazusa/fork/` | **The reference — your `kazusa-fork`, whole repo** at `032a046aab61`, cloned beside `upstream/` so the names do not collide. **Gitignored**, a local working copy, never committed to Dionysus. The contract tests, `RUNBOOK.md` §8 and the smoke are written against **this**, not the old pin. |
+| `workbench/projects/kazusa/upstream/` | Git submodule pinned to **`f1yingbanana/kazusa@158ef70454b8beaa323fa1bcc02884b465de5d8a`** (Apache-2.0). Kept only as the arrival snapshot our first docs were written against; its viewer model is **older** (§1.1) and a moved pin is informational, not a failure. |
 | `https://github.com/freeforall1932-design/kazusa-fork` | **Your Kazusa fork** (`main`, mirror of `f1yingbanana/kazusa`, 0 owner commits as of the last audit). Current head `032a046aab61` ("Let players say what their character is doing (#283)"), **50 commits ahead** of our pinned `158ef704`, 0 behind. This is where the real Kazusa app runs. |
 
 So there are **two separate codebases**: the harness here and the app in
 `kazusa-fork`. They are not merged; the harness is wired to the fork only by
 **tests**: `test_public_view_contract.py` guards the fork's viewer contract
 (set `KAZUSA_FORK_DIR`), and `public_view_smoke.mjs` checks the running server.
+
+### 1.0 The whole repo, not bits of it
+
+The fork is cloned **whole** and tested **whole**. `bootstrap.sh` fetches it
+(`git fetch --depth 1 origin 032a046… && checkout --detach`) next to the
+submodule; `make check` runs the repo's own `vitest`; CI runs
+`node24-and-public-view` (full checkout, `npm ci` of every public dep, the
+repo's `typecheck` / `vitest` / `lint` / `web:build`, then the B2 HTTP viewer
+matrix) and **`full-repo-docker`** — the repo's own `Dockerfile`, which is the
+only path whose `npm ci` also reaches the `openclaw` GitHub-release tarball, so
+that job is the authoritative full-install test: `scripts/verify-image.sh`
+(setup guide, starter world, Gateway ready, read-only image, no writes outside
+storage), the **whole** vitest suite inside the image, and the B2 matrix
+against the real image.
+
+What is still not runnable in *this* sandbox: the fork's `npm ci` itself (the
+`openclaw` tarball lives on `release-assets.githubusercontent.com`, which this
+sandbox's egress allowlist blocks; GitHub Actions runners are not blocked, and
+neither is your machine). That is the only reason the local suite is the
+Dionysus harness plus the repo's static guards rather than the repo's full
+`npm test`.
 
 ### 1.1 The two generations differ (important)
 
@@ -58,12 +79,13 @@ The 11 fork guards cover: private-by-default 401, one sign-in door, host-only
 `/owner`, owner-only `/access`, access codes ≠ Gateway token, `visitor`
 observe-only + 403 clamp, `SameSite=Lax` HMAC cookie that never holds the token,
 `observed`-only SSE, and RUNBOOK §8 staying accurate. They are pinned to
-`fork@032a046`: a moved fork fails them on purpose.
+**your fork** at `032a046`: a moved fork fails them on purpose — that is the
+re-verify step when you push a new commit to `kazusa-fork`.
 
-**Upstream has moved too:** `f1yingbanana/kazusa` is now at `6dfdbc2b057a`
-(62 commits ahead of our `158ef704` pin). That is fine — the pin is a reference,
-not a tracking branch; `owner_gates.py` G1 reports a moved fork as `FAIL` and a
-missing fork checkout as informational.
+**Upstream has moved on too:** `f1yingbanana/kazusa` is now at `6dfdbc2b057a`
+(62 commits ahead of the `158ef704` submodule pin). Irrelevant to the gates:
+the fork is the reference, `owner_gates.py` G1 FAILs on a moved fork and only
+*reports* the old pin.
 
 ### Step 2 — Your `kazusa-fork` (owner machine, Node 24.16+ or 26.1+)
 

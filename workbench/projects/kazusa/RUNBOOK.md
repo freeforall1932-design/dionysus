@@ -21,19 +21,34 @@ bash workbench/projects/kazusa/scripts/bootstrap.sh   # submodule + overlay deps
 make -C workbench/projects/kazusa check               # run all offline checks only
 ```
 
-`bootstrap.sh` initializes `upstream/` at the pinned revision
-`158ef70454b8beaa323fa1bcc02884b465de5d8a`, runs `npm ci` in `overlay/`, then
-runs `make check` (Python adapter tests, TS typecheck + vitest, story-overlay
-strip-types tests). Current offline baseline: **74 Python + 50 TS + 68
-story-overlay tests**, `tsc --noEmit` clean. CI runs the same three jobs via
-`.github/workflows/kazusa.yml`.
+`bootstrap.sh` fetches **both** Kazusa checkouts and installs the harness:
 
-**Known upstream gate:** exact locked `npm ci` inside `upstream/apps/kazusa`
-is blocked in this sandbox because `openclaw` is a direct GitHub release
-tarball (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`). The last registry-substitute
-checkpoint reached 2861 passed / 3 skipped / 1 expected-fail (6 failures
-confined to `apps/web` UI assertions); it is **not** exact-lock certification.
-Run the exact lock install on the owner machine.
+| Path | What it is | Status |
+|---|---|---|
+| `fork/` | **the reference**: your whole `kazusa-fork` at `032a046aab61`, gitignored | the app you run; §8 is written against it |
+| `upstream/` | submodule `f1yingbanana/kazusa@158ef704…` | arrival snapshot only; its viewer model is older |
+
+Then it runs `npm ci` in `overlay/` and `make check` (Python adapter tests, TS
+typecheck + vitest, story-overlay strip-types tests, smoke-mock tests). Current
+offline baseline: **107 Python (8 skipped where a Kazusa checkout is absent) +
+50 TS + 68 story-overlay + 6 smoke-mock**, `tsc --noEmit` clean. CI runs
+`.github/workflows/kazusa.yml` (harness) and
+`.github/workflows/kazusa-fork-gate.yml` (the fork itself).
+
+**The one gate this sandbox cannot pass:** the fork's own `npm ci`, because
+`openclaw` in its lock is a GitHub release tarball and this sandbox's egress
+allowlist blocks `release-assets.githubusercontent.com`. Two places can fetch
+it and both test the **whole** repo, not pieces:
+
+1. GitHub Actions `kazusa-fork-gate` job `full-repo-docker` — builds the repo's
+   own `Dockerfile` (whose `npm ci` gets the tarball), runs its
+   `scripts/verify-image.sh` (setup guide, starter world, Gateway ready,
+   read-only image) and the whole vitest suite **inside that image**.
+2. Your machine: `cd fork && npm ci --no-audit --no-fund && npm test`.
+
+A registry-substitute install once reached 2861 passed / 3 skipped / 1
+expected-fail, but that is **not** exact-lock certification — the lock install
+is what counts.
 
 ## 3. Keys and secrets
 

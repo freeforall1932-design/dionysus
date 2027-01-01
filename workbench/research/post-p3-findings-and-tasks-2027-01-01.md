@@ -117,12 +117,25 @@ Question: was `litellm-gateway` synced into the upstream/destination source repo
 - **A4 (digest pinning):** `litellm-gateway/tools/pin_digests.py` + `tests/test_pin_digests.py` (6 offline tests, gateway now 133 tests). `--check` is offline; default resolves via `docker buildx imagetools inspect`, verifies ghcr.io with `cosign verify`, rewrites atomically, and runs `lint_gateway.py` (verified 4 → 0 warnings on a temp deploy copy with injected digests).
 - **Boundary cleanup:** Oracle A1 / litellm-gateway gates were removed from `kazusa/scripts/owner_gates.py`; it now reports only Kazusa gates G0–G5 plus a cross-project pointer footer.
 
-**Checkout layout (2027-01-01):** `workbench/projects/kazusa/upstream/` = pinned
-submodule `158ef704` (reference). `workbench/projects/kazusa/fork/` = the owner's
-`kazusa-fork@032a046` clone, **gitignored** (local working copy, not merged into
-the harness). No collision: the two directories are separate, and the fork is
-never committed to Dionysus. Upstream itself is now `6dfdbc2b057a` (62 ahead of
-our pin) — the pin is a reference, not a tracking branch.
+**Checkout layout (2027-01-01, updated):** `workbench/projects/kazusa/fork/` =
+**the reference**: the owner's whole `kazusa-fork@032a046` checkout, gitignored
+(local, never merged into the harness). `workbench/projects/kazusa/upstream/` =
+pinned submodule `158ef704`, kept only as the arrival snapshot; it is no longer
+what the contract tests or RUNBOOK §8 describe. `bootstrap.sh` fetches the fork
+whole (`--depth 1 origin 032a046…`), and `owner_gates.py` G1 now **FAILs** on a
+moved fork and only reports the old pin.
+
+**Full-repo testing (2027-01-01):** the fork is tested whole, not in pieces.
+`.github/workflows/kazusa-fork-gate.yml` job `node24-and-public-view` checks out
+the whole repo and runs its own `typecheck` / `vitest` / `lint` / `web:build` +
+the B2 viewer matrix. New job **`full-repo-docker`** builds the repo's own
+`Dockerfile` — the only path whose `npm ci` also fetches the `openclaw` GitHub
+release tarball — then runs the repo's `scripts/verify-image.sh` (setup guide,
+starter world, Gateway ready, read-only image) and the **whole** vitest suite
+inside that image. The one thing this sandbox still cannot do is that same
+`npm ci` locally: `release-assets.githubusercontent.com` is blocked by the
+sandbox egress allowlist (GitHub Actions runners and the owner machine can
+reach it).
 
 **Live CI verification (2027-01-01, HEAD `f451d9c`):** `kazusa-fork-gate` run
 `53132512543` is **green on every step** against `kazusa-fork@main`:

@@ -1,9 +1,24 @@
 name: kazusa-fork-gate
 
-# Owner-machine gates B1 (Node 24.16+ exact npm ci) and B2 (public viewer HTTP
-# security matrix) automated on GitHub Actions — no local Node 24, no secrets,
-# no public tunnel. The synthetic Gateway token is generated per run and never
+# Owner-machine gates on GitHub Actions — no local Node 24, no secrets, no
+# public tunnel. The synthetic Gateway token is generated per run and never
 # leaves the runner. Browser/visual watch-view and GGUF/GPU (B3/B4) stay manual.
+#
+# Two jobs, because the repo has two dependency graphs:
+#   node24-and-public-view  checkout + Node 24 + npm ci (all public deps), then
+#                           the repo's own typecheck/vitest/lint/build and the
+#                           B2 HTTP viewer matrix. One transitive runtime dep
+#                           (`openclaw`, a GitHub release tarball in the lock)
+#                           cannot be fetched from this environment, so `next
+#                           start` is driven directly here.
+#   full-repo-docker        the WHOLE repo in its own container, built by the
+#                           repo's own Dockerfile. That install reaches the
+#                           openclaw tarball, so this job is the authoritative
+#                           full-repo install: the repo's whole vitest suite
+#                           against the real modules, plus its own
+#                           scripts/verify-image.sh (setup guide, starter world,
+#                           Gateway ready, read-only image, no writes outside
+#                           storage).
 on:
   workflow_dispatch:
     inputs:
@@ -135,3 +150,82 @@ jobs:
           echo "::error::weblog: $(redact /tmp/kazusa-web.log 2>/dev/null || true)"
           echo "::error::curl: $(redact /tmp/kazusa-curl.txt 2>/dev/null || true)"
           echo "::error::smoke: $(redact /tmp/smoke.json 2>/dev/null || true)"
+
+  full-repo-docker:
+    name: full repo in its own container + image verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout harness (dionysus)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Checkout the whole kazusa-fork
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: freeforall1932-design/kazusa-fork
+          ref: ${{ github.event.inputs.fork_ref || 'main' }}
+          path: kazusa-fork
+
+      - name: Build the repo image (its own Dockerfile, full npm ci incl. openclaw)
+        working-directory: kazusa-fork
+        run: |
+          set -o pipefail
+          docker build --build-arg KAZUSA_VERSION=ci -t kazusa:ci . 2>&1 | tail -30
+
+      - name: The repo's own image verification (setup, starter world, Gateway, read-only)
+        working-directory: kazusa-fork
+        env:
+          KAZUSA_VERSION: ci
+        run: scripts/verify-image.sh kazusa:ci
+
+      - name: Whole vitest suite inside the image (real modules, full install)
+        working-directory: kazusa-fork
+        run: |
+          set -o pipefail
+          docker run --rm --entrypoint npx kazusa:ci \
+            --no-install vitest run --config ./vitest.config.ts --testTimeout=30000 \
+            2>&1 | tail -40
+
+      - name: B2 viewer matrix inside the real image (private world + setup guide)
+        id: b2d
+        working-directory: kazusa-fork
+        run: |
+          set -euo pipefail
+          export OPENCLAW_GATEWAY_TOKEN="$(openssl rand -hex 32)"
+          NAME=kazusa-b2-ci
+          docker rm --force "$NAME" >/dev/null 2>&1 || true
+          docker run --detach --init --name "$NAME" -p 3000:3000 \
+            -e KAZUSA_AUTH_MODE=public -e KAZUSA_OWNER_SIGN_IN=1 \
+            -e OPENCLAW_GATEWAY_TOKEN="$OPENCLAW_GATEWAY_TOKEN" \
+            kazusa:ci > /dev/null
+          ready=0
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              http://127.0.0.1:3000/kazusa/access 2>/dev/null || true)
+            case "$code" in
+              2??|3??|4??) ready=1; break ;;
+            esac
+            sleep 2
+          done
+          if [ "$ready" != "1" ]; then
+            echo "image never answered on :3000"
+            docker logs "$NAME" 2>&1 | tail -40
+            exit 1
+          fi
+          curl -sS -i http://127.0.0.1:3000/kazusa/access > /tmp/kazusa-image-curl.txt || true
+          # A fresh image has no world yet: the setup guide answers the root path,
+          # the world is private (401), and the setup guide is the one open page.
+          node "$GITHUB_WORKSPACE/workbench/projects/kazusa/scripts/public_view_smoke.mjs" \
+            --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN" --json \
+            > /tmp/smoke-image.json
+          cat /tmp/smoke-image.json
+          echo "== root page (setup guide) =="
+          curl -sS -o /tmp/root.html -w 'GET / -> %{http_code}\n' http://127.0.0.1:3000/
+          docker rm --force "$NAME" >/dev/null 2>&1 || true
+
+      - name: Diagnose full-repo failure (token redacted)
+        if: failure() && steps.b2d.outcome == 'failure'
+        run: |
+          redact() { if [ -n "$OPENCLAW_GATEWAY_TOKEN" ]; then sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1"; else cat "$1"; fi | tr -d '\r' | tr '\n' ' ' | cut -c1-900; }
+          echo "::error::smoke: $(redact /tmp/smoke-image.json 2>/dev/null || true)"
+          echo "::error::curl: $(redact /tmp/kazusa-image-curl.txt 2>/dev/null || true)"

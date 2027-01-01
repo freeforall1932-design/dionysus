@@ -90,9 +90,9 @@ def build_gates(ctx: Ctx, run_probe: bool = False) -> list:
                   else f"fork={ctx.fork_head} (pin {'ok' if fork_ok else 'MISMATCH'})")
     pinned_state = (f"upstream={ctx.upstream_head} (pin {'ok' if pin_ok else 'MISMATCH'})"
                     if ctx.upstream_head else "upstream=not initialized (scripts/bootstrap.sh)")
-    # The fork is the app the owner runs; the pinned submodule is a reference.
-    # A missing checkout is not a failure, a moved one is.
-    status = "PASS" if (node_ok and pin_ok and (not ctx.fork_head or fork_ok)) else "BLOCKED"
+    # The fork is the reference now: a moved fork is a FAIL. The pinned
+    # upstream submodule is only the arrival snapshot, so it is informational.
+    status = "PASS" if (node_ok and (not ctx.fork_head or fork_ok)) else "BLOCKED"
     if ctx.fork_head and not fork_ok:
         status = "FAIL"
     gates.append(Gate(

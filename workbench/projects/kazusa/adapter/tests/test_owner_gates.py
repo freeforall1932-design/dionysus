@@ -50,10 +50,11 @@ class TestOwnerGates(unittest.TestCase):
         ctx.probe_ran = False
         self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}["G2"].status, "FAIL")
 
-    def test_upstream_pin_mismatch_blocks(self):
+    def test_upstream_pin_is_informational_now(self):
+        # The fork is the reference; a moved upstream submodule is only reported.
         ctx = Ctx(upstream_head="deadbeef", node_version="v24.16.0")
         gates = {g.id: g for g in owner_gates.build_gates(ctx)}
-        self.assertEqual(gates["G1"].status, "BLOCKED")
+        self.assertEqual(gates["G1"].status, "PASS")
         self.assertIn("MISMATCH", gates["G1"].detail)
         ctx.upstream_head = PIN
         self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx)}["G1"].status, "PASS")
