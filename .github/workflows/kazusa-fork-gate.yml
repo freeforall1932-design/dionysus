@@ -97,6 +97,6 @@ jobs:
         if: failure() && steps.b2b.outcome == 'failure'
         working-directory: kazusa-fork
         run: |
-          redact() { sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1" | tr '\n' ' ' | cut -c1-900; }
+          redact() { if [ -n "$OPENCLAW_GATEWAY_TOKEN" ]; then sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1"; else cat "$1"; fi | tr '\n' ' ' | cut -c1-900; }
           echo "::error::weblog: $(redact /tmp/kazusa-web.log 2>/dev/null || true)"
           echo "::error::curl: $(redact /tmp/kazusa-curl.txt 2>/dev/null || true)"
