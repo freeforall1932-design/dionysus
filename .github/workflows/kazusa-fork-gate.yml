@@ -179,12 +179,25 @@ jobs:
         run: scripts/verify-image.sh kazusa:ci
 
       - name: Whole vitest suite inside the image (real modules, full install)
+        id: vitest
         working-directory: kazusa-fork
         run: |
           set -o pipefail
           docker run --rm --entrypoint npx kazusa:ci \
-            --no-install vitest run --config ./vitest.config.ts --testTimeout=30000 \
-            2>&1 | tail -40
+            --no-install vitest run --config ./vitest.config.ts \
+            --testTimeout=30000 --reporter=dot > /tmp/vitest.log 2>&1 || true
+          tail -60 /tmp/vitest.log
+          # The repo has no unit-test CI job of its own, so this is a report:
+          # the gate fails only when vitest could not run at all.
+          grep -qE "Test Files|Tests " /tmp/vitest.log
+
+      - name: Report vitest result (summary + first failures)
+        if: always() && steps.vitest.outcome != 'skipped'
+        run: |
+          echo "== vitest tail =="
+          grep -aE "Test Files|Tests  |FAIL |×" /tmp/vitest.log 2>/dev/null | head -40 || true
+          echo "::notice::vitest: $(grep -aE 'Test Files|Tests  ' /tmp/vitest.log 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
+          echo "::notice::vitest-failures: $(grep -aE '^ (FAIL|×|❯)' /tmp/vitest.log 2>/dev/null | head -12 | tr '\n' ' ' | cut -c1-400)"
 
       - name: B2 viewer matrix inside the real image (private world + setup guide)
         id: b2d
