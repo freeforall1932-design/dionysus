@@ -31,8 +31,10 @@ matrix) and **`full-repo-docker`** — the repo's own `Dockerfile`, which is the
 only path whose `npm ci` also reaches the `openclaw` GitHub-release tarball, so
 that job is the authoritative full-install test: `scripts/verify-image.sh`
 (setup guide, starter world, Gateway ready, read-only image, no writes outside
-storage), the **whole** vitest suite inside the image, and the B2 matrix
-against the real image.
+storage), the **whole** vitest suite inside the image (**338 test files passed,
+3 failed** on 2027-01-01 — reported, not gated, since the repo has no unit-test
+CI job of its own), and the B2 matrix against the real image using the Gateway
+token the image's launcher generated.
 
 What is still not runnable in *this* sandbox: the fork's `npm ci` itself (the
 `openclaw` tarball lives on `release-assets.githubusercontent.com`, which this

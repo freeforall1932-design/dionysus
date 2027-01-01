@@ -125,6 +125,16 @@ what the contract tests or RUNBOOK §8 describe. `bootstrap.sh` fetches the fork
 whole (`--depth 1 origin 6dfdbc2…`), and `owner_gates.py` G1 now **FAILs** on a
 moved fork and only reports the old pin.
 
+**Full-repo CI green (2027-01-01, run `53138548292`):** both jobs pass against
+`kazusa-fork@main` (`6dfdbc2b057a`). `full-repo-docker`: the repo's own
+Dockerfile built, its `scripts/verify-image.sh` passed (setup guide, starter
+world, Gateway ready, read-only image, no writes outside storage), the **whole**
+vitest suite ran inside that image — **338 test files passed, 3 failed** (the
+repo has no unit-test CI job of its own, so this is reported, not gated), and
+the B2 viewer matrix ran against the real image using the Gateway token the
+image's own launcher generated. `node24-and-public-view`: B1a–B1e, B2a, B2a2 and
+B2b all green.
+
 **Full-repo testing (2027-01-01):** the fork is tested whole, not in pieces.
 `.github/workflows/kazusa-fork-gate.yml` job `node24-and-public-view` checks out
 the whole repo and runs its own `typecheck` / `vitest` / `lint` / `web:build` +
