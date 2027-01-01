@@ -1,0 +1,71 @@
+name: kazusa-fork-gate
+
+# Owner-machine gates B1 (Node 24.16+ exact npm ci) and B2 (public viewer HTTP
+# security matrix) automated on GitHub Actions — no local Node 24, no secrets,
+# no public tunnel. The synthetic Gateway token is generated per run and never
+# leaves the runner. Browser/visual watch-view and GGUF/GPU (B3/B4) stay manual.
+on:
+  workflow_dispatch:
+    inputs:
+      fork_ref:
+        description: "freeforall1932-design/kazusa-fork ref to test"
+        required: true
+        default: "main"
+  push:
+    paths:
+      - ".github/workflows/kazusa-fork-gate.yml"
+      - "workbench/projects/kazusa/scripts/public_view_smoke.mjs"
+      - "workbench/projects/kazusa/scripts/public_view_smoke.test.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node24-and-public-view:
+    name: kazusa-fork @ Node 24 + public-view smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout harness (dionysus)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Node 24.24.0 (>= 24.16 required by scripts/dev.mjs)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.24.0"
+
+      - name: Checkout kazusa-fork
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: freeforall1932-design/kazusa-fork
+          ref: ${{ github.event.inputs.fork_ref || 'main' }}
+          path: kazusa-fork
+
+      - name: B1 — exact locked npm ci, typecheck, vitest, lint
+        working-directory: kazusa-fork
+        run: |
+          node -v
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run lint
+
+      - name: B2 — public viewer HTTP security matrix (synthetic token)
+        working-directory: kazusa-fork
+        run: |
+          export OPENCLAW_GATEWAY_TOKEN="$(openssl rand -hex 32)"
+          npm run web:build
+          (cd apps/web && KAZUSA_AUTH_MODE=public KAZUSA_OWNER_SIGN_IN=1 \
+            KAZUSA_GATEWAY_URL=http://127.0.0.1:18789 \
+            OPENCLAW_GATEWAY_TOKEN="$OPENCLAW_GATEWAY_TOKEN" \
+            npx --no-install next start --hostname 127.0.0.1 --port 3000 > /tmp/kazusa-web.log 2>&1) &
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3000/kazusa/access > /dev/null; then break; fi
+            sleep 1
+          done
+          node "$GITHUB_WORKSPACE/workbench/projects/kazusa/scripts/public_view_smoke.mjs" \
+            --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN"

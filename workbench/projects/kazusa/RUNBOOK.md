@@ -139,13 +139,14 @@ python3 scripts/owner_gates.py --run-probe  # opt-in LIVE provider calls (G4)
 
 | Gate | Task | Automated? |
 |---|---|---|
-| G0 Kazusa offline suites, G1 litellm-gateway lint/drift/tests, G2 upstream pin + Node version | baseline / A4 / B1 | **Yes** — run locally |
-| G4 free-lane probe (`free_lane_probe.py`) | A2 | **Yes, opt-in** with `--run-probe` once `KAZUSA_<SLUG>_KEY` vars are exported |
-| G3 digest pin + `cosign verify` | A4 | Commands generated; editing compose + registry access is owner-side |
-| G5 public viewer 403 matrix + owner sign-in | B2 | Needs `cloudflared` + real browser |
-| G6 koboldcpp `--jinjatools` / batching | B3 | Needs GGUF + GPU choice |
-| G7 Oracle A1 deploy | B4 | Needs VM + OCI/Docker |
-| G8 authoritative-world decision | C2 | Human decision — recommendation in `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` §4 |
+| G0 Kazusa offline suites, G1 upstream pin + Node check | baseline / B1 check | **Yes** — run locally; exact `npm ci` + `npm test` also runs on GitHub Actions (`kazusa-fork-gate`, Node 24.24.0) |
+| G2 free-lane probe (`free_lane_probe.py`) | A2 | **Yes, opt-in** with `--run-probe` once `KAZUSA_<SLUG>_KEY` vars are exported |
+| G3 public viewer 403 matrix + owner HMAC sign-in | B2 | **Yes, HTTP layer**: `node scripts/public_view_smoke.mjs --base <url> --token "$OPENCLAW_GATEWAY_TOKEN"` (also runs in `kazusa-fork-gate` with a synthetic token); `watch-view` visual/browser step stays manual |
+| G4 koboldcpp `--jinjatools` / batching | B3 | Needs GGUF + GPU choice |
+| G5 authoritative-world decision | C2 | Human decision — recommendation in `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` §4 |
+
+Oracle A1 / image digest pinning are **not** Kazusa harness gates; they belong to
+`workbench/projects/litellm-gateway/` (`tools/pin_digests.py`, `docs/ROTATION.md`).
 
 ## 6. Token estimator convention (unified)
 

@@ -100,10 +100,10 @@ initialized, so add a separate pin check if you run it this way.
 
 | Gate | Why it can't be fully automated here | What you must do | Could it be automated? |
 |---|---|---|---|
-| **B1** exact `npm ci` + Node 24 | Sandbox has Node 22.22.3; `openclaw` release tarball fails TLS here | Install Node 24.16+, run `npm ci` in `kazusa-fork` | **Yes** with a Node version manager + CI runner on your machine; scripted command already in `owner_gates.py` G2 |
+| **B1** exact `npm ci` + Node 24 | Sandbox has Node 22.22.3; `openclaw` release tarball fails TLS here | Run `gh workflow run kazusa-fork-gate.yml` (Node 24.24.0 on GitHub runners), or install Node 24.16+ locally | **Yes — implemented** as `.github/workflows/kazusa-fork-gate.yml` |
 | **A2** live lane probe | Needs your real `KAZUSA_<SLUG>_KEY` secrets; no provider call has ever been made | Export keys, run `free_lane_probe.py --demo` then `--only-unverified --out pool-probe.json` | **Yes, already scripted** (`owner_gates.py --run-probe`) |
-| **A4** 4 image digest pins + `cosign` | `ghcr.io` / Docker Hub unreachable from sandbox; no digests fabricated | On a machine with registry access, run `docker buildx imagetools inspect` + `cosign verify` per `litellm-gateway/docs/ROTATION.md` step 0, edit 4 `image:` lines, re-run lint | **Yes** — a small stdlib/bash script could resolve digests and rewrite `docker-compose.yml` deterministically, with `--check` mode; needs registry access |
-| **B2** public viewer smoke | Needs real browser, tunnel, and owner token | `npm run public` + `cloudflared`, confirm visitor sees observe-only, `play`/`manage` 403, `watch-view` follow-a-character, owner HMAC sign-in | **Partly** — `curl` can automate the 403 matrix + SSE observed-event filter once the tunnel is up; visual `watch-view` and sign-in flow need Playwright (see §5) |
+| **A4** 4 image digest pins + `cosign` | `ghcr.io` / Docker Hub unreachable from sandbox; no digests fabricated | On a machine with registry access run `python3 workbench/projects/litellm-gateway/tools/pin_digests.py` | **Yes — implemented** (`--check`, `--dry-run`, resolves via `docker buildx imagetools inspect`, `cosign verify` for ghcr.io, atomic rewrite + lint) |
+| **B2** public viewer smoke | Visual `watch-view` needs a real browser/world | `npm run public` + `cloudflared`, then `node scripts/public_view_smoke.mjs --base <url> --token "$OPENCLAW_GATEWAY_TOKEN"`; confirm `watch-view` follow-a-character in browser | **HTTP layer implemented** (`public_view_smoke.mjs`, 3 offline mock tests, CI job); visual browser step still manual |
 | **B3** koboldcpp lane | Needs a GGUF file and a GPU; batching depends on tool-call shape of your turns | Choose GGUF + GPU, launch with `--jinjatools`, poll `/api/extra/perf` under load, check whether `--parallelrequests` batches or serializes | **Partly** — launch flags and `/api/extra/perf` polling are scriptable; choosing GGUF/quant for your VRAM and judging output quality is human |
 | **B4** Oracle A1 LiteLLM deploy | Needs Oracle account, VM, Docker, provider keys, off-VM backup storage | Provision VM, Postgres 16, split Redis, virtual keys, daily `pg_dump`, off-host `LITELLM_SALT_KEY`; keep separate from embedded Hermes Lite router (F5) | **Mostly** — OCI CLI + Terraform + `docker compose` + cron `pg_dump` can automate it; account setup, secrets, and budget approval cannot |
 | **C2** authoritative world | Product/architecture decision, not a check | Confirm Option A (upstream Kazusa Gateway authoritative) or explicitly choose Option B | **No** — needs your decision; `owner_gates.py` G8 records it via `KAZUSA_AUTHORITATIVE_WORLD` |
@@ -111,16 +111,13 @@ initialized, so add a separate pin check if you run it this way.
 
 ## 5. Ideas if you want to automate the remaining gates
 
-1. **Playwright B2 smoke (`G5`)** — start `npm run public` + `cloudflared`, open the
+1. **Playwright B2 visual follow-up (optional)** — HTTP matrix is already automated by `public_view_smoke.mjs`; add Playwright only for `watch-view` follow-a-character:
    tunnel URL in a fresh context (no cookie), assert: `/api/events` SSE yields
    only `observed` events, write routes return 403, `watch-view` follows a
    character; then paste `OPENCLAW_GATEWAY_TOKEN` in Settings, assert owner
    HMAC cookie appears and `play`/`manage` succeed. Fully repeatable on your
    machine; needs `cloudflared` + Playwright browsers.
-2. **Digest-pin + verify (`G3`)** — loop over the 4 `image:` lines in
-   `deploy/docker-compose.yml`, resolve `docker buildx imagetools inspect`,
-   verify `cosign verify`, rewrite `<repo>:<tag>` → `<repo>:<tag>@sha256:<digest>`,
-   then run `lint_gateway.py` to prove warnings go 4 → 0. Add `--check` for CI.
+2. **Digest-pin + verify (`A4`)** — *implemented* in `litellm-gateway/tools/pin_digests.py` (6 offline tests, `--check` / `--dry-run` / atomic rewrite / lint).
 3. **Koboldcpp perf loop (`G6`)** — launch with fixed flags, drive a small
    batch of Kazusa-shaped tool-call turns, sample `/api/extra/perf` queue depth
    and latency, emit a JSON verdict on whether continuous batching actually

@@ -2,7 +2,7 @@
 
 **Status:** A1–A4 (A4 partial) + D1 implemented and pushed; B/C gated; see §4 for cross-repo sync state.
 **Companion:** `workbench/research/hermes-koboldcpp-live-viewer-2027-01-01.md` (Hermes/Odysseus/koboldcpp research, duplicate-feature audit, feasibility, shareable-link answer).
-**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `31328ea` (see §5 for latest).
+**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `eeaec97` (see §6 for latest).
 
 ---
 
@@ -34,13 +34,13 @@ These were offered at the end of the previous message and are now **retracted** 
   - `workbench/projects/kobold-cli/COLAB_LINK.txt` + `README.md:29` — link still points to old branch `arena/5bf33a0c-dionysus`; README itself notes it should be updated after merge (update to default branch in one small commit).
   *Why:* these registers are how humans and agents decide what already exists; stale counts/status caused the earlier duplicate-design risk.
 
-- [~] **A4 — Harden `litellm-gateway` deploy bundle (5 → 4 linter warnings)** (done 2027-01-01: `fallback-model` rpm/tpm set in `deploy/litellm_config.yaml`; digest pinning documented in `docs/ROTATION.md` step 0 and left for an owner machine with registry access — sandbox cannot reach ghcr.io/Docker Hub)
+- [~] **A4 — Harden `litellm-gateway` deploy bundle (5 → 4 linter warnings)**; digest-pin automation implemented in `litellm-gateway/tools/pin_digests.py` (6 offline tests, `--check`/`--dry-run`/cosign/atomic rewrite) — (done 2027-01-01: `fallback-model` rpm/tpm set in `deploy/litellm_config.yaml`; digest pinning documented in `docs/ROTATION.md` step 0 and left for an owner machine with registry access — sandbox cannot reach ghcr.io/Docker Hub)
   `python3 tools/lint_gateway.py` → 0 errors, **5 warnings**: 4× `image-not-digest-pinned` (`litellm-database:v1.108.35`, `postgres:16-alpine`, `redis:7-alpine` ×2) in `deploy/docker-compose.yml`, and `model-rpm-unset` on `fallback-model` (`openai/gpt-4.1-mini`). Pin digests and set an explicit `rpm` on the fallback; re-check `v1.108.35` advisories on deploy date. *Why:* tags can be repointed; Odysseus `GATEWAY_HANDOFF.md` §3 lists "never a floating image tag" as a hard owner constraint.
 
 ### B — Owner-machine gates (blocked in this sandbox)
 
-- [ ] **B1 — Upstream Kazusa runtime gate:** Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
-- [~] **B2 — Live viewer smoke test:** static half done 2027-01-01 (`adapter/tests/test_public_view_contract.py`, 7 offline guards on pinned upstream `158ef704` + RUNBOOK §8); browser half still pending — run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
+- [~] **B1 — Upstream Kazusa runtime gate:** automated on GitHub Actions via `.github/workflows/kazusa-fork-gate.yml` (Node 24.24.0, `npm ci`, typecheck, vitest, lint; run `gh workflow run kazusa-fork-gate.yml`); local sandbox still blocked — Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
+- [~] **B2 — Live viewer smoke test:** HTTP security matrix automated in `scripts/public_view_smoke.mjs` (+3 offline mock tests, CI job); tunnel + visual `watch-view` still pending — static half done 2027-01-01 (`adapter/tests/test_public_view_contract.py`, 7 offline guards on pinned upstream `158ef704` + RUNBOOK §8); browser half still pending — run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
 - [ ] **B3 — Koboldcpp lane check:** choose GGUF + GPU; verify `--jinjatools` tool-call format and whether `--parallelrequests` actually batches Kazusa's turns or falls back to serial. Check `/api/extra/perf` queue depth under load.
 - [ ] **B4 — Oracle A1 LiteLLM deployment (Odysseus Track F):** `GATEWAY_HANDOFF.md` says *documented, not built* — provision VM, Postgres 16, split Redis (cache `allkeys-lru` / state `noeviction`+AOF), create virtual keys, daily off-VM `pg_dump`, back up `LITELLM_SALT_KEY` separately. Keep it separate from the embedded Hermes Lite router (F5).
 
@@ -78,10 +78,10 @@ These were offered at the end of the previous message and are now **retracted** 
 
 | Suite | Result |
 |---|---|
-| Kazusa Python adapter | 94 tests OK (incl. 7 B2-static public-view contract guards + 7 owner-gates tests) |
+| Kazusa Python adapter | 94 tests OK (incl. 7 B2-static public-view contract guards + 7 owner-gates tests); +3 Node smoke-mock tests |
 | Kazusa TS overlay | 50 tests OK, `tsc --noEmit` clean |
 | Kazusa story-overlay | 68 passed, 0 failed |
-| litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 4 warnings, drift OK |
+| litellm-gateway | 133 tests OK (2 skipped), lint 0 errors / 4 warnings, drift OK |
 
 **Not verified:** live provider call, koboldcpp process, Oracle deployment, exact upstream `npm ci`, any public viewer in a browser, image digests / cosign signatures.
 
@@ -103,3 +103,12 @@ Question: was `litellm-gateway` synced into the upstream/destination source repo
 
 - `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` — grounded capacity arithmetic, correction to `RUNBOOK.md` §4's inconsistent concurrency math, C2 single-authoritative-world recommendation (upstream Kazusa Gateway), and an event-driven `next_wake` design sketch reusing existing primitives (no fourth rotation engine).
 - `workbench/projects/kazusa/scripts/owner_gates.py` + `adapter/tests/test_owner_gates.py` (7 offline tests, 94 total) + `RUNBOOK.md` §9 — one-command owner-machine status (`--demo`, `--json`, `--run-probe`). Automates G0/G1/G2 checks and opt-in G4 live probe; generates exact commands for G3/G5/G6/G7 and flags G8 for the owner's decision. Never reads or prints secret values.
+
+---
+
+## 6. B1 / B2 / A4 automation implemented (2027-01-01)
+
+- **B1 (CI, owner-independent):** `.github/workflows/kazusa-fork-gate.yml` — checks out `freeforall1932-design/kazusa-fork`, installs Node 24.24.0 via `actions/setup-node`, runs exact `npm ci`, `npm run typecheck`, `npm test`, `npm run lint`; then builds the web frontend and runs the B2 HTTP smoke with a synthetic token. Trigger: `gh workflow run kazusa-fork-gate.yml`. Also fixed `kazusa.yml` setup-node cache path (was making CI fail).
+- **B2 (HTTP layer):** `kazusa/scripts/public_view_smoke.mjs` checks visitor `observe`-only `/kazusa/access`, 403 on `/kazusa/send` (play) and `/kazusa/clock` (manage), 401 on wrong token, HMAC `kazusa_owner` cookie (never containing the raw token), owner role, sign-out, and `--sse` observed-only events. `scripts/public_view_smoke.test.mjs` (3 offline mock tests, wired into `make check`) proves it fails when a visitor is writable or SSE leaks raw messages.
+- **A4 (digest pinning):** `litellm-gateway/tools/pin_digests.py` + `tests/test_pin_digests.py` (6 offline tests, gateway now 133 tests). `--check` is offline; default resolves via `docker buildx imagetools inspect`, verifies ghcr.io with `cosign verify`, rewrites atomically, and runs `lint_gateway.py` (verified 4 → 0 warnings on a temp deploy copy with injected digests).
+- **Boundary cleanup:** Oracle A1 / litellm-gateway gates were removed from `kazusa/scripts/owner_gates.py`; it now reports only Kazusa gates G0–G5 plus a cross-project pointer footer.

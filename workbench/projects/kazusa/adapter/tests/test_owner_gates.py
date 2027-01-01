@@ -15,11 +15,12 @@ PIN = owner_gates.PIN
 class TestOwnerGates(unittest.TestCase):
     def test_demo_reports_every_gate_without_leaking_secrets(self):
         gates = owner_gates.build_gates(owner_gates.demo_ctx())
-        self.assertEqual([g.id for g in gates], [f"G{i}" for i in range(9)])
+        self.assertEqual([g.id for g in gates], [f"G{i}" for i in range(6)])
         rendered = owner_gates.render(gates)
         self.assertNotIn("not-a-real-secret", rendered)
         self.assertIn("KAZUSA_DLNEW_DEEPSEEK_KEY", rendered)
         self.assertIn("key name(s) configured", rendered)
+        self.assertNotIn("Oracle A1 LiteLLM deployment", rendered)
 
     def test_node_version_gate(self):
         for version, ok in (("v22.22.3", False), ("v24.15.9", False),
@@ -37,37 +38,34 @@ class TestOwnerGates(unittest.TestCase):
         self.assertNotIn("super-secret-value", owner_gates.render(gates))
         self.assertNotIn("do-not-print", owner_gates.render(gates))
 
-    def test_digest_detection(self):
-        digest = "ghcr.io/berriai/litellm-database:v1.108.35@sha256:" + "a" * 64
-        self.assertEqual(owner_gates.undigested([digest, "redis:7-alpine"]), ["redis:7-alpine"])
-        ctx = Ctx(compose_images=[digest])
-        gates = {g.id: g for g in owner_gates.build_gates(ctx)}
-        self.assertEqual(gates["G3"].status, "PASS")
-
     def test_probe_never_runs_implicitly(self):
         ctx = Ctx(env={"KAZUSA_DLNEW_DEEPSEEK_KEY": "x"})
         gates = {g.id: g for g in owner_gates.build_gates(ctx, run_probe=False)}
-        self.assertEqual(gates["G4"].status, "MANUAL")
-        gates2 = {g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}
-        self.assertEqual(gates2["G4"].status, "MANUAL")  # still pre-run
+        self.assertEqual(gates["G2"].status, "MANUAL")
+        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}["G2"].status, "MANUAL")
         ctx.probe_ran = True
-        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}["G4"].status, "PASS")
+        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}["G2"].status, "PASS")
         ctx.probe_ran = False
-        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}["G4"].status, "FAIL")
+        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx, run_probe=True)}["G2"].status, "FAIL")
 
     def test_upstream_pin_mismatch_blocks(self):
         ctx = Ctx(upstream_head="deadbeef", node_version="v24.16.0")
         gates = {g.id: g for g in owner_gates.build_gates(ctx)}
-        self.assertEqual(gates["G2"].status, "BLOCKED")
-        self.assertIn("MISMATCH", gates["G2"].detail)
+        self.assertEqual(gates["G1"].status, "BLOCKED")
+        self.assertIn("MISMATCH", gates["G1"].detail)
         ctx.upstream_head = PIN
-        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx)}["G2"].status, "PASS")
+        self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx)}["G1"].status, "PASS")
+
+    def test_public_viewer_gate_needs_cloudflared(self):
+        self.assertEqual({g.id: g for g in owner_gates.build_gates(Ctx())}["G3"].status, "BLOCKED")
+        ctx = Ctx(binaries={"cloudflared": "/usr/local/bin/cloudflared"})
+        g = {g.id: g for g in owner_gates.build_gates(ctx)}["G3"]
+        self.assertEqual(g.status, "MANUAL")
+        self.assertIn("public_view_smoke.mjs", g.command)
 
     def test_offline_suite_failure_is_reported(self):
-        ctx = Ctx(local_checks_ok=False, gateway_checks_ok=False)
-        gates = {g.id: g for g in owner_gates.build_gates(ctx)}
+        gates = {g.id: g for g in owner_gates.build_gates(Ctx(local_checks_ok=False))}
         self.assertEqual(gates["G0"].status, "FAIL")
-        self.assertEqual(gates["G1"].status, "FAIL")
 
 
 if __name__ == "__main__":

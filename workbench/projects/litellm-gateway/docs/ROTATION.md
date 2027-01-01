@@ -159,7 +159,11 @@ unchanged and still capped by `deploy/virtual_keys.json`: 45 + 15 = 60 RPM and
 Everything below happens **on the Oracle A1 VM**, after the base bundle in
 `deploy/` is already running. It has not been run here.
 
-0. **Pin image digests on a machine with registry access** (owner constraint:
+0. **Pin image digests on a machine with registry access** — automated by
+   `python3 tools/pin_digests.py` (`--check` offline, `--dry-run`, or default to
+   resolve via `docker buildx imagetools inspect`, `cosign verify` ghcr.io, rewrite
+   atomically and re-run `lint_gateway.py`). Manual equivalent:
+   (owner constraint:
    never a floating tag). The sandbox cannot reach `ghcr.io` / Docker Hub, so
    `deploy/docker-compose.yml` still carries 4 `image-not-digest-pinned`
    lint warnings; resolve each tag to its `sha256` digest before deploying and

@@ -1,9 +1,13 @@
 # Offline checks for the Kazusa Dionysus-side prototype.
 # Usage: make check   (or: bash scripts/bootstrap.sh for a fresh clone)
-.PHONY: check adapter-check overlay-check story-check bootstrap
+.PHONY: check adapter-check overlay-check story-check smoke-check bootstrap
 
-check: adapter-check overlay-check story-check
+check: adapter-check overlay-check story-check smoke-check
 	@echo "All Kazusa offline checks passed."
+
+smoke-check:
+	@echo "==> Public-view smoke mock tests"
+	node --test scripts/public_view_smoke.test.mjs
 
 adapter-check:
 	@echo "==> Python adapter tests"
