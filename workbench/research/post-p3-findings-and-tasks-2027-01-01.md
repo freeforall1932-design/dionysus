@@ -124,9 +124,18 @@ the harness). No collision: the two directories are separate, and the fork is
 never committed to Dionysus. Upstream itself is now `6dfdbc2b057a` (62 ahead of
 our pin) — the pin is a reference, not a tracking branch.
 
-**Live CI verification (2027-01-01, HEAD `1f4be50`):** `kazusa-fork-gate` run
-`53077550488` green on `freeforall1932-design/kazusa-fork@main` — B1 exact
-`npm ci` / typecheck / vitest / lint on Node 24.24.0 and B2 HTTP security
-matrix against the built public frontend (synthetic token, no secrets, no
-public tunnel). `kazusa-gate` (3 jobs) and `litellm-gateway-gate` also green on
-that SHA. `skills-gate` remains a pre-existing unrelated failure.
+**Live CI verification (2027-01-01, HEAD `f451d9c`):** `kazusa-fork-gate` run
+`53132512543` is **green on every step** against `kazusa-fork@main`:
+B1a `npm ci` / B1b typecheck / B1c vitest / B1d lint on Node 24.24.0,
+**B1e** 11 fork viewer-contract guards against the checked-out fork,
+B2a `web:build`, **B2a2** 6 offline smoke-mock tests, and **B2b** the public
+viewer HTTP matrix with a synthetic token and `--open-world` (private 401 →
+owner sign-in → open → stranger is `visitor`/`observe` only → 403 on send →
+switch restored). No secrets, no public tunnel.
+`kazusa-gate` (3 jobs) and `litellm-gateway-gate` also green. `skills-gate`
+remains a pre-existing unrelated failure (also red on base `65c588a`).
+
+> The earlier `1f4be50` run reported "green" for B2 **incorrectly**: that commit
+> had added `|| true` to the smoke command, masking the 401. Fixed in `2340e78`
+> (smoke rewritten for the fork's private-by-default contract, `|| true` removed)
+> and `f451d9c` (readiness loop no longer treats curl's `000` as "ready").
