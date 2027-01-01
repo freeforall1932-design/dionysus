@@ -3,7 +3,8 @@
 
 Owner-machine tool for task A4. It never invents digests: every digest comes
 from `docker buildx imagetools inspect`, and ghcr.io images are checked with
-`cosign verify` unless --no-cosign is passed. `--check` is offline and fails
+`cosign verify` on the resolved `image@sha256:<digest>` reference (never the
+mutable tag) unless --no-cosign is passed. `--check` is offline and fails
 when any image is still tag-only; the default rewrites atomically and runs
 lint_gateway.py on the result.
 
@@ -72,8 +73,11 @@ def plan(text: str, resolver, verifier=cosign_verifier) -> tuple[str, list[dict]
         digest = resolver(image)
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
             raise RuntimeError(f"invalid digest for {image}: {digest!r}")
-        verifier(image)
         new = f"{image}@{digest}"
+        # Authenticate the immutable reference that will be written. Verifying
+        # the mutable tag here would leave a TOCTOU window between resolution
+        # and verification if the tag moved in the meantime.
+        verifier(new)
         changes.append({"image": image, "pinned": new, "digest": digest})
         return f"{prefix}{new}{space}{comment}"
 

@@ -161,19 +161,18 @@ Everything below happens **on the Oracle A1 VM**, after the base bundle in
 
 0. **Pin image digests on a machine with registry access** — automated by
    `python3 tools/pin_digests.py` (`--check` offline, `--dry-run`, or default to
-   resolve via `docker buildx imagetools inspect`, `cosign verify` ghcr.io, rewrite
-   atomically and re-run `lint_gateway.py`). Manual equivalent:
+   resolve via `docker buildx imagetools inspect`, `cosign verify` the resolved
+   `image@sha256:<digest>` reference, rewrite atomically and re-run
+   `lint_gateway.py`). Manual equivalent:
    (owner constraint:
    never a floating tag). The sandbox cannot reach `ghcr.io` / Docker Hub, so
    `deploy/docker-compose.yml` still carries 4 `image-not-digest-pinned`
    lint warnings; resolve each tag to its `sha256` digest before deploying and
    replace `image: <repo>:<tag>` with `image: <repo>:<tag>@sha256:<digest>`:
    ```sh
-   for image in ghcr.io/berriai/litellm-database:v1.108.35 postgres:16-alpine redis:7-alpine; do
-     docker manifest inspect "$image" >/dev/null   # confirms the manifest is reachable
-     docker buildx imagetools inspect "$image" | grep 'Digest:'
-   done
-   cosign verify ghcr.io/berriai/litellm-database:v1.108.35   # verify signature before pulling
+   image=ghcr.io/berriai/litellm-database:v1.108.35
+   digest="$(docker buildx imagetools inspect "$image" | awk '/^Digest:/ {print $2}')"
+   cosign verify "${image}@${digest}"   # verify the immutable reference
    python3 tools/lint_gateway.py   # expect 0 errors, 0 warnings
    ```
    Re-check the `v1.108.35` advisory status on the deploy date (see

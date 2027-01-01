@@ -73,6 +73,16 @@ class TestPinDigests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "cosign verify failed"):
             pin.plan(text, lambda _: D1, verifier)
 
+    def test_verifier_receives_the_immutable_digest_reference(self):
+        """A moving tag must not be verified instead of the resolved image."""
+        text = "services:\n  app:\n    image: ghcr.io/example/app:v1  # test\n"
+        verified = []
+        new_text, changes = pin.plan(text, lambda _: D1, verified.append)
+        expected = f"ghcr.io/example/app:v1@{D1}"
+        self.assertEqual(verified, [expected])
+        self.assertIn(f"image: {expected}  # test", new_text)
+        self.assertEqual(changes[0]["pinned"], expected)
+
     def test_invalid_digest_refused(self):
         text = (DEPLOY / "docker-compose.yml").read_text()
         with self.assertRaisesRegex(RuntimeError, "invalid digest"):

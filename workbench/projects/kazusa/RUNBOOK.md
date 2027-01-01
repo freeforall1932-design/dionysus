@@ -30,8 +30,8 @@ make -C workbench/projects/kazusa check               # run all offline checks o
 
 Then it runs `npm ci` in `overlay/` and `make check` (Python adapter tests, TS
 typecheck + vitest, story-overlay strip-types tests, smoke-mock tests). Current
-offline baseline: **117 Python (8 skipped where a Kazusa checkout is absent) +
-54 TS + 68 story-overlay + 6 smoke-mock**, `tsc --noEmit` clean. CI runs
+offline baseline: **117 Python (19 skipped in this sandbox) +
+65 TS + 68 story-overlay + 6 smoke-mock + 15 quest-bench**, `tsc --noEmit` clean. CI runs
 `.github/workflows/kazusa.yml` (harness) and
 `.github/workflows/kazusa-fork-gate.yml` (the fork itself).
 
@@ -206,6 +206,65 @@ The app you actually run is `freeforall1932-design/kazusa-fork`, checked out at
 `workbench/projects/kazusa/fork/` (gitignored). Everything below was read from
 that checkout at `6dfdbc2b057a` inside this session, so it is **[verified]** on
 the source, not on a live browser.
+
+**World lore is a separate input.** The Kazusa engine repository contains its
+runtime, a small ARONA starter, and test fixtures; it does not own the selected
+world's cast, map, wiki, or memories. Those come from the world's own repository
+or downloaded world package. For actual Kazusa-fork testing, record the world
+repository URL and exact tag/commit and use that package's wiki and workspaces
+as the lore source of truth. Do not treat the Dionysus overlay's fictional
+Abydos miniature as canonical lore or as the actual Kazusa runtime. The public
+Kivotos world contains Abydos material, but the OpenRP registry checked on
+2027-01-01 had no standalone Abydos entry.
+
+### Real harness + Kivotos miniature
+
+No new Kazusa feature is needed to import another world's lore. Kazusa already
+accepts `package.json`, `shared/`, and `workspaces/` from an external world
+repository. The pinned fork's `scripts/world.mjs clone` command also supports a
+registry page, which imports the **exact commit** named by that registry entry
+and verifies the release files before checking out `play`.
+
+After bootstrapping the fork and running `npm ci` in it on the owner machine:
+
+```sh
+# Prepare the real harness with the complete Kivotos package (about 447 MB).
+bash workbench/projects/kazusa/scripts/kivotos_miniature.sh
+
+# Or prepare it and start the Kazusa app:
+bash workbench/projects/kazusa/scripts/kivotos_miniature.sh --run
+```
+
+The launcher pins the harness to `6dfdbc2b057aedb3cd97a135a773835aff70c3f1`
+and the world to `v1.0.0` / `949b60d7e7d6dfd042f0e0dc69cadae3b49adf5f` from
+`https://openrp.ai/breados17/cute-and-funny-world-of-kivotos`. It refuses to
+replace an already-configured world and verifies the imported `play` commit and
+origin. The world remains in the gitignored `fork/apps/kazusa/world/` checkout;
+it is not vendored into Dionysus. During setup, choose a small active cast;
+the complete world package remains available without activating every character.
+This is the real Kazusa runtime plus real Kivotos lore, not the offline `overlay`
+miniature. The launcher was added as a Dionysus-side convenience; Kazusa itself
+was not changed.
+
+### Compact quest test bench
+
+The [Quest Test Bench](quest-bench/README.md) is a small offline web UI for an
+authored Abydos test quest. Its Quest tab exposes step-by-step instructions, its
+action form and quick buttons feed a raw action log, and its Test list tab
+evaluates ordered objectives with evidence IDs. Its Event log also accepts
+full-text conversation/task/runtime events through `POST /api/events`, keeps them
+in memory and `.state/events.jsonl`, and includes them in JSON export.
+`npm run import-session` imports prior handoff/worklist tasks without duplicates.
+Arena chat and live Kazusa events still require a connector or real adapter; the
+bench does not claim to observe them automatically. It uses real Kivotos IDs and
+the pinned world source, but it is not an official story quest.
+
+The runtime audit found no dedicated Kazusa quest/mission or quest-result API
+in the reviewed tree. Existing timeline/SSE/recorder modules do not provide a
+turnkey normalized user-action log. The bench therefore logs UI/API actions;
+capturing arbitrary live-game actions still requires an adapter that translates
+Kazusa events into its action schema. Do not describe this as live-runtime
+validation.
 
 ```sh
 cd workbench/projects/kazusa/fork

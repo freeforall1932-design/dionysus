@@ -1,0 +1,12 @@
+{
+  "name": "kazusa-quest-bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dependency-free quest action logger, complete event stream, and JSONL persistence",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "import-session": "node scripts/import-session.mjs"
+  }
+}

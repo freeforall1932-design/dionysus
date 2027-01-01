@@ -11,7 +11,7 @@
 > **Status (2026-12-29):** the deploy bundle, a constraint linter and a rotation
 > build are built and tested here. `deploy/` holds the three files the VM needs
 > plus the rotation plan and the config generated from it; `tools/` holds the
-> linter and the rotation builder; `tests/` holds 133 tests offline (131 passed, 2 PyYAML-equivalence tests skipped), including digest-pinning tests.
+> linter and the rotation builder; `tests/` holds 134 tests offline (132 passed, 2 PyYAML-equivalence tests skipped), including digest-pinning tests.
 > **Not deployed** — no Oracle VM, no Docker daemon, no provider keys, no LiteLLM
 > process, no provider call has run here.
 
@@ -165,7 +165,7 @@ python3 tools/build_rotation.py --check
 python3 tools/lint_gateway.py
 ```
 
-133 tests: `tools/pin_digests.py` (check, rewrite, idempotency, cosign refusal, lint 4→0); the reader's behaviour on fixtures; the shipped bundle passing every
+134 tests: `tools/pin_digests.py` (check, rewrite, idempotency, immutable-digest cosign verification, cosign refusal, lint 4→0); the reader's behaviour on fixtures; the shipped bundle passing every
 rule; for each rule — including the rotation and quota rules — a negative test that
 breaks it and asserts the expected finding; the rotation builder's refusals
 (literal key material, retired slug, a step with no keys, a lane with no tpm, a key
