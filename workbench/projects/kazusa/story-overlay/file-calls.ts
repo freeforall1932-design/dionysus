@@ -87,10 +87,58 @@ export const EMOJI_EXPRESSIONS: Readonly<Record<string, Expression>> = {
   "😴": { mood: "sleepy", accessory: "zzz" },
 };
 
-/** Resolve the expression an emoji calls, or undefined if it carries none. */
+/**
+ * Normalize an emoji for map lookup: strip the VS16 variation selector and
+ * skin-tone modifiers, so "😂️" (😂 + VS16) and "😂🏽" resolve like "😂".
+ */
+export function normalizeEmoji(emoji: string): string {
+  return emoji.replace(/\uFE0F/g, "").replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
+}
+
+/**
+ * Resolve the expression an emoji calls, or undefined if it carries none.
+ * Accepts a standalone emoji (with or without VS16 / skin tone) or a chat
+ * line with an embedded emoji such as "lol 😂".
+ */
 export function expressionFor(emoji: string | undefined): Expression | undefined {
   if (!emoji) return undefined;
-  return EMOJI_EXPRESSIONS[emoji];
+  const normalized = normalizeEmoji(emoji);
+  const direct = EMOJI_EXPRESSIONS[normalized];
+  if (direct) return direct;
+  for (const ch of normalized) {
+    const hit = EMOJI_EXPRESSIONS[ch];
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/**
+ * The chat line at `index`, clamped to the available range. Returns
+ * `undefined` for an empty scene (callers must handle it — indexing
+ * `lines[-1]` on an empty array previously crashed the peek board).
+ */
+export function lineAt(lines: readonly ChatLine[], index: number): ChatLine | undefined {
+  if (lines.length === 0) return undefined;
+  return lines[Math.max(0, Math.min(index, lines.length - 1))];
+}
+
+/**
+ * Index of the next line spoken by `speakerId` after `index`, wrapping around.
+ * Cast-strip clicks cycle through a character's beats instead of always
+ * jumping to their first line. Returns -1 if the speaker has no lines.
+ */
+export function nextLineFor(
+  lines: readonly ChatLine[],
+  index: number,
+  speakerId: string,
+): number {
+  if (lines.length === 0) return -1;
+  const from = Math.max(0, Math.min(index, lines.length - 1));
+  for (let step = 1; step <= lines.length; step++) {
+    const i = (from + step) % lines.length;
+    if (lines[i]?.speakerId === speakerId) return i;
+  }
+  return -1;
 }
 
 /**
@@ -101,7 +149,8 @@ export function expressionFor(emoji: string | undefined): Expression | undefined
 export function toFileCalls(line: ChatLine): FileCall[] {
   const calls: FileCall[] = [];
 
-  const expr = expressionFor(line.emoji);
+  // Explicit emoji wins; otherwise scan `text` for an embedded emoji.
+  const expr = expressionFor(line.emoji ?? line.text);
   if (expr) {
     calls.push({ kind: "expression", character: line.speakerId, mood: expr.mood });
     if (expr.accessory) {

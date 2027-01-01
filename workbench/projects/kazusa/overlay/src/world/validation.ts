@@ -14,7 +14,7 @@
  *   - Every applied mutation is appended to a tamper-evident audit log.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type {
   ActionProposal,
   SimTime,
@@ -26,13 +26,35 @@ export const SENSITIVE_TOOLS = new Set(["send_message", "speak", "create_group",
 export type Signer = (canonical: string) => string;
 
 export function defaultSigner(secret: string): Signer {
-  return (canonical) => createHash("sha256").update(`${secret}:${canonical}`).digest("hex");
+  // HMAC-SHA256 (not a plain hash of secret||message, which is
+  // length-extension vulnerable).
+  return (canonical) => createHmac("sha256", secret).update(canonical).digest("hex");
+}
+
+/** Stable JSON with sorted object keys (recursive), so key order never matters. */
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
+}
+
+/** Canonical serialization used for signing (exported for tests/callers). */
+export function canonicalProposal(p: ActionProposal): string {
+  return stableStringify({
+    characterId: p.characterId,
+    tool: p.tool,
+    args: p.args,
+    simTime: p.simTime,
+  });
 }
 
 export class WorldValidator {
   private readonly applied: WorldMutation[] = [];
   private readonly pending = new Map<string, WorldMutation>();
   private readonly audit: string[] = [];
+  private lastHash = "GENESIS";
 
   constructor(
     private readonly opts: {
@@ -43,12 +65,7 @@ export class WorldValidator {
 
   /** Canonical, stable serialization of a proposal for signing/conflict keys. */
   private canonical(p: ActionProposal): string {
-    return JSON.stringify({
-      characterId: p.characterId,
-      tool: p.tool,
-      args: p.args,
-      simTime: p.simTime,
-    });
+    return canonicalProposal(p);
   }
 
   /** Rejects when a sensitive tool lacks a signature or the signature is wrong. */
@@ -69,6 +86,9 @@ export class WorldValidator {
   }
 
   validate(p: ActionProposal, simTime: SimTime): WorldMutation {
+    if (this.pending.has(p.id)) {
+      return this.reject(p, "duplicate mutation id");
+    }
     const sigErr = this.checkSignature(p);
     if (sigErr) {
       return this.reject(p, sigErr);
@@ -104,6 +124,7 @@ export class WorldValidator {
         status: "rejected",
         rejectReason: "unknown mutation id",
       };
+      this.audit.push(this.auditLine(rejected));
       return rejected;
     }
     const committed: WorldMutation = { ...m, status: "applied", appliedAt: simTime };
@@ -114,8 +135,12 @@ export class WorldValidator {
   }
 
   private auditLine(m: WorldMutation): string {
+    // Hash-chained: each line commits to the previous hash, so deletion or
+    // reordering is detectable (independent hashes are not).
     const body = `${m.id}|${m.characterId}|${m.tool}|${m.status}|${m.appliedAt ?? m.simTime}`;
-    return `${createHash("sha256").update(body).digest("hex")} ${body}`;
+    const hash = createHash("sha256").update(`${this.lastHash}:${body}`).digest("hex");
+    this.lastHash = hash;
+    return `${hash} ${body}`;
   }
 
   auditLog(): readonly string[] {

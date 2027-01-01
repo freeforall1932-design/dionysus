@@ -2,8 +2,50 @@
 
 This is the Dionysus project folder for the pinned Kazusa source audit.
 
+## Authoritative plan (2027-01-01)
+
+**Google Drive `KAZUSA_PLAN.md`** (Dec 31, 2026,
+[open doc](https://docs.google.com/document/d/1Zg3jdFp7wki7LlnDILwAM8k3xsuCBzS4/edit))
+is the **single authoritative plan** for the Kazusa thread. It supersedes and
+replaces the older `PLAN` / `PROVIDERS` / `SWARM` documents:
+
+- Drive `SWARM_PLAN.md` — historical, superseded design draft (archived).
+- `FACILITATION_PLAN.md` (in-repo, Dec 29) — **archived** historical snapshot;
+  useful context, not a source of current requirements.
+- `WORKLIST.md` (in-repo) — executable tracking list derived from the
+  authoritative plan (P0–P3, with the parallelism plan summarized there).
+
+When a conflict exists, Drive `KAZUSA_PLAN.md` wins; open questions are
+tracked in `WORKLIST.md`.
+
+## Quick start
+
+```sh
+bash workbench/projects/kazusa/scripts/bootstrap.sh  # pinned submodule + overlay deps + checks
+make -C workbench/projects/kazusa check               # offline test suites only
+```
+
+See `RUNBOOK.md` for keys, runtime setup, "Thinking at once" sizing, the
+shareable public live-view link, and the owner-gate checklist; `.env.example`
+lists the environment variables. See `INTEGRATION.md` for how this harness
+relates to your `freeforall1932-design/kazusa-fork` and how to test both.
+
+## Related Dionysus projects — read before adding a gateway/pool/link
+
+Work on Kazusa does **not** happen in isolation; these sibling projects exist in
+this repository and already solve adjacent problems. Do not duplicate them:
+
+| Path | What it is | Boundary |
+|---|---|---|
+| `workbench/projects/litellm-gateway/` | Oracle A1 LiteLLM proxy + Postgres virtual keys + split Redis, with declarative key-pool rotation (`deploy/rotation_plan.json`), linter, 127 offline tests, and its own `.github/workflows/litellm-gateway.yml` | **Production gateway** for customer service + the 400-entity NPC sim. Staged for migration to `freeforall1932-design/odysseus-fork-but-api-dev` (`MIGRATION.md`). Never merge it into this folder's Python `adapter/router.py` or Odysseus's embedded Hermes Lite router (Odysseus `GATEWAY_HANDOFF.md` F5). |
+| `workbench/projects/kobold-cli/` | Colab-hosted, password-protected KoboldCpp OpenAI-style API endpoint (`COLAB_LINK.txt`) | A pooled **inference endpoint** for the AI team — not a viewer link. Koboldcpp itself has no read-only live-view URL. |
+| `workbench/research/hermes-koboldcpp-live-viewer-2027-01-01.md` | Hermes/Odysseus/koboldcpp research, duplicate-feature audit, feasibility verdict, shareable-link answer | Start here before designing rotation, swarms, or live viewing. |
+| `workbench/research/post-p3-findings-and-tasks-2027-01-01.md` | Cross-repo task board (A–D), withdrawn asks, evidence index | Check before starting any new Kazusa feature. |
+
 - Upstream: https://github.com/f1yingbanana/kazusa.git
-- Pinned revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`
+- Pinned upstream submodule revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`
+- Your fork checkout: `fork/` at `6dfdbc2b057a` — **gitignored**, never committed
+  (see `INTEGRATION.md` §1.1 for how its viewer model differs from the pin)
 - Source submodule: `upstream/`
 
 From the repository root, initialize the source with:

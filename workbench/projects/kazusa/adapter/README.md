@@ -88,7 +88,9 @@ cd workbench/projects/kazusa
 python3 -m unittest discover -s adapter/tests
 ```
 
-19 adapter + server tests, 21 router tests = **40 tests, all offline**. The
+14 adapter + 5 server tests, 23 router tests, 19 P0/P1 regression tests,
+4 P2 path tests, 3 contract tests, 6 P3 tests, 6 probe tests, 7 public-view contract tests, 7 owner-gates tests = **94 tests, all offline** (counts
+verified 2027-01-01; recount with the command above). The
 adapter tests cover: local success with no cloud call, transport failure →
 cloud fallback, 429 with `Retry-After` (retry then fallback), 503 backoff,
 input/output budget gating, sticky routing, credential isolation (local key

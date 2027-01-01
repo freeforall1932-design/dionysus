@@ -26,12 +26,10 @@
 Direct Colab link (also the only content of
 [`COLAB_LINK.txt`](COLAB_LINK.txt)):
 
-<https://colab.research.google.com/github/freeforall1932-design/dionysus/blob/arena/5bf33a0c-dionysus/workbench/projects/kobold-cli/kobold-cli.ipynb>
+<https://colab.research.google.com/github/freeforall1932-design/dionysus/blob/dionysus/workbench/projects/kobold-cli/kobold-cli.ipynb>
 
-That link intentionally points at this session/PR branch so the owner can
-test before merge. After the PR is merged into the default `dionysus`
-branch, update `COLAB_LINK.txt`, the badge inside the notebook, and this
-README to the `dionysus` branch in one small commit.
+The link points at the default `dionysus` branch (updated 2027-01-01 after
+the PR merge, together with `COLAB_LINK.txt` and the notebook badge).
 
 ### First run
 

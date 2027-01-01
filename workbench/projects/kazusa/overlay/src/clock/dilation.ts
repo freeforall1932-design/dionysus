@@ -25,7 +25,9 @@ export class ClockDilation {
   private simTime: SimTime;
 
   constructor(opts: { initialSpeed?: number; maxConcurrentRequests?: number; initialSimTime?: SimTime } = {}) {
-    this.speed = opts.initialSpeed ?? 1;
+    // Route through setSpeed so a negative initialSpeed is rejected the same
+    // way a negative setSpeed would be (previously it bypassed validation).
+    this.setSpeed(opts.initialSpeed ?? 1);
     this.maxConcurrentRequests = opts.maxConcurrentRequests ?? 6;
     this.simTime = opts.initialSimTime ?? 0;
   }

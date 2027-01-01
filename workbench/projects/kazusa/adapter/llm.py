@@ -27,6 +27,7 @@ hermetically with no network.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -84,11 +85,29 @@ def default_transport(url: str, body: dict, headers: dict, timeout: float):
 
 
 def estimate_tokens(text: str) -> int:
-    """Rough token estimate for budget gating (~4 chars/token).
+    """Shared token estimate: ceil(len(text) / 4), min 1 for non-empty text.
 
-    Conservative and dependency-free; the provider enforces the true count.
+    Matches `estimateTokens` in overlay/src/context/budget.ts. Dependency-free;
+    the provider enforces the true count.
     """
-    return max(1, len(text) // 4) if text else 0
+    if not text:
+        return 0
+    return max(1, (len(text) + 3) // 4)
+
+
+def estimate_request_tokens(messages: list[dict], tools: list | None = None) -> int:
+    """Estimate the whole prompt: message content + multimodal parts + tools.
+
+    Keep in sync with `estimateMessagesTokens` in overlay/src/context/budget.ts.
+    """
+    total = 0
+    for m in messages:
+        content = m.get("content", "")
+        text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+        total += estimate_tokens(text)
+    if tools:
+        total += estimate_tokens(json.dumps(tools, ensure_ascii=False))
+    return total
 
 
 @dataclass
@@ -107,13 +126,19 @@ class ProviderAdapter:
         transport=None,
         clock=time.monotonic,
         sleep=time.sleep,
+        wall_clock=time.time,
     ):
         self.config = config
         self._transport = transport or default_transport
         self._clock = clock
         self._sleep = sleep
+        # Wall clock for HTTP-date Retry-After math (epoch seconds). The
+        # monotonic `clock` must NOT be used there: epoch - monotonic is
+        # ~1.7B seconds, which benches a provider effectively forever.
+        self._wall_clock = wall_clock
         # Sessions that have already fallen back to the cloud stay on it.
         self._sticky_cloud: set[str] = set()
+        self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ public
 
@@ -126,6 +151,7 @@ class ProviderAdapter:
         temperature: float | None = None,
         max_tokens: int | None = None,
         prefer_cloud: bool = False,
+        thinking: str | None = None,
     ) -> dict:
         """Return an OpenAI-shaped chat-completion response dict.
 
@@ -136,11 +162,10 @@ class ProviderAdapter:
         ``NoProviderAvailable`` if no provider can serve the request.
         """
         cfg = self.config
-        self._check_input_budget(messages)
+        self._check_input_budget(messages, tools)
 
         out_cap = min(max_tokens or cfg.max_output_tokens, cfg.max_output_tokens)
         body: dict = {
-            "model": model or cfg.local.model,
             "messages": messages,
             "max_tokens": out_cap,
         }
@@ -148,11 +173,20 @@ class ProviderAdapter:
             body["temperature"] = temperature
         if tools:
             body["tools"] = tools
+        if thinking is not None:
+            # DeepSeek thinks by default and rejects a 2nd tool turn unless
+            # reasoning is replayed (Kazusa runtime doesn't). Send
+            # `thinking: disabled` until reasoning store/replay exists.
+            body["thinking"] = thinking
 
         last_reason = "no provider configured"
         for provider, is_cloud in self._order(session_id, prefer_cloud):
             if provider is None:
                 continue
+            # Each provider serves its own model: an explicit caller model
+            # wins, otherwise use this provider's model (not always the
+            # local one, which the cloud endpoint would reject).
+            body["model"] = model or provider.model
             try:
                 result = self._call_with_retry(provider, body)
             except _Fallback as exc:
@@ -160,15 +194,18 @@ class ProviderAdapter:
                 continue
             if is_cloud and session_id:
                 # Sticky: once a session has served on the cloud, keep it there.
-                self._sticky_cloud.add(session_id)
+                with self._lock:
+                    self._sticky_cloud.add(session_id)
             return result
 
         raise NoProviderAvailable(last_reason)
 
     # ------------------------------------------------------------------- budget
 
-    def _check_input_budget(self, messages: list[dict]) -> None:
-        total = sum(estimate_tokens(str(m.get("content", ""))) for m in messages)
+    def _check_input_budget(self, messages: list[dict], tools: list | None = None) -> None:
+        if not isinstance(messages, list) or any(not isinstance(m, dict) for m in messages):
+            raise AdapterError("messages must be a list of message dicts")
+        total = estimate_request_tokens(messages, tools)
         if total > self.config.max_input_tokens:
             raise BudgetExceeded(
                 f"prompt estimates {total} tokens, over the "
@@ -180,7 +217,8 @@ class ProviderAdapter:
         """Providers to try, most-preferred first."""
         cfg = self.config
         cloud = cfg.cloud if (cfg.cloud and cfg.cloud_fallback_enabled) else None
-        sticky = session_id is not None and session_id in self._sticky_cloud
+        with self._lock:
+            sticky = session_id is not None and session_id in self._sticky_cloud
         if (cloud is not None and (prefer_cloud or sticky)):
             return [(cloud, True), (cfg.local, False)]
         return [(cfg.local, False), (cloud, True)]
@@ -207,6 +245,11 @@ class ProviderAdapter:
 
             last_status = status
             if 200 <= status < 300:
+                # A 200 with no choices (empty/invalid body) is not a
+                # success: fall back instead of returning {} to the caller.
+                if not isinstance(resp, dict) or not resp.get("choices"):
+                    raise _Fallback(
+                        f"{provider.base_url}: empty response (no choices)")
                 return resp
 
             if status in (429, 503) and attempt < attempts - 1:
@@ -235,7 +278,7 @@ class ProviderAdapter:
         try:
             when = parsedate_to_datetime(text)
             if when is not None:
-                return max(0.0, when.timestamp() - self._clock())
+                return max(0.0, when.timestamp() - self._wall_clock())
         except (TypeError, ValueError):
             pass
         return None

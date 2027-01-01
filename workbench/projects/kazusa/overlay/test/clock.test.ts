@@ -26,6 +26,18 @@ describe("ClockDilation", () => {
     expect(() => c.endTurn()).toThrow();
   });
 
+  it("rejects a negative initialSpeed (constructor validates like setSpeed)", () => {
+    expect(() => new ClockDilation({ initialSpeed: -1 })).toThrow(/negative/);
+    expect(() => new ClockDilation({ initialSpeed: -0.5 })).toThrow(/negative/);
+  });
+
+  it("allows a zero initialSpeed (paused clock)", () => {
+    const c = new ClockDilation({ initialSpeed: 0 });
+    expect(c.snapshot().speed).toBe(0);
+    c.advance(1000);
+    expect(c.snapshot().simTime).toBe(0);
+  });
+
   it("admits requests only within the concurrent budget while dilated", () => {
     const c = new ClockDilation({ maxConcurrentRequests: 2 });
     c.triggerInteraction();

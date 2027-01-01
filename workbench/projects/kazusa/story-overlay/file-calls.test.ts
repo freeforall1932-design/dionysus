@@ -12,6 +12,9 @@ import {
   EMOJI_EXPRESSIONS,
   expressionFor,
   fileCallsFor,
+  lineAt,
+  nextLineFor,
+  normalizeEmoji,
   toFileCalls,
   describeFileCall,
   type FileCall,
@@ -180,6 +183,49 @@ for (const line of MOCK_CHAT) {
 const peeked = MOCK_CHAT.map((l) => fileCallsFor(l, true));
 const totalCalls = peeked.reduce((n, c) => n + c.length, 0);
 assert(totalCalls > 0, "peeking the mocked conversation produces file calls");
+
+// --- emoji normalization: VS16 + skin tones resolve like the base emoji ---
+
+eq(normalizeEmoji("😂️"), "😂", "VS16 variation selector is stripped");
+eq(normalizeEmoji("😂🏽"), "😂", "skin-tone modifier is stripped");
+eq(expressionFor("😂️"), expressionFor("😂"), "VS16 emoji resolves to the same expression");
+eq(expressionFor("😂🏽"), expressionFor("😂"), "skin-tone emoji resolves to the same expression");
+eq(expressionFor("💧️"), expressionFor("💧"), "VS16 droplet resolves to the same expression");
+eq(expressionFor("🙂"), undefined, "unmapped emoji still resolves to undefined");
+eq(expressionFor("lol 😂"), expressionFor("😂"), "embedded emoji resolves to the expression");
+eq(expressionFor("haha 😂🏽!"), expressionFor("😂"), "embedded skin-tone emoji resolves too");
+eq(
+  fileCallsFor({ speakerId: "kyouyama", text: "Haha 😂", emoji: undefined }, true).length,
+  2,
+  "peeking a line with an embedded emoji produces expression + accessory calls",
+);
+eq(
+  fileCallsFor({ speakerId: "kyouyama", text: "Haha 😂" }, false).length,
+  0,
+  "embedded emoji still respects the peek gate",
+);
+
+// --- nextLineFor: cast-strip cycles through a speaker's beats ---------------
+
+const cyclingLines = [
+  { speakerId: "a", text: "a1" },
+  { speakerId: "b", text: "b1" },
+  { speakerId: "a", text: "a2" },
+  { speakerId: "a", text: "a3" },
+];
+eq(nextLineFor([], 0, "a"), -1, "empty scene → -1");
+eq(nextLineFor(cyclingLines, 0, "a"), 2, "click from a1 → a2 (not a1 again)");
+eq(nextLineFor(cyclingLines, 2, "a"), 3, "click from a2 → a3");
+eq(nextLineFor(cyclingLines, 3, "a"), 0, "click from a3 wraps to a1");
+eq(nextLineFor(cyclingLines, 0, "b"), 1, "click for b → b1");
+eq(nextLineFor(cyclingLines, 0, "c"), -1, "speaker with no lines → -1");
+
+// --- lineAt: empty scenes and clamping (PeekBoard crash regression) -------
+
+eq(lineAt([], 0), undefined, "empty scene → undefined (no lines[-1] crash)");
+eq(lineAt(MOCK_CHAT, 0)?.text, MOCK_CHAT[0]?.text, "index 0 → first line");
+eq(lineAt(MOCK_CHAT, 999)?.text, MOCK_CHAT[MOCK_CHAT.length - 1]?.text, "oversize index clamps to last line");
+eq(lineAt(MOCK_CHAT, -5)?.text, MOCK_CHAT[0]?.text, "negative index clamps to first line");
 
 // --- summary --------------------------------------------------------------
 

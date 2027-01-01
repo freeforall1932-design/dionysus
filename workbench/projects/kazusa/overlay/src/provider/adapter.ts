@@ -25,12 +25,24 @@ export type FetchImpl = (
     method: string;
     headers: Record<string, string>;
     body: string;
+    signal?: AbortSignal;
   },
 ) => Promise<{
   status: number;
   headers: { get(name: string): string | null };
   json(): Promise<unknown>;
 }>;
+
+/** Parse a Retry-After header (seconds or HTTP-date) to milliseconds. */
+export function parseRetryAfterMs(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const text = header.trim();
+  const secs = Number(text);
+  if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
+  const when = Date.parse(text);
+  if (Number.isNaN(when)) return undefined;
+  return Math.max(0, when - Date.now());
+}
 
 export interface ProviderAdapter {
   readonly id: string;
@@ -108,6 +120,7 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
     readonly id: string,
     private readonly config: ProviderConfig,
     private readonly fetchImpl: FetchImpl,
+    private readonly opts: { readonly timeoutMs?: number } = {},
   ) {}
 
   async chat(req: ChatCompletionRequest): Promise<ChatCompletion> {
@@ -119,23 +132,34 @@ export class OpenAICompatibleAdapter implements ProviderAdapter {
     if (this.config.apiKey) {
       headers["authorization"] = `Bearer ${this.config.apiKey}`;
     }
-    let res = await this.fetchImpl(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: req.model,
-        messages: req.messages,
-        max_tokens: req.maxTokens,
-        temperature: req.temperature,
-        reasoning_effort: req.reasoningEffort,
-      }),
-    });
-    if (res.status === 429) {
-      const retryAfterHeader = res.headers.get("retry-after");
-      const retryAfterMs = retryAfterHeader
-        ? Number.parseInt(retryAfterHeader, 10) * 1000
-        : undefined;
-      throw new ProviderHttpError(429, "rate limited", retryAfterMs);
+    const timeoutMs = this.opts.timeoutMs ?? 60_000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res;
+    try {
+      res = await this.fetchImpl(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: req.model,
+          messages: req.messages,
+          max_tokens: req.maxTokens,
+          temperature: req.temperature,
+          reasoning_effort: req.reasoningEffort,
+        }),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new ProviderHttpError(408, `provider timeout after ${timeoutMs}ms`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 429 || res.status === 503) {
+      const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+      throw new ProviderHttpError(res.status, "rate limited", retryAfterMs);
     }
     if (res.status >= 400) {
       throw new ProviderHttpError(res.status, `provider error ${res.status}`);
@@ -163,7 +187,7 @@ export interface RetryOptions {
 }
 
 /**
- * Retries idempotent 429s honoring Retry-After. A `NonReplayableCompletionError`
+ * Retries idempotent 429/503s honoring Retry-After. A `NonReplayableCompletionError`
  * is surfaced immediately and never retried: a partially returned completion is
  * abandoned so it cannot be duplicated on another credential.
  */
@@ -181,11 +205,11 @@ export async function withRetryAfter<T>(
     } catch (err) {
       if (err instanceof NonReplayableCompletionError) throw err;
       const http = err as ProviderHttpError;
-      if (!(http instanceof ProviderHttpError) || http.status !== 429) throw err;
+      if (!(http instanceof ProviderHttpError) || (http.status !== 429 && http.status !== 503)) throw err;
       attempt += 1;
       if (attempt >= maxAttempts) throw err;
       const wait = http.retryAfterMs ?? base * 2 ** (attempt - 1);
-      await sleep(wait);
+      await sleep(Number.isFinite(wait) ? wait : base);
     }
   }
 }

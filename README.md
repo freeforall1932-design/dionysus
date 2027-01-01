@@ -47,10 +47,13 @@ scripts it merges. See `workbench/projects/gdrive-pdf-rescue/README.md`.
 
 `workbench/projects/kazusa/` is the Kazusa project folder. Its `upstream/`
 submodule points to `https://github.com/f1yingbanana/kazusa.git`, pinned to
-`158ef70454b8beaa323fa1bcc02884b465de5d8a`. Initialize it with
-`git submodule update --init --recursive`; no Kazusa application or live provider
-call is required for the research handoff. See
-`workbench/projects/kazusa/README.md` for the project entry point.
+`158ef70454b8beaa323fa1bcc02884b465de5d8a`; initialize it with
+`bash workbench/projects/kazusa/scripts/bootstrap.sh` (or
+`git submodule update --init --recursive`). P0–P3 shipped a standalone Python
+adapter + TS overlay prototype, CI, and an owner runbook; see
+`workbench/projects/kazusa/README.md`, `RUNBOOK.md` (including the shareable
+public live-view link), and `workbench/research/post-p3-findings-and-tasks-2027-01-01.md`.
+No live provider call, koboldcpp run, or Oracle deployment has been performed.
 
 The former local redraw project and its workflow were removed because the source
 was migrated to `freeforall1932-design/koboldcpp` and the redraw endpoint to
