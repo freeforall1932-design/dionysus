@@ -177,6 +177,56 @@ describe("StickyRouter", () => {
     expect(c.content).toBe("from-cloud");
   });
 
+  it("fails over on 500 and reports the last error when all providers fail", async () => {
+    const allDown: FetchImpl = async () => ({
+      status: 500,
+      headers: { get: () => null },
+      json: async () => ({}),
+    });
+    const r = new StickyRouter(providers, allDown);
+    await expect(r.chat("char-1", req)).rejects.toMatchObject({ status: 500 });
+  });
+
+  it("does not fail over a hard 400 (a bad request is not a provider fault)", async () => {
+    let calls = 0;
+    const badRequest: FetchImpl = async () => {
+      calls += 1;
+      return { status: 400, headers: { get: () => null }, json: async () => ({}) };
+    };
+    const r = new StickyRouter(providers, badRequest);
+    await expect(r.chat("char-1", req)).rejects.toMatchObject({ status: 400 });
+    expect(calls).toBe(1);
+  });
+
+  it("unbind returns a failed-over character to the primary", () => {
+    const r = new StickyRouter(providers, stubFetch);
+    r.bind("char-1", "cloud");
+    expect(r.routeFor("char-1").id).toBe("cloud");
+    r.unbind("char-1");
+    expect(r.routeFor("char-1").id).toBe("local");
+  });
+
+  it("prefers the sticky provider even when it is not first in the list", async () => {
+    const seen: string[] = [];
+    const track: FetchImpl = async (url) => {
+      seen.push(url);
+      return {
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          model: "m",
+          choices: [{ message: { content: "ok" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
+      };
+    };
+    const r = new StickyRouter(providers, track);
+    r.bind("char-2", "cloud");
+    await r.chat("char-2", req);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("api.example.com");
+  });
+
   it("never fails over a NonReplayableCompletionError", async () => {
     const partial: FetchImpl = async () => {
       throw new NonReplayableCompletionError("partial stream");

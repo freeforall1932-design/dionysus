@@ -68,7 +68,7 @@ and run the authoritative world + public viewer from `kazusa-fork`.
 
 ```sh
 bash workbench/projects/kazusa/scripts/bootstrap.sh     # submodule pin + overlay npm ci + make check
-make -C workbench/projects/kazusa check                 # 107 Python / 50 TS / 68 story-overlay / 6 smoke mock
+make -C workbench/projects/kazusa check                 # 117 Python / 54 TS / 68 story-overlay / 6 smoke mock
 python3 workbench/projects/kazusa/scripts/owner_gates.py --demo
 python3 workbench/projects/kazusa/scripts/owner_gates.py
 

@@ -61,6 +61,16 @@ export class StickyRouter {
     this.sticky.set(characterId, providerId);
   }
 
+  /**
+   * Drops a character's sticky binding, so the next `routeFor` picks the
+   * primary again. Without this, a character that failed over to the owned
+   * cloud stays there for the life of the process — the Python adapter has
+   * always been local-first again on a fresh session.
+   */
+  unbind(characterId: string): void {
+    this.sticky.delete(characterId);
+  }
+
   list(): readonly string[] {
     return [...this.adapters.keys()];
   }

@@ -67,7 +67,7 @@ These were offered at the end of the previous message and are now **retracted** 
 |---|---|
 | `workbench/projects/litellm-gateway/` | `compileall` OK; `lint_gateway.py` 0 errors / 5 warnings; `build_rotation.py --check` drift OK; `unittest discover -s tests` **127 tests OK (2 skipped)**. `deploy/rotation_plan.json` **already implements** declarative key-pool rotation (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`, sibling retries, 30s cooldown, cross-provider fallbacks) for `cs-primary` and `npc-sim`; `docs/ROTATION.md` explicitly compares it to Odysseus/Hermes `key_pool.py`. |
 | `workbench/projects/kobold-cli/` | Colab-hosted, password-protected KoboldCpp OpenAI-style API endpoint; `COLAB_LINK.txt` points to old branch; not a viewer. |
-| `workbench/projects/kazusa/` (PR #31, HEAD `fbb7c6b`) | P0–P3 shipped: 74 Python / 50 TS / 68 story-overlay tests, `tsc` clean, `make check` + `bootstrap.sh` pass; `.github/workflows/kazusa.yml`; `RUNBOOK.md`; `default_pool()` with `unverified` flags; `WORKLIST.md` P0–P3 checked off. `upstream/` initialized @ `158ef704…`. |
+| `workbench/projects/kazusa/` (PR #31, HEAD after review) | P0–P3 shipped: 117 Python / 54 TS / 68 story-overlay / 6 smoke-mock tests, `tsc` clean, `make check` + `bootstrap.sh` pass; `.github/workflows/kazusa.yml`; `RUNBOOK.md`; `default_pool()` with `unverified` flags; `WORKLIST.md` P0–P3 checked off. `upstream/` initialized @ `158ef704…`. |
 | Upstream `f1yingbanana/kazusa` @ `158ef704…` | `KAZUSA_AUTH_MODE=public`, `npm run public` sets `KAZUSA_OWNER_SIGN_IN=1` (`scripts/dev.mjs:626,646`); `visitor: ["observe"]` (`packages/client/src/access.ts`); server-side role clamp + 403 matrix (`http/helpers.ts`, `access.test.ts`); `/kazusa/events` SSE `watchesOnly` filtering + backlog shedding (`messaging/http.ts`); `watch-view.tsx` follow-a-character; `owner-session.ts` HMAC-signed timestamp cookie; `maxConcurrentBrains` 16 default / 200 max (`perception/types.ts:23`). |
 | `freeforall1932-design/odysseus-fork-but-api-dev` | **Hermes Lite already shipped**: `hermes-lite-harness/README.md`, `src/hermes_{pacer,models,router,pii,harness}.py`, `src/key_pool.py`, `docs/KEY_POOL.md`, `docs/FREE_TIER_LLM_POOL.md` (probe rule + "no `next_wake` loop"), `src/agent_team.py`, `GATEWAY_HANDOFF.md` Track F ("documented, not built"; F5 no LiteLLM merge). |
 | `NousResearch/hermes-agent` | `apps/docs/content/en/user-guide/features/credential-pools.md`: fill_first/round_robin/least_used/random, 3 cooldown kinds, thread lock + per-task leasing, origin binding, prompt-cache cost warning. |
@@ -77,6 +77,16 @@ These were offered at the end of the previous message and are now **retracted** 
 **Rotation implementations already present (do not add a fourth):** Odysseus `src/key_pool.py` + `hermes-lite-harness`; Dionysus `litellm-gateway` declarative `rotation_plan.json` + `build_rotation.py`; Drive `google_drive/router.mjs`; plus our P1 `_Lane` pacing in `adapter/router.py`.
 
 ---
+
+## 2.5 Review of the whole PR (2027-01-01)
+
+`workbench/research/pr-review-2027-01-01.md` — file-by-file review of all 58
+changed files plus every new/changed test. **Two real defects found and fixed**
+(Router leaked a lane's concurrency slot on an unexpected exception; the first
+refill credited the epoch gap as tokens), **three test gaps closed**
+(`state_path`, `max_concurrent`, `StickyRouter` failover edges + a new
+`unbind()`), and **five non-blocking follow-ups** recorded (F1–F5). New suite:
+**117 Python + 54 TS + 68 story-overlay + 6 smoke-mock**.
 
 ## 3. Current test baseline (no regressions this session)
 

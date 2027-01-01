@@ -260,7 +260,9 @@ class _Lane:
     """Per-provider pacing state (one lane = one provider account)."""
 
     bucket: float = 0.0
-    last: float = 0.0
+    # `last` is the clock reading of the previous refill. `None` = never
+    # refilled yet (so the first refill must not credit the whole gap since 0).
+    last: float | None = None
     inflight: int = 0
     day: str = ""
     req_today: int = 0
@@ -400,6 +402,11 @@ class Router:
                     last_reason = exc.reason
                     self._release(spec, est_tokens)
                     continue
+                except BaseException:
+                    # A bug or interrupt between acquire and success must not
+                    # leak the lane's concurrency slot or daily counters.
+                    self._release(spec, est_tokens)
+                    raise
                 self._record_success(spec, result, est_tokens)
                 if spec.refillable:
                     with self._lock:
@@ -422,6 +429,10 @@ class Router:
         max_workers: int = 8,
     ) -> list:
         """Run many completions concurrently (cross-character job queue).
+
+        Threads, not coroutines: a lane that is rate-limited blocks its thread
+        in `time.sleep` (bounded by `max_wait`), so keep `max_workers` small
+        and gate callers on the lane's own rpm/concurrency.
 
         Each job is a kwargs dict for :meth:`complete` (e.g.
         ``{"messages": [...], "character": spec}``). Returns results in
@@ -479,7 +490,7 @@ class Router:
         lane = self._lanes.get(spec.name)
         if lane is None:
             burst = max(1, spec.rpm // 6) if spec.rpm else 1_000_000
-            lane = _Lane(bucket=float(burst), last=self._clock())
+            lane = _Lane(bucket=float(burst))
             self._lanes[spec.name] = lane
         return lane
 
@@ -494,6 +505,9 @@ class Router:
 
     def _refill(self, spec: ProviderSpec, lane: _Lane) -> None:
         now = self._clock()
+        if lane.last is None:                 # first use: start at the burst cap
+            lane.last = now
+            return
         if spec.rpm:
             burst = max(1, spec.rpm // 6)
             lane.bucket = min(float(burst), lane.bucket + (now - lane.last) * spec.rpm / 60.0)
@@ -592,7 +606,7 @@ class Router:
     def _lane_by_name(self, name: str) -> _Lane:
         lane = self._lanes.get(name)
         if lane is None:
-            lane = _Lane(bucket=1.0, last=self._clock())
+            lane = _Lane(bucket=1.0)
             self._lanes[name] = lane
         return lane
 
@@ -604,6 +618,7 @@ class Router:
                 name: {"day": lane.day, "req": lane.req_today, "tok": lane.tok_today,
                        "week": lane.week, "wtok": lane.wtok}
                 for name, lane in self._lanes.items()
+                if lane.day or lane.week or lane.req_today or lane.tok_today
             }
             with open(self._state_path, "w", encoding="utf-8") as f:
                 json.dump(data, f)

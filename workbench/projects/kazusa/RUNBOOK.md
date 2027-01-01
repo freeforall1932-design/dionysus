@@ -30,8 +30,8 @@ make -C workbench/projects/kazusa check               # run all offline checks o
 
 Then it runs `npm ci` in `overlay/` and `make check` (Python adapter tests, TS
 typecheck + vitest, story-overlay strip-types tests, smoke-mock tests). Current
-offline baseline: **107 Python (8 skipped where a Kazusa checkout is absent) +
-50 TS + 68 story-overlay + 6 smoke-mock**, `tsc --noEmit` clean. CI runs
+offline baseline: **117 Python (8 skipped where a Kazusa checkout is absent) +
+54 TS + 68 story-overlay + 6 smoke-mock**, `tsc --noEmit` clean. CI runs
 `.github/workflows/kazusa.yml` (harness) and
 `.github/workflows/kazusa-fork-gate.yml` (the fork itself).
 
