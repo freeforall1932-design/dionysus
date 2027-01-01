@@ -1,20 +1,39 @@
 # Using the Dionysus Kazusa folder with your `kazusa-fork`
 
-**Status:** integration guide, no fork checkout or live test performed here.
-Grounded in `git` state, GitHub API reads on 2027-01-01, and pinned source files;
-anything unmeasured is marked **[unverified]**.
+**Status:** integration guide. The fork now lives at `workbench/projects/kazusa/fork/`
+(gitignored, local only) beside the pinned upstream submodule, and its viewer
+contract is guarded by tests + CI. Grounded in `git` state, GitHub API reads on
+2027-01-01, and source read from both checkouts; anything unmeasured is marked
+**[unverified]**.
 
 ## 1. The repo topology (important — the fork is *not* dumped here)
 
 | Place | What it actually is |
 |---|---|
 | `workbench/projects/kazusa/` (this folder, in `dionysus`) | **Dionysus-side harness**: Python `adapter/`, TS `overlay/`, `story-overlay/`, `scripts/`, `RUNBOOK.md`, `.env.example`, `Makefile`, docs. Standalone prototype + contract checks; **not** a copy of the Kazusa application. |
-| `workbench/projects/kazusa/upstream/` | Git submodule pinned to **`f1yingbanana/kazusa@158ef70454b8beaa323fa1bcc02884b465de5d8a`** (Apache-2.0, direct upstream — not your fork). Used only as a read-only contract reference for `RUNBOOK.md` §8 and `test_public_view_contract.py`. |
+| `workbench/projects/kazusa/upstream/` | Git submodule pinned to **`f1yingbanana/kazusa@158ef70454b8beaa323fa1bcc02884b465de5d8a`** (Apache-2.0, direct upstream — not your fork). Read-only arrival reference; its viewer model is **older** than the fork's (see §1.1). |
+| `workbench/projects/kazusa/fork/` | **Your `kazusa-fork` checkout** at `032a046aab61`, cloned beside `upstream/` so the names do not collide. **Gitignored** (`workbench/projects/kazusa/fork/` in the root `.gitignore`) — a local working copy, never committed to Dionysus. This is the app you run. |
 | `https://github.com/freeforall1932-design/kazusa-fork` | **Your Kazusa fork** (`main`, mirror of `f1yingbanana/kazusa`, 0 owner commits as of the last audit). Current head `032a046aab61` ("Let players say what their character is doing (#283)"), **50 commits ahead** of our pinned `158ef704`, 0 behind. This is where the real Kazusa app runs. |
 
 So there are **two separate codebases**: the harness here and the app in
-`kazusa-fork`. The harness is not currently wired into the fork; it was built
-against a pinned upstream snapshot and verified offline.
+`kazusa-fork`. They are not merged; the harness is wired to the fork only by
+**tests**: `test_public_view_contract.py` guards the fork's viewer contract
+(set `KAZUSA_FORK_DIR`), and `public_view_smoke.mjs` checks the running server.
+
+### 1.1 The two generations differ (important)
+
+| | pinned `upstream/` `158ef704` | your `fork/` `032a046` |
+|---|---|---|
+| `KAZUSA_AUTH_MODE` values | `local`, `public`, `trusted-proxy` | `local`, `public` only |
+| public mode, stranger | `visitor` (`observe`) immediately | **401** — world is private until the owner opens it |
+| owner sign-in | browser `POST /owner {token}` → 200 + Access JSON | `POST /sign-in {code}` → 204 (one door for owner **and** guests) |
+| `POST /owner` | the browser's owner sign-in | the **hosting server's** endpoint: no `Origin`, 204 |
+| letting others in | not present | `GET/POST /access` (owner only) + `#code=` entry links |
+| owner cookie | `SameSite=Strict`, HMAC in `owner-session.ts` | `SameSite=Lax`, HMAC in `owner-session.ts`, helpers in `cookies.ts` |
+
+Consequence: a smoke that expects `visitor` on `/kazusa/access` with no cookie
+fails against the fork — that is exactly what B2b was doing. Run the smoke with
+`--open-world` to exercise the private → public → visitor path.
 
 ## 2. Recommended flow (matches C2 Option A: Kazusa authoritative)
 
@@ -26,10 +45,25 @@ and run the authoritative world + public viewer from `kazusa-fork`.
 
 ```sh
 bash workbench/projects/kazusa/scripts/bootstrap.sh     # submodule pin + overlay npm ci + make check
-make -C workbench/projects/kazusa check                 # 94 Python / 50 TS / 68 story-overlay
+make -C workbench/projects/kazusa check                 # 107 Python / 50 TS / 68 story-overlay / 6 smoke mock
 python3 workbench/projects/kazusa/scripts/owner_gates.py --demo
 python3 workbench/projects/kazusa/scripts/owner_gates.py
+
+# static viewer-contract guards; point at the fork checkout to run all of them
+KAZUSA_FORK_DIR=workbench/projects/kazusa/fork \
+  python3 -m unittest workbench/projects/kazusa/adapter/tests/test_public_view_contract.py -v
 ```
+
+The 11 fork guards cover: private-by-default 401, one sign-in door, host-only
+`/owner`, owner-only `/access`, access codes ≠ Gateway token, `visitor`
+observe-only + 403 clamp, `SameSite=Lax` HMAC cookie that never holds the token,
+`observed`-only SSE, and RUNBOOK §8 staying accurate. They are pinned to
+`fork@032a046`: a moved fork fails them on purpose.
+
+**Upstream has moved too:** `f1yingbanana/kazusa` is now at `6dfdbc2b057a`
+(62 commits ahead of our `158ef704` pin). That is fine — the pin is a reference,
+not a tracking branch; `owner_gates.py` G1 reports a moved fork as `FAIL` and a
+missing fork checkout as informational.
 
 ### Step 2 — Your `kazusa-fork` (owner machine, Node 24.16+ or 26.1+)
 
@@ -106,7 +140,7 @@ initialized, so add a separate pin check if you run it this way.
 | **B2** public viewer smoke | Visual `watch-view` needs a real browser/world | `npm run public` + `cloudflared`, then `node scripts/public_view_smoke.mjs --base <url> --token "$OPENCLAW_GATEWAY_TOKEN"`; confirm `watch-view` follow-a-character in browser | **HTTP layer implemented** (`public_view_smoke.mjs`, 3 offline mock tests, CI job); visual browser step still manual |
 | **B3** koboldcpp lane | Needs a GGUF file and a GPU; batching depends on tool-call shape of your turns | Choose GGUF + GPU, launch with `--jinjatools`, poll `/api/extra/perf` under load, check whether `--parallelrequests` batches or serializes | **Partly** — launch flags and `/api/extra/perf` polling are scriptable; choosing GGUF/quant for your VRAM and judging output quality is human |
 | **B4** Oracle A1 LiteLLM deploy | Needs Oracle account, VM, Docker, provider keys, off-VM backup storage | Provision VM, Postgres 16, split Redis, virtual keys, daily `pg_dump`, off-host `LITELLM_SALT_KEY`; keep separate from embedded Hermes Lite router (F5) | **Mostly** — OCI CLI + Terraform + `docker compose` + cron `pg_dump` can automate it; account setup, secrets, and budget approval cannot |
-| **C2** authoritative world | Product/architecture decision, not a check | Confirm Option A (upstream Kazusa Gateway authoritative) or explicitly choose Option B | **No** — needs your decision; `owner_gates.py` G8 records it via `KAZUSA_AUTHORITATIVE_WORLD` |
+| **C2** authoritative world | Product/architecture decision, not a check | Confirm Option A (upstream Kazusa Gateway authoritative) or explicitly choose Option B | **No** — needs your decision; `owner_gates.py` G5 records it via `KAZUSA_AUTHORITATIVE_WORLD` |
 | **C1** `next_wake` implementation | Design sketched, but needs C2 + measured lane limits before coding | Approve §4 of `c1-c2-300-character-capacity-and-decision-2027-01-01.md`, then B1/A2/B3 | **No decision, but the implementation itself is testable offline** (§5.5 acceptance tests) |
 
 ## 5. Ideas if you want to automate the remaining gates

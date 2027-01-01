@@ -10,12 +10,14 @@ owner_gates = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(owner_gates)
 Ctx = owner_gates.Ctx
 PIN = owner_gates.PIN
+FORK_PIN = owner_gates.FORK_PIN
 
 
 class TestOwnerGates(unittest.TestCase):
     def test_demo_reports_every_gate_without_leaking_secrets(self):
         gates = owner_gates.build_gates(owner_gates.demo_ctx())
         self.assertEqual([g.id for g in gates], [f"G{i}" for i in range(6)])
+        self.assertIn("fork/", owner_gates.render(gates))
         rendered = owner_gates.render(gates)
         self.assertNotIn("not-a-real-secret", rendered)
         self.assertIn("KAZUSA_DLNEW_DEEPSEEK_KEY", rendered)
@@ -55,6 +57,21 @@ class TestOwnerGates(unittest.TestCase):
         self.assertIn("MISMATCH", gates["G1"].detail)
         ctx.upstream_head = PIN
         self.assertEqual({g.id: g for g in owner_gates.build_gates(ctx)}["G1"].status, "PASS")
+
+    def test_fork_checkout_is_reported_and_mismatch_fails(self):
+        # Missing fork checkout is fine (it is gitignored); a moved one is not.
+        ctx = Ctx(upstream_head=PIN, fork_head="", node_version="v24.16.0")
+        gates = {g.id: g for g in owner_gates.build_gates(ctx)}
+        self.assertEqual(gates["G1"].status, "PASS")
+        self.assertIn("not checked out", gates["G1"].detail)
+        ctx.fork_head = FORK_PIN
+        gates = {g.id: g for g in owner_gates.build_gates(ctx)}
+        self.assertEqual(gates["G1"].status, "PASS")
+        self.assertIn(FORK_PIN, gates["G1"].detail)
+        ctx.fork_head = "deadbeef"
+        gates = {g.id: g for g in owner_gates.build_gates(ctx)}
+        self.assertEqual(gates["G1"].status, "FAIL")
+        self.assertIn("MISMATCH", gates["G1"].detail)
 
     def test_public_viewer_gate_needs_cloudflared(self):
         self.assertEqual({g.id: g for g in owner_gates.build_gates(Ctx())}["G3"].status, "BLOCKED")

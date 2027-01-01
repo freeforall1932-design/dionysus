@@ -185,29 +185,83 @@ the URL printed by `Remote-Link.cmd`, and the Colab tunnel in
 `workbench/projects/kobold-cli/` all open KoboldAI Lite (full chat/edit),
 and `--multiplayer` shares a writable story. Do not share those.
 
-From the pinned upstream checkout (`workbench/projects/kazusa/upstream/`,
-verified at `158ef704…` in `scripts/dev.mjs:11-20,626,646`,
-`apps/web/lib/auth/owner-session.ts`, `packages/client/src/access.ts`,
-`apps/web/features/world/watch-view.tsx`):
+### 8.1 What you run (your fork, not the pinned snapshot)
+
+The app you actually run is `freeforall1932-design/kazusa-fork`, checked out at
+`workbench/projects/kazusa/fork/` (gitignored). Everything below was read from
+that checkout at `032a046aab61` inside this session, so it is **[verified]** on
+the source, not on a live browser.
 
 ```sh
-cd workbench/projects/kazusa/upstream
+cd workbench/projects/kazusa/fork
 npm run public                                   # KAZUSA_AUTH_MODE=public, KAZUSA_OWNER_SIGN_IN=1, serves :3000
 cloudflared tunnel --url http://localhost:3000   # prints https://<id>.trycloudflare.com
 ```
 
-Share **`https://<id>.trycloudflare.com`** (or your own domain via a tunnel).
-What each role can do:
+Then sign in **once** at that URL before you share it: paste
+`OPENCLAW_GATEWAY_TOKEN` (from the setup/`.env`) — the browser turns it into an
+HMAC cookie and keeps the token out of the address bar. After that the
+`watch-view` UI is what outside people see.
+
+### 8.2 Who can do what
+
+The fork's model is **private by default at every layer**:
 
 | Who opens the link | Role | Capabilities |
 |---|---|---|
-| Any outside viewer | `visitor` (`observe` only) | Look around the map, follow a character (`watch-view.tsx`: their place, current task, latest thought, active huddle, observed chats, timeline). Cannot send messages, move characters, pause the clock, or change models/keys — `play`/`manage` routes return **403**, clamped server-side even if an owner header is asserted. The operator's played-character lines are filtered out (`watchesOnly`). |
-| You (owner) | sign in once from that same URL | Paste `OPENCLAW_GATEWAY_TOKEN` (from the setup/`.env`) at Settings → Connection to receive an HMAC-SHA256-signed `kazusa_owner` cookie (timestamp + signature only, never the token; 30-day max age, invalidated by rotating the token). |
+| A stranger (no cookie) | none until you let them in | `GET /kazusa/access` answers **401** (`PrivateWorldError`, "This world is private.") for every route. They cannot send, move, or pause anything. |
+| Someone you added in Settings → Access | `visitor` if the member's role is `view`, `collaborator` if `play` | `visitor` is **`observe` only**; `play`/`manage` routes return **403**. The server clamps the role; an asserted role header is ignored. |
+| You (owner) | `owner` | Full `observe` + `play` + `manage`. |
+
+**The shareable live-view link, precisely:** the tunnel URL above. Do **not**
+hand out `/#code=<code>` or `/#owner=<token>` — those are *entry* links
+(`apps/web/features/setup/enter.ts` reads `#code=`/`#owner=` from the fragment)
+and will sign the recipient in. `POST /sign-in` also returns a cookie, so keep
+it owner-side.
+
+Opening the world (`Settings → Access → public`, or
+`POST /access {public: true}`) is what makes a stranger a `visitor` with
+`observe` only instead of 401. `POST /access` and `GET /access` are
+owner-only (`requireMaintainer`).
+
+### 8.3 The security boundary (asserted by `test_public_view_contract.py`)
+
+| Invariant | Where the fork enforces it |
+|---|---|
+| `visitor: ["observe"]`, `owner: ["observe","play","manage"]` | `packages/client/src/access.ts` |
+| Unknown `KAZUSA_AUTH_MODE` fails closed (no owner fallback) | `parseAuthMode`, same file |
+| Public world starts private; `access.json` read per request | `apps/web/lib/auth/world-access.ts` (`PRIVATE`) |
+| `private` ⇒ 401 unless the request is the host's (`vouched`/bearer) | `apps/web/lib/auth/access.ts` |
+| One sign-in door: `POST /sign-in {code}` → 204 for owner's token or a member's code | `apps/web/app/sign-in/route.ts` |
+| Host endpoint `POST /owner` is host-only (no `Origin`, 204), never a browser path | `apps/web/app/owner/route.ts` + `signInRefused` |
+| Cookie is `kazusa_owner=<issued>.<hmac>` — timestamp + HMAC, **never the token** | `apps/web/lib/auth/owner-session.ts` |
+| Cookie is `HttpOnly`, `SameSite=Lax`, `Secure` behind a tunnel | `apps/web/lib/auth/cookies.ts` |
+| Watchers get only `observed` SSE events; `player: null` | `apps/kazusa/plugins/kazusa/src/messaging/http.ts` (`watchesOnly`) |
+
+The pinned submodule (`upstream/`, `158ef704…`) is the **older** generation:
+`POST /owner` there takes the token from a browser and answers 200 + Access
+JSON, and the cookie is `SameSite=Strict`. That is why the smoke test fails if
+run against it — see §8.4.
+
+### 8.4 Verify it yourself (no browser, no secrets in output)
+
+```sh
+# the HTTP security matrix, against your own running server or the tunnel
+node scripts/public_view_smoke.mjs \
+  --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN" --open-world --json
+```
+
+`--open-world` flips `POST /access {public:true}`, proves a stranger then sees
+`visitor` + `["observe"]` only and is still 403 on `/kazusa/send`, and restores
+your previous setting. Omit it to check the private world only. The same matrix
+runs in CI (`.github/workflows/kazusa-fork-gate.yml`, B2b) against a built fork
+with a synthetic token, no tunnel and no secrets.
 
 The Gateway stays on `127.0.0.1:18789` and koboldcpp stays on `127.0.0.1:5001`;
 the tunnel exposes **only** the Next frontend on `:3000`, so neither the Gateway
 token nor provider keys nor koboldcpp are reachable from the shared link. In
 Docker/`--container` mode (`Dockerfile` `EXPOSE 3000`), put a TLS reverse proxy
 or tunnel in front of `:3000` with the same `KAZUSA_AUTH_MODE=public` and
-`KAZUSA_OWNER_SIGN_IN=1` settings. Do not enable `trusted-proxy` role headers on
-the same public origin.
+`KAZUSA_OWNER_SIGN_IN=1` settings. There is no `trusted-proxy` mode in the fork
+(`AuthModeSchema` is `["local","public"]` only), so nothing can assert an owner
+role from a proxy header.

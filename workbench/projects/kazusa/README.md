@@ -43,7 +43,9 @@ this repository and already solve adjacent problems. Do not duplicate them:
 | `workbench/research/post-p3-findings-and-tasks-2027-01-01.md` | Cross-repo task board (A–D), withdrawn asks, evidence index | Check before starting any new Kazusa feature. |
 
 - Upstream: https://github.com/f1yingbanana/kazusa.git
-- Pinned revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`
+- Pinned upstream submodule revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`
+- Your fork checkout: `fork/` at `032a046aab61` — **gitignored**, never committed
+  (see `INTEGRATION.md` §1.1 for how its viewer model differs from the pin)
 - Source submodule: `upstream/`
 
 From the repository root, initialize the source with:

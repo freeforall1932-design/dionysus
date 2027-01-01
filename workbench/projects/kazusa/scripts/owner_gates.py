@@ -10,8 +10,12 @@ those belong to their own project (see the cross-project footer).
     python3 scripts/owner_gates.py --demo          # offline synthetic demo, no commands
     python3 scripts/owner_gates.py --run-probe     # opt-in live provider probe (G2)
 
-Gates: G0 offline suites, G1 upstream pin + Node, G2 free-lane probe, G3 public
-viewer, G4 koboldcpp lane, G5 authoritative-world decision.
+Gates: G0 offline suites, G1 kazusa checkout pins + Node, G2 free-lane probe,
+G3 public viewer, G4 koboldcpp lane, G5 authoritative-world decision.
+
+Two Kazusa checkouts may exist side by side and both are checked: the pinned
+upstream submodule `upstream/` (arrival reference, 158ef704) and the owner's
+running fork `fork/` (032a046, gitignored). Neither is ever modified here.
 """
 
 import argparse
@@ -27,7 +31,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]          # workbench/projects/kazusa
 DIONYSUS = ROOT.parents[2]                          # repo root
 UPSTREAM = ROOT / "upstream"
+FORK = ROOT / "fork"                                 # gitignored owner checkout
 PIN = "158ef70454b8beaa323fa1bcc02884b465de5d8a"
+FORK_PIN = "032a046aab61d661b438e6352cd5e74ab26b5f5d"
 KEY_RE = re.compile(r"^KAZUSA_[A-Z0-9_]+_KEY$")
 
 
@@ -37,6 +43,7 @@ class Ctx:
     env: dict = field(default_factory=dict)
     node_version: str = ""
     upstream_head: str = ""
+    fork_head: str = ""
     binaries: dict = field(default_factory=dict)     # name -> path or ""
     has_gguf: bool = False
     decision_recorded: bool = False
@@ -77,15 +84,25 @@ def build_gates(ctx: Ctx, run_probe: bool = False) -> list:
     ]
 
     pin_ok = ctx.upstream_head == PIN
+    fork_ok = ctx.fork_head == FORK_PIN
     node_ok = node_supported(ctx.node_version)
+    fork_state = ("not checked out (clone to fork/, gitignored)" if not ctx.fork_head
+                  else f"fork={ctx.fork_head} (pin {'ok' if fork_ok else 'MISMATCH'})")
+    pinned_state = (f"upstream={ctx.upstream_head} (pin {'ok' if pin_ok else 'MISMATCH'})"
+                    if ctx.upstream_head else "upstream=not initialized (scripts/bootstrap.sh)")
+    # The fork is the app the owner runs; the pinned submodule is a reference.
+    # A missing checkout is not a failure, a moved one is.
+    status = "PASS" if (node_ok and pin_ok and (not ctx.fork_head or fork_ok)) else "BLOCKED"
+    if ctx.fork_head and not fork_ok:
+        status = "FAIL"
     gates.append(Gate(
-        "G1", "B1", "Upstream pin + Node 24.16+ / exact npm ci",
-        "PASS" if (pin_ok and node_ok) else "BLOCKED",
-        f"upstream={ctx.upstream_head or 'missing'} (pin {'ok' if pin_ok else 'MISMATCH'}); "
+        "G1", "B1", "Kazusa pins + Node 24.16+ / exact npm ci",
+        status,
+        f"{pinned_state}; {fork_state}; "
         f"node={ctx.node_version or 'missing'} ({'supported' if node_ok else 'need 24.16+ or 26.1+'})",
-        "cd workbench/projects/kazusa/upstream && node -v && npm ci --no-audit --no-fund"
+        "cd workbench/projects/kazusa/fork && node -v && npm ci --no-audit --no-fund"
         if node_ok else
-        "Install Node 24.16+ (or 26.1+), then: cd workbench/projects/kazusa/upstream && npm ci --no-audit --no-fund",
+        "Install Node 24.16+ (or 26.1+), then: cd workbench/projects/kazusa/fork && npm ci --no-audit --no-fund",
     ))
 
     names = key_names(ctx.env)
@@ -108,8 +125,9 @@ def build_gates(ctx: Ctx, run_probe: bool = False) -> list:
         "BLOCKED" if not cf else "MANUAL",
         "cloudflared missing; install it (HTTP smoke also runs in CI without a tunnel)"
         if not cf else f"cloudflared at {cf}; run smoke against the live URL",
-        "cd upstream && npm run public   # then: cloudflared tunnel --url http://localhost:3000\n"
-        "node scripts/public_view_smoke.mjs --base https://<id>.trycloudflare.com --token \"$OPENCLAW_GATEWAY_TOKEN\"",
+        "cd fork && npm run public   # then: cloudflared tunnel --url http://localhost:3000\n"
+        "node scripts/public_view_smoke.mjs --base https://<id>.trycloudflare.com "
+        "--token \"$OPENCLAW_GATEWAY_TOKEN\" --open-world",
     ))
 
     ghuf = ctx.binaries.get("koboldcpp", "") or ctx.binaries.get("koboldcpp_rocm", "")
@@ -155,18 +173,21 @@ def collect_ctx(run_probe: bool) -> Ctx:
     def run(cmd: list) -> bool:
         return subprocess.run(cmd, cwd=DIONYSUS, capture_output=True, text=True).returncode == 0
 
-    head = ""
-    if (UPSTREAM / "package.json").is_file():
-        r = subprocess.run(["git", "-C", str(UPSTREAM), "rev-parse", "HEAD"],
+    def head_of(path: Path) -> str:
+        if not (path / "package.json").is_file():
+            return ""
+        r = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
                            capture_output=True, text=True)
-        if r.returncode == 0:
-            head = r.stdout.strip()
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    head = head_of(UPSTREAM)
 
     node = subprocess.run(["node", "-v"], capture_output=True, text=True)
     return Ctx(
         env=dict(os.environ),
         node_version=node.stdout.strip() if node.returncode == 0 else "",
         upstream_head=head,
+        fork_head=head_of(FORK),
         binaries={b: shutil.which(b) or "" for b in ("cloudflared", "koboldcpp", "koboldcpp_rocm")},
         has_gguf=bool(list(ROOT.glob("*.gguf")) or list(ROOT.glob("models/*.gguf"))),
         decision_recorded=bool(os.environ.get("KAZUSA_AUTHORITATIVE_WORLD")),

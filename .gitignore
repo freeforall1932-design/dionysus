@@ -23,3 +23,7 @@ workbench/projects/trading-stack/materialized/
 /skills/qt6-cmake-cpp/templates/build/
 /skills/qt6-cmake-cpp/templates/build-*/
 /skills/qt6-cmake-cpp/templates/.qt/
+
+# kazusa-fork checkout: owner's clone lives beside the pinned upstream submodule.
+# Local working copy only — never committed to dionysus (separate codebase).
+workbench/projects/kazusa/fork/
