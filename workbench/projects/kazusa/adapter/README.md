@@ -36,10 +36,15 @@ endpoint.
 ## Files
 
 - `config.py` — `AdapterConfig` / `Provider`, loaded from the environment.
-- `llm.py` — `ProviderAdapter`, the client with fallback/budget/retry logic.
-  The transport is injectable so the paths are tested with no network.
+- `llm.py` — `ProviderAdapter`, the local-first client with fallback/budget/
+  retry logic. The transport is injectable so the paths are tested with no
+  network.
+- `router.py` — the **multi-provider router** with character-fit model
+  selection (free, refillable provider pool, per-provider models, a failover
+  chain on 429/503/unavailable, and a "plus workflow" that picks the model
+  that fits a character's thinking tier). See [`router/README.md`](router/README.md).
 - `server.py` — the HTTP server exposing `/v1/models` and `/v1/chat/completions`.
-- `tests/` — hermetic tests for the client and the HTTP layer.
+- `tests/` — hermetic tests for the client, the router, and the HTTP layer.
 
 ## Run the server
 
@@ -83,12 +88,16 @@ cd workbench/projects/kazusa
 python3 -m unittest discover -s adapter/tests
 ```
 
-19 tests, all offline. They cover: local success with no cloud call, transport
-failure → cloud fallback, 429 with `Retry-After` (retry then fallback), 503
-backoff, input/output budget gating, sticky routing, credential isolation
-(local key never sent to cloud), idempotent retry (identical full body, no
-partial replay), and the HTTP routes (`/v1/models`, `/v1/chat/completions`,
-400/404/502).
+19 adapter + server tests, 21 router tests = **40 tests, all offline**. The
+adapter tests cover: local success with no cloud call, transport failure →
+cloud fallback, 429 with `Retry-After` (retry then fallback), 503 backoff,
+input/output budget gating, sticky routing, credential isolation (local key
+never sent to cloud), idempotent retry (identical full body, no partial
+replay), and the HTTP routes (`/v1/models`, `/v1/chat/completions`,
+400/404/502). The router tests cover character→thinking derivation,
+model-fit (uzawa → flash, nerd → reasoning), chain ordering by headroom,
+same-tier compatible fallbacks, failover on 429/transport-error, cool-provider
+deprioritisation, budget gating, and the default free pool.
 
 ## Deliberate non-goals
 

@@ -1,7 +1,11 @@
-"""Thin OpenAI-compatible provider adapter for Kazusa.
+"""OpenAI-compatible provider adapter for Kazusa.
 
-See ``llm.py`` for the client and ``server.py`` for the HTTP endpoint Kazusa
-points a custom provider's address at.
+``llm.py`` is the local-first client with an owned-cloud fallback;
+``server.py`` is the HTTP endpoint Kazusa points a custom provider's address
+at. ``router.py`` is the multi-provider router with character-fit model
+selection: a pool of free, refillable endpoints, per-provider models, a
+failover chain on 429/503/unavailable, and a "plus workflow" that picks the
+model that fits a character's thinking tier.
 """
 
 from .config import AdapterConfig, Provider
@@ -13,6 +17,17 @@ from .llm import (
     default_transport,
     estimate_tokens,
 )
+from .router import (
+    CharacterSpec,
+    ModelSpec,
+    ProviderSpec,
+    RateLimited,
+    Router,
+    RouterConfig,
+    default_pool,
+    derive_thinking,
+    pick_model,
+)
 
 __all__ = [
     "AdapterConfig",
@@ -23,4 +38,13 @@ __all__ = [
     "NoProviderAvailable",
     "default_transport",
     "estimate_tokens",
+    "Router",
+    "RouterConfig",
+    "ProviderSpec",
+    "ModelSpec",
+    "CharacterSpec",
+    "RateLimited",
+    "default_pool",
+    "derive_thinking",
+    "pick_model",
 ]
