@@ -204,13 +204,11 @@ jobs:
         working-directory: kazusa-fork
         run: |
           set -euo pipefail
-          export OPENCLAW_GATEWAY_TOKEN="$(openssl rand -hex 32)"
           NAME=kazusa-b2-ci
           docker rm --force "$NAME" >/dev/null 2>&1 || true
-          docker run --detach --init --name "$NAME" -p 3000:3000 \
-            -e KAZUSA_AUTH_MODE=public -e KAZUSA_OWNER_SIGN_IN=1 \
-            -e OPENCLAW_GATEWAY_TOKEN="$OPENCLAW_GATEWAY_TOKEN" \
-            kazusa:ci > /dev/null
+          # No token passed in: the image's own launcher generates the world's
+          # Gateway token and writes it to <world>/.state/.env (mode 0600).
+          docker run --detach --init --name "$NAME" -p 3000:3000 kazusa:ci > /dev/null
           ready=0
           for i in $(seq 1 90); do
             code=$(curl -s -o /dev/null -w '%{http_code}' \
@@ -225,20 +223,27 @@ jobs:
             docker logs "$NAME" 2>&1 | tail -40
             exit 1
           fi
+          # The token the image actually uses, read from its own world env file.
+          TOKEN=$(docker exec "$NAME" sh -c \
+            'grep -m1 "^OPENCLAW_GATEWAY_TOKEN=" /app/apps/kazusa/world/.state/.env | cut -d= -f2-' \
+            | tr -d '\r\n')
+          if [ -z "$TOKEN" ]; then
+            echo "the image's launcher wrote no Gateway token"
+            docker logs "$NAME" 2>&1 | tail -40
+            exit 1
+          fi
           curl -sS -i http://127.0.0.1:3000/kazusa/access > /tmp/kazusa-image-curl.txt || true
-          # A fresh image has no world yet: the setup guide answers the root path,
-          # the world is private (401), and the setup guide is the one open page.
-          node "$GITHUB_WORKSPACE/workbench/projects/kazusa/scripts/public_view_smoke.mjs" \
-            --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN" --json \
-            > /tmp/smoke-image.json
-          cat /tmp/smoke-image.json
           echo "== root page (setup guide) =="
           curl -sS -o /tmp/root.html -w 'GET / -> %{http_code}\n' http://127.0.0.1:3000/
+          # The smoke never prints the token; the diagnose step redacts it too.
+          node "$GITHUB_WORKSPACE/workbench/projects/kazusa/scripts/public_view_smoke.mjs" \
+            --base http://127.0.0.1:3000 --token "$TOKEN" --json > /tmp/smoke-image.json
+          cat /tmp/smoke-image.json
           docker rm --force "$NAME" >/dev/null 2>&1 || true
 
       - name: Diagnose full-repo failure (token redacted)
         if: failure() && steps.b2d.outcome == 'failure'
         run: |
-          redact() { if [ -n "$OPENCLAW_GATEWAY_TOKEN" ]; then sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1"; else cat "$1"; fi | tr -d '\r' | tr '\n' ' ' | cut -c1-900; }
+          redact() { if [ -n "${TOKEN:-}" ]; then sed "s/$TOKEN/<redacted>/g" "$1"; else cat "$1"; fi | tr -d '\r' | tr '\n' ' ' | cut -c1-900; }
           echo "::error::smoke: $(redact /tmp/smoke-image.json 2>/dev/null || true)"
           echo "::error::curl: $(redact /tmp/kazusa-image-curl.txt 2>/dev/null || true)"
