@@ -39,8 +39,8 @@ These were offered at the end of the previous message and are now **retracted** 
 
 ### B — Owner-machine gates (blocked in this sandbox)
 
-- [~] **B1 — Upstream Kazusa runtime gate:** automated on GitHub Actions via `.github/workflows/kazusa-fork-gate.yml` (Node 24.24.0, `npm ci`, typecheck, vitest, lint; run `gh workflow run kazusa-fork-gate.yml`); local sandbox still blocked — Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
-- [~] **B2 — Live viewer smoke test:** HTTP security matrix automated in `scripts/public_view_smoke.mjs` (+3 offline mock tests, CI job); tunnel + visual `watch-view` still pending — static half done 2027-01-01 (`adapter/tests/test_public_view_contract.py`, 7 offline guards on pinned upstream `158ef704` + RUNBOOK §8); browser half still pending — run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
+- [x] **B1 — Upstream Kazusa runtime gate:** **PASSED on GitHub Actions** (`kazusa-fork-gate` run 53077550488 on `kazusa-fork@main`, Node 24.24.0: exact `npm ci`, `npm run typecheck`, vitest with 20s CI timeout, `npm run lint` all green); local sandbox still blocked by Node 22 / `openclaw` TLS — Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
+- [~] **B2 — Live viewer smoke test:** HTTP security matrix **PASSED on GitHub Actions** against built `kazusa-fork@main` with synthetic token (`scripts/public_view_smoke.mjs`, +3 offline mock tests); Cloudflare tunnel + visual `watch-view` / owner sign-in in a browser still owner-side — static half done 2027-01-01 (`adapter/tests/test_public_view_contract.py`, 7 offline guards on pinned upstream `158ef704` + RUNBOOK §8); browser half still pending — run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
 - [ ] **B3 — Koboldcpp lane check:** choose GGUF + GPU; verify `--jinjatools` tool-call format and whether `--parallelrequests` actually batches Kazusa's turns or falls back to serial. Check `/api/extra/perf` queue depth under load.
 - [ ] **B4 — Oracle A1 LiteLLM deployment (Odysseus Track F):** `GATEWAY_HANDOFF.md` says *documented, not built* — provision VM, Postgres 16, split Redis (cache `allkeys-lru` / state `noeviction`+AOF), create virtual keys, daily off-VM `pg_dump`, back up `LITELLM_SALT_KEY` separately. Keep it separate from the embedded Hermes Lite router (F5).
 
@@ -112,3 +112,10 @@ Question: was `litellm-gateway` synced into the upstream/destination source repo
 - **B2 (HTTP layer):** `kazusa/scripts/public_view_smoke.mjs` checks visitor `observe`-only `/kazusa/access`, 403 on `/kazusa/send` (play) and `/kazusa/clock` (manage), 401 on wrong token, HMAC `kazusa_owner` cookie (never containing the raw token), owner role, sign-out, and `--sse` observed-only events. `scripts/public_view_smoke.test.mjs` (3 offline mock tests, wired into `make check`) proves it fails when a visitor is writable or SSE leaks raw messages.
 - **A4 (digest pinning):** `litellm-gateway/tools/pin_digests.py` + `tests/test_pin_digests.py` (6 offline tests, gateway now 133 tests). `--check` is offline; default resolves via `docker buildx imagetools inspect`, verifies ghcr.io with `cosign verify`, rewrites atomically, and runs `lint_gateway.py` (verified 4 → 0 warnings on a temp deploy copy with injected digests).
 - **Boundary cleanup:** Oracle A1 / litellm-gateway gates were removed from `kazusa/scripts/owner_gates.py`; it now reports only Kazusa gates G0–G5 plus a cross-project pointer footer.
+
+**Live CI verification (2027-01-01, HEAD `1f4be50`):** `kazusa-fork-gate` run
+`53077550488` green on `freeforall1932-design/kazusa-fork@main` — B1 exact
+`npm ci` / typecheck / vitest / lint on Node 24.24.0 and B2 HTTP security
+matrix against the built public frontend (synthetic token, no secrets, no
+public tunnel). `kazusa-gate` (3 jobs) and `litellm-gateway-gate` also green on
+that SHA. `skills-gate` remains a pre-existing unrelated failure.
