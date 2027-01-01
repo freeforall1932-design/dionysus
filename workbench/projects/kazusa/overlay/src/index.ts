@@ -19,3 +19,4 @@ export * from "./world/validation.ts";
 export * from "./benchmark/scenarios.ts";
 export * from "./benchmark/score.ts";
 export * from "./benchmark/harness.ts";
+export * from "./simulation/miniature.ts";

@@ -29,6 +29,8 @@ Implements the plan in [`../FACILITATION_PLAN.md`](../FACILITATION_PLAN.md) §3�
 | `src/clock/dilation.ts` | 0.4× dilation, nested restoration, request budget | `Clock.setSpeed` |
 | `src/context/budget.ts` | Hard ≤6K total-context compaction (drop oldest, flag infeasible system prompt) | `maxContextTokens` / `tailTokens` (see caveat) |
 | `src/world/validation.ts` | Signature check, conflict rejection, hash-chained audit log | clock + transaction patterns |
+| `src/simulation/miniature.ts` | Compact Abydos-style fixture and world loop composing the real overlay policies | small-cast/local-first test harness |
+| `src/simulation/cli.ts` | Offline JSON trace of the miniature scenarios | — |
 
 Upstream constants mirrored: `maxConcurrentBrains` default **16**,
 `maxContextTokens` 64_000 (min 16_000), `tailTokens` 6_000,
@@ -43,10 +45,46 @@ and injected fetch/sleep).
 ```sh
 npm install
 npm run typecheck   # tsc --noEmit
-npm test            # vitest run — 50 tests, 8 files (verified 2027-01-01)
+npm test            # vitest run — 65 tests, 9 files (verified 2027-01-01)
+npm run miniature   # offline Abydos miniature JSON trace
 npm run ab -- --mock                                   # offline A/B harness demo
 npm run ab -- --candidates helium,flash-lite,gemma     # live A/B (needs GEMINI_API_KEY)
 ```
+
+## Compact Abydos miniature
+
+`src/simulation/miniature.ts` is an **original fictional policy-test fixture**,
+not canonical Abydos lore and not the actual Kazusa runtime. The Kazusa engine
+repository and world lore are separate: the engine has starter/test data, while
+the selected world's cast, map, wiki, and memories come from its own world
+repository or downloaded package. This fixture does not load that package and
+must not supply lore for the actual Kazusa harness. It contains three invented
+regions within 150 metres of one another, three invented cast members, and four
+invented background NPCs: a robot villain, a thug, a dog merchant, and a
+businessman. It composes the local scheduler, attention policy, clock, context
+budget, provider retry wrapper, and world validator rather than reimplementing
+them. The public [Kivotos world repository](https://github.com/openrp-worlds/kazusa-cute-and-funny-world-of-kivotos)
+contains real Abydos material, but it is not imported here.
+
+The 11 tests in `test/miniature.test.ts` simulate what each check is for:
+
+| Scenario | What it proves |
+|---|---|
+| Nearby regions and sparse population | Region proximity and small-cast/NPC topology |
+| Routine background chatter | No provider call; deterministic NPC behavior |
+| Direct address to a busy NPC | `STEER` engages the NPC despite its lease |
+| Urgent active-cast event | `QUEUE_NEXT` permits one model turn |
+| Routine active-cast chatter | `DEFER` avoids spending a model turn |
+| Lease advancement | Correct next-wake time after simulation time advances |
+| Interaction burst | Clock dilation and concurrent-request budget |
+| Repeated dialogue | Context compaction retains the latest message |
+| Provider 429 | Retry honors injected `Retry-After` backoff |
+| Partial completion | No replay/duplication after a non-replayable failure |
+| Sensitive world mutation | Approval, conflict rejection, and audit commit |
+
+Run only this suite with `npx vitest run test/miniature.test.ts`, or inspect the
+same offline trace with `npm run miniature`. No keys, network, Docker, Oracle
+VM, or live provider are needed.
 
 ## Capacity math (Google, one project)
 
@@ -71,7 +109,7 @@ deterministic: 50–100 NPCs cost **zero** extra API quota.
 
 ## Status / not yet done
 
-- ✅ Phase 2 scaffold + hermetic unit tests (50 passing, verified 2027-01-01).
+- ✅ Phase 2 scaffold + hermetic unit tests (65 passing, verified 2027-01-01).
 - ⏳ Phase 0/1 exact-lock verification needs Node 24 + the locked OpenClaw
   tarball on the owner machine (blocked by sandbox egress).
 - ⏳ Phase 3 local inference (Ollama/LM Studio/KoboldCpp) and Phase 5 owned

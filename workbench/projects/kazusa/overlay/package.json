@@ -8,7 +8,8 @@
     "test": "vitest run",
     "watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "ab": "tsx src/benchmark/cli.ts"
+    "ab": "tsx src/benchmark/cli.ts",
+    "miniature": "tsx src/simulation/cli.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

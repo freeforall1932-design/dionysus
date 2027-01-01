@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kivotos Quest Test Bench</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">COMPACT OFFLINE TEST BENCH</p>
+        <h1>Kivotos Quest Lab</h1>
+        <p class="subtitle">Log an action. Check the test list. Get the next instruction.</p>
+      </div>
+      <span id="source-badge" class="source-badge">Loading source…</span>
+    </header>
+
+    <nav class="tabs" aria-label="Quest bench views">
+      <button class="tab active" data-tab="quest">Quest</button>
+      <button class="tab" data-tab="log">Event log <span id="event-count">0</span></button>
+      <button class="tab" data-tab="tests">Test list</button>
+    </nav>
+
+    <main>
+      <section id="panel-quest" class="panel">
+        <div id="quest-content"></div>
+        <section class="action-builder" aria-labelledby="action-builder-title">
+          <h2 id="action-builder-title">Record an action</h2>
+          <p>Use this for a manual test action or forward a normalized event from another harness.</p>
+          <form id="action-form" class="action-form">
+            <label>Action
+              <select id="action-type">
+                <option value="talk">Talk / message</option>
+                <option value="visit">Visit / move</option>
+                <option value="custom">Other action</option>
+              </select>
+            </label>
+            <label>Target ID or name
+              <input id="action-target" placeholder="hoshino-takanashi" autocomplete="off" />
+            </label>
+            <label class="details-field">Details
+              <input id="action-details" placeholder="What happened?" autocomplete="off" />
+            </label>
+            <button type="submit" class="primary">Log action</button>
+          </form>
+        </section>
+      </section>
+
+      <section id="panel-log" class="panel" hidden>
+        <div class="panel-heading">
+          <div><p class="eyebrow">EVIDENCE</p><h2>Event log</h2></div>
+          <button id="export-log" class="secondary">Export JSON</button>
+        </div>
+        <p class="muted">Newest first. Complete event stream; <span id="action-count">0</span> quest actions. The raw log is kept even when an action is out of order.</p>
+        <div id="log-content"></div>
+      </section>
+
+      <section id="panel-tests" class="panel" hidden>
+        <div class="panel-heading">
+          <div><p class="eyebrow">AUTOMATIC EVALUATION</p><h2>Test list</h2></div>
+          <button id="reset-log" class="secondary">Reset log</button>
+        </div>
+        <div id="tests-content"></div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Authored test quest using pinned Kivotos IDs; not an official story quest.</span>
+      <span>UI/API actions only — no direct Kazusa control.</span>
+    </footer>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
