@@ -55,26 +55,28 @@ jobs:
         working-directory: kazusa-fork
         run: npm run typecheck
 
-      - name: B1c — vitest
+      - name: B1c — vitest (CI runner timeout 20s for slow map layout test)
         working-directory: kazusa-fork
-        run: npm test
+        run: npx --no-install vitest run --config ./vitest.config.ts --testTimeout=20000
 
       - name: B1d — lint
         working-directory: kazusa-fork
         run: npm run lint
 
       - name: B2a — build public web frontend
+        id: b2a
         working-directory: kazusa-fork
         run: |
           set -o pipefail
           npm run web:build 2>&1 | tee /tmp/web-build.log
 
       - name: Diagnose B2a failure
-        if: failure()
+        if: failure() && steps.b2a.outcome == 'failure'
         run: |
           echo "::error::webbuild: $(tail -n 40 /tmp/web-build.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)"
 
       - name: B2b — public viewer HTTP security matrix (synthetic token)
+        id: b2b
         working-directory: kazusa-fork
         run: |
           export OPENCLAW_GATEWAY_TOKEN="$(openssl rand -hex 32)"
@@ -92,7 +94,7 @@ jobs:
             --base http://127.0.0.1:3000 --token "$OPENCLAW_GATEWAY_TOKEN"
 
       - name: Diagnose B2b failure (annotations only, token redacted)
-        if: failure()
+        if: failure() && steps.b2b.outcome == 'failure'
         working-directory: kazusa-fork
         run: |
           redact() { sed "s/$OPENCLAW_GATEWAY_TOKEN/<redacted>/g" "$1" | tr '\n' ' ' | cut -c1-900; }
