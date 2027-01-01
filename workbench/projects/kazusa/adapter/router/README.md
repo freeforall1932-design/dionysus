@@ -56,25 +56,37 @@ character traits
 
 ## The free provider pool (verified Dec 2026)
 
+Mine of the two repos (awesome-freellm-apis, Free-LLM-fork `providers.json`,
+103 providers) for models equal/higher than Gemma 4 31B, plus off-site
+DeepSeek checks.
+
 ### Small tier — characters that don't need much thinking
 
-| Provider | Model served | Free-tier rate | Why it's here |
+Gemma 4 31B is the named pick. **Five** free, no-card, refillable providers
+serve it directly, plus equal 27B alternatives — no single point of failure.
+
+| Provider | Model served | Free-tier rate | Refill |
 |---|---|---|---|
-| **Google AI Studio** | `gemma-4-31b-it` | Varies by model/account; 1M context, no card | canonical home of Gemma 4 31B |
-| **Heli** | `google/gemma-4-31b-it:free` | 10 RPM, 100 RPD | refillable free Gemma 4 31B |
-| **Groq** | `qwen/qwen3.8-27b` | 30 RPM, 1,000 RPD, 8,000 TPM | fast small model; big fallback headroom |
-| **Groq** | `openai/gpt-oss-20b` | 30 RPM, 1,000 RPD, 8,000 TPM | small MoE alternative |
+| **Google AI Studio** | `gemma-4-31b-it` | Varies; 1M ctx, no card | ✅ |
+| **Heli** | `google/gemma-4-31b-it:free` | 10 RPM, 100 RPD | ✅ |
+| **AIHubMix** | `gemma-4-31b-it-free` | 5 RPM, 100 RPD | ✅ |
+| **Requesty** | `google/gemma-4-31b-it` | 20 RPM, 200 RPD | ✅ |
+| **AMD Radeon Cloud** | `Gemma-4-31B-IT` | 20 RPM/key, daily cap | ✅ |
+| **Groq** | `qwen/qwen3.8-27b` | 30 RPM, 1,000 RPD, 8K TPM | ✅ |
+| **ModelScope** | `Qwen/Qwen3.8-27B` | 2,000 RPD (Magicubes) | ✅ |
+| **Cloudflare Workers AI** | `@cf/qwen/qwen3.8-27b` | 300 RPM, 10k neurons/day | ✅ |
+| **SEA-LION API** | `aisingapore/Qwen-SEA-LION-v4.5-27B-IT` | 10 RPM | ✅ |
 
 ### Big tier — characters that need a thinking step (DeepSeek)
 
 All verified **free, no-card, refillable** as of Dec 2026 (from the two catalogs
-+ `maybe.md` + fresh checks). Cloudflare / NVIDIA / Chutes / AxForge are
-**excluded** (see the research note below).
++ `maybe.md` + fresh checks).
 
 | Provider | Model served | Free-tier rate | Refill |
 |---|---|---|---|
-| **ModelScope** | `deepseek-ai/DeepSeek-V4-Pro` | 2,000 RPD total (≤500/model), no card | daily ✅ |
-| **ModelScope** | `deepseek-ai/DeepSeek-V4.1-Flash` | 2,000 RPD total (≤500/model), no card | daily ✅ |
+| **ModelScope** | `deepseek-ai/DeepSeek-V4-Pro` | 2,000 RPD (≤500/model), no card | daily ✅ |
+| **ModelScope** | `deepseek-ai/DeepSeek-V4.1-Flash` | 2,000 RPD (≤500/model), no card | daily ✅ |
+| **Cloudflare Workers AI** | `@cf/deepseek-ai/deepseek-v4.1-flash-1214` | 300 RPM, 10k neurons/day | daily ✅ |
 | **Token Harbor** | `deepseek-v4.1-flash:free` | 60 RPM / 1,800 RPH, no card | rolling 7-day ✅ |
 | **Zro (MoonMath)** | `deepseek-v4.1-flash` | daily allowance, no card | daily ✅ |
 | **CheapLLM** | `deepseek-v4.1-flash-1017` | 25K in + 2K out tokens/hr, no card | hourly ✅ |
@@ -97,6 +109,9 @@ pay-per-token with a prepaid balance, and it publishes **concurrency** limits
   `api-inference.modelscope.ai/v1` (Global). **2,000 RPD** total (≤500/model),
   no card. Serves `DeepSeek-V4-Pro` + `DeepSeek-V4.1-Flash`. **Best refillable
   DeepSeek pick.** Caveat: CN signup needs an Alibaba account/phone.
+- **Cloudflare Workers AI** — **300 RPM**, 10,000 neurons/day, no card.
+  Serves `@cf/deepseek-ai/deepseek-v4.1-flash-1214`. Verified current per the
+  Dec 31 catalog. Re-added: the user hadn't tried it, not excluded it.
 - **Token Harbor** — `tokenharbor.ai/v1`. `deepseek-v4.1-flash:free`, 60 RPM /
   1,800 RPH, rolling 7-day allowance, no card. Free route must be enabled in
   the dashboard; prompts may be retained for diagnostics.
@@ -111,8 +126,6 @@ pay-per-token with a prepaid balance, and it publishes **concurrency** limits
   (per `maybe.md`). Not a current option.
 - **NVIDIA NIM** — 1,000 free credits are a **one-time grant**, not a recurring
   refill. Excluded on the refill requirement.
-- **Cloudflare Workers AI** — genuinely current/refillable (10k neurons/day,
-  Dec 31 catalog) but excluded per the user's direction.
 - **AxForge** — now **requires a card check** (not no-card). Excluded.
 - **Venice.ai** — web-UI only (10 prompts/day); the API Playground gives
   **0 free credits/day**. Not an API-key host.
@@ -120,32 +133,46 @@ pay-per-token with a prepaid balance, and it publishes **concurrency** limits
 - **SiliconFlow** — 1,000 RPM / 50k TPM but **DeepSeek is paid** there; free
   tier is small models only. Not a DeepSeek host.
 
+## Fork of `alistaitsacle/free-llm-api-keys`
+
+The original repo `alistaitsacle/free-llm-api-keys` is **blocked by GitHub
+(TOS)** and no longer accessible. The live same-named successor is:
+
+- **`freellms/free-llm-api-keys`** — https://github.com/freellms/free-llm-api-keys
+  (113 stars, 13 forks, pushed 2026-12-22). Same purpose: a directory of free
+  LLM API keys (23 providers, no card, OpenAI-compatible) for Cursor, Codex,
+  Claude Code, Aider, Cline. Its forks are listed at the repo's forks page.
+  Full provider list at https://freellms.org/providers.
+
 ## Uzawa Reisa — the pick
 
 ```
 CharacterSpec("uzawa-reisa", "straightforward, energetic, friendly and honest")
    → derive_thinking  →  small   (doesn't need much thinking)
    → pick_model       →  gemma-4-31b-it
-   → chain            →  groq-small-qwen → groq-small-oss → heli → google-ai-studio
+   → chain            →  cloudflare-small-qwen → groq-small-qwen → heli
+                        → sea-lion-small → aihubmix → modelscope-small-qwen
+                        → google-ai-studio
 ```
 
 Uzawa Reisa is straightforward, energetic, friendly, and honest — she **doesn't
 need much thinking** to be embodied, so a **small model** (Gemma 4 31B) is the
-right fit: cheap, fast, in character, no thinking-step overhead. The chain
-gives four small-model fallbacks so a 429 or outage on one provider never stops
-her.
+right fit: cheap, fast, in character, no thinking-step overhead. Five
+providers serve Gemma 4 31B directly and four more serve equal 27B models, so a
+429 or outage on one provider never stops her.
 
 A contrasting example (the thinking nerd):
 
 ```
 CharacterSpec("nerd", "a thinking nerd, analytical and strategic")
    → big → deepseek-v4.1-flash
-   → chain: token-harbor-deepseek → megaseek-deepseek → modelscope-deepseek-pro
-            → modelscope-deepseek-flash → zro-deepseek → cheapllm-deepseek
+   → chain: cloudflare-deepseek → token-harbor-deepseek → megaseek-deepseek
+            → modelscope-deepseek-pro → modelscope-deepseek-flash
+            → zro-deepseek → cheapllm-deepseek
 ```
 
 A complex character that **needs a thinking step** to be embodied gets a **big
-model** (DeepSeek) — enough capacity to reason in character — with six
+model** (DeepSeek) — enough capacity to reason in character — with seven
 refillable, no-card DeepSeek fallbacks so a 429 or outage on one host never
 stops the character.
 

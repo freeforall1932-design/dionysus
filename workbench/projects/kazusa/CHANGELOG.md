@@ -3,6 +3,28 @@
 Audit trail of work done on this branch (`arena/1aa7b518-dionysus`), for
 future-session review. Newest first.
 
+## 2026-12-31 — Router pool expansion + Cloudflare re-add + fork found
+
+**Commit `bf0df76`** verified the DeepSeek pool. This session expands the
+small tier and re-adds Cloudflare per the user's clarification.
+
+- **Cloudflare re-added** to the big tier (DeepSeek) and small tier (Qwen
+  27B): the user hadn't tried it, not excluded it, and the Dec 31 catalog
+  confirms it is current/refillable (10k neurons/day, 300 RPM).
+- **Small tier expanded from 1 Gemma 4 31B provider to 9 providers**: 5 serve
+  Gemma 4 31B directly (Google AI Studio, Heli, AIHubMix, Requesty, AMD
+  Radeon Cloud) plus 4 equal-27B alternatives (Groq, ModelScope, Cloudflare,
+  SEA-LION). Mined from the two repos' 103-provider catalog for models
+  equal/higher than Gemma 4 31B. No longer a single point of failure.
+- **Big tier** now 7 DeepSeek hosts (added Cloudflare alongside ModelScope,
+  Token Harbor, Zro, CheapLLM, MegaSeek).
+- **Fork of `alistaitsacle/free-llm-api-keys`**: the original is blocked by
+  GitHub (TOS). The live same-named successor is
+  **`freellms/free-llm-api-keys`** (113 stars, 13 forks, pushed 2026-12-22,
+  23 providers, no card). Recorded in the router README.
+
+41 tests pass.
+
 ## 2026-12-31 — Router model-fit fix + verified DeepSeek provider pool
 
 **Commit `86df06f`** fixed the character-fit axis (size small/big, not

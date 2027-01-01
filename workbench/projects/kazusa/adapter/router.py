@@ -424,6 +424,9 @@ def default_pool() -> RouterConfig:
     """
     providers = (
         # --- small tier: no thinking step, cheap/fast (energetic characters) ---
+        # Gemma 4 31B is the named pick. Five free, no-card, refillable
+        # providers serve it directly, plus equal 27B alternatives, so the
+        # small tier is no longer a single point of failure.
         ProviderSpec(
             name="google-ai-studio",
             base_url="https://generativelanguage.googleapis.com/v1beta/openai",
@@ -437,23 +440,54 @@ def default_pool() -> RouterConfig:
             rpm=10, rpd=100, tpm=0, tpd=0,
         ),
         ProviderSpec(
+            name="aihubmix",
+            base_url="https://aihubmix.com/v1",
+            model="gemma-4-31b-it-free",
+            rpm=5, rpd=100, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="requesty",
+            base_url="https://router.requesty.ai/v1",
+            model="google/gemma-4-31b-it",
+            rpm=20, rpd=200, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="amd-radeon",
+            base_url="https://developer.amd.com.cn/radeon/api/v1",
+            model="Gemma-4-31B-IT",
+            rpm=20, rpd=0, tpm=0, tpd=0,
+        ),
+        # Equal 27B alternatives (same capability class as Gemma 4 31B).
+        ProviderSpec(
             name="groq-small-qwen",
             base_url="https://api.groq.com/v1",
             model="qwen/qwen3.8-27b",
             rpm=30, rpd=1000, tpm=8000, tpd=200000,
         ),
         ProviderSpec(
-            name="groq-small-oss",
-            base_url="https://api.groq.com/v1",
-            model="openai/gpt-oss-20b",
-            rpm=30, rpd=1000, tpm=8000, tpd=200000,
+            name="modelscope-small-qwen",
+            base_url="https://api-inference.modelscope.cn/v1",
+            model="Qwen/Qwen3.8-27B",
+            rpm=0, rpd=2000, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="cloudflare-small-qwen",
+            base_url="https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
+            model="@cf/qwen/qwen3.8-27b",
+            rpm=300, rpd=0, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="sea-lion-small",
+            base_url="https://api.sea-lion.ai/v1",
+            model="aisingapore/Qwen-SEA-LION-v4.5-27B-IT",
+            rpm=10, rpd=0, tpm=0, tpd=0,
         ),
         # --- big tier: a thinking step, big model (complex characters) ---
-        # Verified free, no-card, REFILLABLE DeepSeek hosts (Dec 2026 research +
-        # maybe.md). Cloudflare / NVIDIA / Chutes / AxForge excluded: user did
-        # not want Cloudflare/NVIDIA/Chutes, Chutes is discontinued (free tier
-        # retired 2026-03-15), NVIDIA's 1k credits are one-time not refillable,
-        # and AxForge now requires a card check.
+        # Verified free, no-card, REFILLABLE DeepSeek hosts (Dec 2026 research
+        # + maybe.md). Cloudflare re-added: the user only hadn't tried it, not
+        # excluded it, and the Dec 31 catalog confirms it is current/refillable.
+        # Chutes (discontinued), NVIDIA (one-time credits), AxForge (card
+        # check) remain excluded.
         ProviderSpec(
             name="modelscope-deepseek-pro",
             base_url="https://api-inference.modelscope.cn/v1",
@@ -465,6 +499,12 @@ def default_pool() -> RouterConfig:
             base_url="https://api-inference.modelscope.cn/v1",
             model="deepseek-ai/DeepSeek-V4.1-Flash",
             rpm=0, rpd=2000, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="cloudflare-deepseek",
+            base_url="https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
+            model="@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+            rpm=300, rpd=0, tpm=0, tpd=0,
         ),
         ProviderSpec(
             name="token-harbor-deepseek",
@@ -492,14 +532,19 @@ def default_pool() -> RouterConfig:
         ),
     )
     models = (
-        # Small tier: characters that don't need much thinking.
+        # Small tier: characters that don't need much thinking. Gemma 4 31B
+        # (the named pick) plus equal 27B alternatives.
         ModelSpec("gemma-4-31b-it", THINKING_SMALL),
         ModelSpec("google/gemma-4-31b-it:free", THINKING_SMALL),
+        ModelSpec("gemma-4-31b-it-free", THINKING_SMALL),
         ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL),
-        ModelSpec("openai/gpt-oss-20b", THINKING_SMALL),
+        ModelSpec("Qwen/Qwen3.8-27B", THINKING_SMALL),
+        ModelSpec("@cf/qwen/qwen3.8-27b", THINKING_SMALL),
+        ModelSpec("aisingapore/Qwen-SEA-LION-v4.5-27B-IT", THINKING_SMALL),
         # Big tier: characters that need a thinking step.
         ModelSpec("deepseek-ai/DeepSeek-V4-Pro", THINKING_BIG),
         ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash", THINKING_BIG),
+        ModelSpec("@cf/deepseek-ai/deepseek-v4.1-flash-1214", THINKING_BIG),
         ModelSpec("deepseek-v4.1-flash:free", THINKING_BIG),
         ModelSpec("deepseek-v4.1-flash", THINKING_BIG),
         ModelSpec("deepseek-v4.1-flash-1017", THINKING_BIG),
