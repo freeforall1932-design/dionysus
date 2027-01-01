@@ -1,7 +1,9 @@
 """Tests for the multi-provider router with character-fit model selection.
 
 Exercises, with a faked transport and no network:
-- character → thinking-tier derivation and model fit (the "plus workflow");
+- character → model-size derivation and model fit (the "plus workflow"):
+  doesn't-need-thinking → small model (Gemma 4 31B); needs-thinking → big
+  model (DeepSeek);
 - the provider chain and its ordering by rate-limit headroom;
 - failover on 429/503 (retry-aware) and on transport/HTTP failures;
 - cool-provider deprioritisation after a 429;
@@ -27,13 +29,12 @@ from adapter.router import (  # noqa: E402
     default_pool,
     derive_thinking,
     pick_model,
-    THINKING_FLASH,
-    THINKING_REASONING,
-    THINKING_STANDARD,
+    THINKING_BIG,
+    THINKING_SMALL,
 )
 
-FLASH_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
-REASON_MODEL = "moonshotai/kimi-k3.1-pro"
+GEMMA = "gemma-4-31b-it"
+DEEPSEEK_PRO = "deepseek-ai/DeepSeek-V4-Pro"
 
 
 def ok(text="hello"):
@@ -66,90 +67,91 @@ class FakeTransport:
         return item
 
 
-class ThinkingDerivation(unittest.TestCase):
-    def test_flash_traits(self):
+class SizeDerivation(unittest.TestCase):
+    def test_no_thinking_traits_small(self):
         c = CharacterSpec("u", "straightforward, energetic, friendly, honest")
-        self.assertEqual(derive_thinking(c), THINKING_FLASH)
+        self.assertEqual(derive_thinking(c), THINKING_SMALL)
 
-    def test_thinking_traits(self):
+    def test_thinking_traits_big(self):
         c = CharacterSpec("n", "a thinking nerd, analytical and strategic")
-        self.assertEqual(derive_thinking(c), THINKING_REASONING)
+        self.assertEqual(derive_thinking(c), THINKING_BIG)
 
-    def test_neutral_is_standard(self):
+    def test_neutral_defaults_small(self):
         c = CharacterSpec("p", "a calm, steady person")
-        self.assertEqual(derive_thinking(c), THINKING_STANDARD)
+        self.assertEqual(derive_thinking(c), THINKING_SMALL)
 
     def test_explicit_override(self):
-        c = CharacterSpec("u", "energetic", thinking=THINKING_REASONING)
-        self.assertEqual(derive_thinking(c), THINKING_REASONING)
+        c = CharacterSpec("u", "energetic", size=THINKING_BIG)
+        self.assertEqual(derive_thinking(c), THINKING_BIG)
 
 
 class ModelFit(unittest.TestCase):
     def setUp(self):
         self.config = cfg(
             providers=[
-                spec("groq", "openai/gpt-oss-120b", rpm=30, rpd=1000),
-                spec("modelscope", FLASH_MODEL, rpm=10, rpd=2000),
-                spec("axforge", "deepseek-v4.1-flash", rpm=120, rpd=0),
-                spec("nvidia", REASON_MODEL, rpm=40, rpd=0),
+                spec("google", GEMMA, rpm=10, rpd=0),
+                spec("heli", "google/gemma-4-31b-it:free", rpm=10, rpd=100),
+                spec("groq", "qwen/qwen3.8-27b", rpm=30, rpd=1000),
+                spec("modelscope", DEEPSEEK_PRO, rpm=10, rpd=2000),
+                spec("nvidia", "moonshotai/kimi-k3.1-pro", rpm=40, rpd=0),
             ],
             models=[
-                ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash", THINKING_FLASH),
-                ModelSpec("deepseek-v4.1-flash", THINKING_FLASH),
-                ModelSpec("openai/gpt-oss-120b", THINKING_FLASH),
-                ModelSpec("moonshotai/kimi-k3.1-pro", THINKING_REASONING),
+                ModelSpec(GEMMA, THINKING_SMALL),
+                ModelSpec("google/gemma-4-31b-it:free", THINKING_SMALL),
+                ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL),
+                ModelSpec(DEEPSEEK_PRO, THINKING_BIG),
+                ModelSpec("moonshotai/kimi-k3.1-pro", THINKING_BIG),
             ],
         )
 
-    def test_uzawa_picks_flash(self):
+    def test_no_thinking_picks_small(self):
         c = CharacterSpec("uzawa-reisa", "straightforward, energetic, friendly, honest")
-        self.assertEqual(derive_thinking(c), THINKING_FLASH)
-        # pick_model returns a flash-tier model.
-        self.assertIn(pick_model(self.config, c),
-                      {"deepseek-ai/DeepSeek-V4.1-Flash",
-                       "deepseek-v4.1-flash", "openai/gpt-oss-120b"})
+        self.assertEqual(derive_thinking(c), THINKING_SMALL)
+        model = pick_model(self.config, c)
+        self.assertEqual(self.config.model_size(model), THINKING_SMALL)
 
-    def test_nerd_picks_reasoning(self):
+    def test_thinking_picks_big(self):
         c = CharacterSpec("nerd", "a thinking nerd, analytical")
-        self.assertEqual(pick_model(self.config, c), REASON_MODEL)
+        self.assertEqual(derive_thinking(c), THINKING_BIG)
+        self.assertEqual(pick_model(self.config, c), DEEPSEEK_PRO)
 
-    def test_unknown_tier_falls_back_to_standard(self):
-        # A tier with no models falls back to standard-tier models.
+    def test_unknown_size_falls_back_to_other_size(self):
+        # A size with no models falls back to the other size.
         config = cfg(
-            providers=[spec("groq", "openai/gpt-oss-120b")],
-            models=[ModelSpec("openai/gpt-oss-120b", THINKING_STANDARD)],
+            providers=[spec("groq", "qwen/qwen3.8-27b")],
+            models=[ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL)],
         )
-        c = CharacterSpec("u", "energetic")  # flash tier, no flash model
-        self.assertEqual(pick_model(config, c), "openai/gpt-oss-120b")
+        c = CharacterSpec("n", "a thinking nerd")  # big tier, no big model
+        self.assertEqual(pick_model(config, c), "qwen/qwen3.8-27b")
 
 
 class ChainOrdering(unittest.TestCase):
     def test_high_headroom_first(self):
         pool = cfg(
             providers=[
-                spec("low", FLASH_MODEL, rpm=1, rpd=10),
-                spec("high", FLASH_MODEL, rpm=120, rpd=500),
-                spec("mid", FLASH_MODEL, rpm=60, rpd=100),
+                spec("low", GEMMA, rpm=1, rpd=10),
+                spec("high", GEMMA, rpm=120, rpd=500),
+                spec("mid", GEMMA, rpm=60, rpd=100),
             ],
-            models=[ModelSpec(FLASH_MODEL, THINKING_FLASH)],
+            models=[ModelSpec(GEMMA, THINKING_SMALL)],
         )
-        chain = [p.name for p in pool.providers_for_model(FLASH_MODEL)]
+        chain = [p.name for p in pool.providers_for_model(GEMMA)]
         self.assertEqual(chain, ["high", "mid", "low"])
 
-    def test_compatible_fallbacks_include_same_tier(self):
+    def test_compatible_fallbacks_include_same_size(self):
         pool = cfg(
             providers=[
-                spec("a", FLASH_MODEL, rpm=30),
-                spec("b", "deepseek-v4.1-flash", rpm=20),  # same flash tier
-                spec("c", REASON_MODEL, rpm=40),           # different tier
+                spec("a", GEMMA, rpm=30),
+                spec("b", "qwen/qwen3.8-27b", rpm=20),  # same small size
+                spec("c", DEEPSEEK_PRO, rpm=40),         # different size
             ],
             models=[
-                ModelSpec(FLASH_MODEL, THINKING_FLASH),
-                ModelSpec("deepseek-v4.1-flash", THINKING_FLASH),
-                ModelSpec(REASON_MODEL, THINKING_REASONING),
+                ModelSpec(GEMMA, THINKING_SMALL),
+                ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL),
+                ModelSpec(DEEPSEEK_PRO, THINKING_BIG),
             ],
         )
-        names = {p.name for p in pool.compatible_fallbacks(FLASH_MODEL)}
+        names = {p.name for p in pool.compatible_fallbacks(GEMMA)}
         self.assertEqual(names, {"a", "b"})
 
 
@@ -157,21 +159,20 @@ class Routing(unittest.TestCase):
     def setUp(self):
         self.config = cfg(
             providers=[
-                spec("primary", FLASH_MODEL, rpm=30, rpd=1000),
-                spec("backup", FLASH_MODEL, rpm=20, rpd=500),
-                spec("other", "deepseek-v4.1-flash", rpm=10, rpd=100),
+                spec("primary", GEMMA, rpm=30, rpd=1000),
+                spec("backup", GEMMA, rpm=20, rpd=500),
+                spec("other", "qwen/qwen3.8-27b", rpm=10, rpd=100),
             ],
             models=[
-                ModelSpec(FLASH_MODEL, THINKING_FLASH),
-                ModelSpec("deepseek-v4.1-flash", THINKING_FLASH),
+                ModelSpec(GEMMA, THINKING_SMALL),
+                ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL),
             ],
         )
 
     def test_primary_success(self):
         t = FakeTransport([ok("hi")])
         r = Router(self.config, transport=t)
-        resp = r.complete([{"role": "user", "content": "x"}],
-                          model=FLASH_MODEL)
+        resp = r.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertEqual(resp["choices"][0]["message"]["content"], "hi")
         self.assertIn("primary", t.calls[0]["url"])
 
@@ -185,8 +186,7 @@ class Routing(unittest.TestCase):
             ok("from-backup"),
         ])
         r = Router(self.config, transport=t, sleep=lambda s: None)
-        resp = r.complete([{"role": "user", "content": "x"}],
-                          model=FLASH_MODEL)
+        resp = r.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertEqual(resp["choices"][0]["message"]["content"], "from-backup")
         urls = [c["url"] for c in t.calls]
         self.assertTrue(any("primary" in u for u in urls))
@@ -198,13 +198,12 @@ class Routing(unittest.TestCase):
             ok("from-backup"),
         ])
         r = Router(self.config, transport=t, sleep=lambda s: None)
-        resp = r.complete([{"role": "user", "content": "x"}],
-                          model=FLASH_MODEL)
+        resp = r.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertEqual(resp["choices"][0]["message"]["content"], "from-backup")
 
     def test_falls_through_to_compatible_model(self):
-        # Both flash-tier providers for FLASH_MODEL fail (each exhausting its
-        # retries); the router should still reach a same-tier model on another
+        # Both small-tier providers for GEMMA fail (each exhausting its
+        # retries); the router should still reach a same-size model on another
         # provider.
         t = FakeTransport([
             (429, {}, {}), (429, {}, {}), (429, {}, {}),  # primary exhausted
@@ -212,15 +211,14 @@ class Routing(unittest.TestCase):
             ok("from-other"),
         ])
         r = Router(self.config, transport=t, sleep=lambda s: None)
-        resp = r.complete([{"role": "user", "content": "x"}],
-                          model=FLASH_MODEL)
+        resp = r.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertEqual(resp["choices"][0]["message"]["content"], "from-other")
 
     def test_all_rate_limited_raises(self):
         t = FakeTransport([(429, {}, {}), (429, {}, {}), (429, {}, {})])
         r = Router(self.config, transport=t, sleep=lambda s: None)
         with self.assertRaises(RateLimited):
-            r.complete([{"role": "user", "content": "x"}], model=FLASH_MODEL)
+            r.complete([{"role": "user", "content": "x"}], model=GEMMA)
 
     def test_budget_gating(self):
         t = FakeTransport([])
@@ -238,16 +236,16 @@ class Routing(unittest.TestCase):
         r = Router(self.config, transport=t)
         resp = r.complete([{"role": "user", "content": "hi"}], character=c)
         self.assertEqual(resp["choices"][0]["message"]["content"], "embodied")
-        # The model sent should be a flash-tier model.
-        self.assertIn(t.calls[0]["body"]["model"],
-                      {FLASH_MODEL, "deepseek-v4.1-flash"})
+        # The model sent should be a small-tier model.
+        self.assertEqual(self.config.model_size(t.calls[0]["body"]["model"]),
+                         THINKING_SMALL)
 
     def test_plan_reports_chain(self):
         c = CharacterSpec("uzawa", "straightforward, energetic, honest")
         r = Router(self.config)
         plan = r.plan(c)
-        self.assertEqual(plan["thinking"], THINKING_FLASH)
-        self.assertIn(FLASH_MODEL, plan["model"])
+        self.assertEqual(plan["size"], THINKING_SMALL)
+        self.assertEqual(self.config.model_size(plan["model"]), THINKING_SMALL)
         self.assertIn("primary", plan["chain"])
         self.assertIn("backup", plan["chain"])
 
@@ -256,10 +254,10 @@ class CoolProvider(unittest.TestCase):
     def test_429_cools_and_deprioritises(self):
         config = cfg(
             providers=[
-                spec("a", FLASH_MODEL, rpm=100, rpd=1000),
-                spec("b", FLASH_MODEL, rpm=90, rpd=900),
+                spec("a", GEMMA, rpm=100, rpd=1000),
+                spec("b", GEMMA, rpm=90, rpd=900),
             ],
-            models=[ModelSpec(FLASH_MODEL, THINKING_FLASH)],
+            models=[ModelSpec(GEMMA, THINKING_SMALL)],
         )
         # First call: a 429s enough to exhaust its retries, then b answers.
         # a should now be cool.
@@ -268,13 +266,13 @@ class CoolProvider(unittest.TestCase):
             ok("ok"),
         ])
         r = Router(config, transport=t1, sleep=lambda s: None)
-        r.complete([{"role": "user", "content": "x"}], model=FLASH_MODEL)
+        r.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertIn("a", r._cool)
         # Next call: a is cool, so b should be tried first.
         t2 = FakeTransport([ok("from-b")])
         r2 = Router(config, transport=t2, sleep=lambda s: None)
         r2._cool = dict(r._cool)  # carry the cool set
-        r2.complete([{"role": "user", "content": "x"}], model=FLASH_MODEL)
+        r2.complete([{"role": "user", "content": "x"}], model=GEMMA)
         self.assertIn("b", t2.calls[0]["url"])
 
 
@@ -284,14 +282,22 @@ class DefaultPool(unittest.TestCase):
         self.assertTrue(len(pool.providers) >= 5)
         self.assertTrue(len(pool.models) >= 4)
 
-    def test_uzawa_reisa_picks_deepseek_flash(self):
+    def test_uzawa_reisa_picks_small_gemma(self):
         pool = default_pool()
         c = CharacterSpec("uzawa-reisa",
                           "straightforward, energetic, friendly and honest")
-        self.assertEqual(derive_thinking(c), THINKING_FLASH)
-        # The named preference (DeepSeek Flash) should be a flash-tier model.
+        self.assertEqual(derive_thinking(c), THINKING_SMALL)
         model = pick_model(pool, c)
-        self.assertEqual(pool.model_tier(model), THINKING_FLASH)
+        self.assertEqual(pool.model_size(model), THINKING_SMALL)
+        # Gemma 4 31B is the named small pick and must be a small-tier model.
+        self.assertIn("gemma-4-31b", model.lower())
+
+    def test_thinking_nerd_picks_big_deepseek(self):
+        pool = default_pool()
+        c = CharacterSpec("nerd", "a thinking nerd, analytical and strategic")
+        self.assertEqual(derive_thinking(c), THINKING_BIG)
+        model = pick_model(pool, c)
+        self.assertEqual(pool.model_size(model), THINKING_BIG)
         self.assertIn("deepseek", model.lower())
 
     def test_every_pool_provider_is_refillable(self):

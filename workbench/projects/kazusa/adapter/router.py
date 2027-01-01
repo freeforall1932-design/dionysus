@@ -4,21 +4,25 @@ Extends the local+cloud adapter (``llm.py``) into the workflow the kazusa
 character pool needs:
 
 1. **Pick a provider list** — a pool of free, refillable, OpenAI-compatible
-   endpoints (Groq, Cloudflare Workers AI, NVIDIA NIM, OpenRouter, ModelScope,
-   Z.AI, Token Harbor, AxForge, …) whose RPM/TPM/RPD/TPD are not restrictive
-   for serving a single character.
-2. **Pick what model each provider uses** — a model catalog keyed by thinking
-   tier (``flash`` / ``standard`` / ``reasoning``), so each provider serves the
-   model that fits.
+   endpoints (Google AI Studio, Groq, ModelScope, Cloudflare Workers AI,
+   NVIDIA NIM, Heli, …) whose RPM/TPM/RPD/TPD are not restrictive for serving
+   a single character.
+2. **Pick what model each provider uses** — a model catalog keyed by *model
+   size* (``small`` / ``big``), so each provider serves the model that fits.
 3. **Fallback chain** — if the chosen provider is unavailable, rate-limited
-   (429/503), or unreachable, fall through to the next provider that serves the
-   same (or a compatible) model, retry-aware.
-4. **Character-fit "plus workflow"** — given a character's traits, derive a
-   thinking tier, then pick the model that embodies them. Uzawa Reisa
-   (straightforward, energetic, friendly, honest) is *low-thinking* → a big
-   MoE flash model (DeepSeek-V4.1-Flash, GPT-OSS) that answers without heavy
-   reasoning. A "thinking nerd" character is *high-thinking* → a reasoning
-   model.
+   (429/503), or unreachable, fall through to the next provider that serves
+   the same (or a compatible-size) model, retry-aware.
+4. **Character-fit "plus workflow"** — given a character's traits, decide how
+   *much thinking* the character needs, then pick a model of the matching
+   size:
+
+   - **Doesn't need much thinking** (straightforward, energetic, friendly,
+     honest) → a **small** model — **Gemma 4 31B** (the named pick) or an
+     equal small model (Qwen3.8-27B, GPT-OSS-20B). Cheap, fast, no thinking
+     step.
+   - **Needs a thinking step / is complex** (a thinking nerd, analytical,
+     strategic) → a **big** model — **DeepSeek** (V4-Pro / V4.1-Flash) or
+     another big model (Kimi-K3.1-Pro). Big enough to reason in character.
 
 The router is **stdlib-only** and **non-streaming**, inheriting the adapter's
 idempotency guarantee: a request completes on one provider or falls through as
@@ -32,7 +36,7 @@ retry/budget behaviour stays in lockstep with the base adapter.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 
 from .config import Provider
@@ -52,19 +56,20 @@ class RateLimited(AdapterError):
     """Every provider in the chain is rate-limited or unavailable."""
 
 
-# Thinking tiers. A character's traits map to one; the model catalog maps a
-# tier to the model(s) that should serve it.
-THINKING_FLASH = "flash"
-THINKING_STANDARD = "standard"
-THINKING_REASONING = "reasoning"
+# Model-size tiers. A character's traits map to how much thinking they need,
+# which maps to a model size. The axis is SIZE, not reasoning depth: small
+# models for characters that don't need much thinking; big models for
+# characters that need a thinking step to be embodied.
+THINKING_SMALL = "small"
+THINKING_BIG = "big"
 
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """One model an endpoint can serve, and the thinking tier it fits."""
+    """One model an endpoint can serve, and the model size it fits."""
 
     name: str
-    thinking: str = THINKING_STANDARD
+    size: str = THINKING_SMALL
 
 
 @dataclass(frozen=True)
@@ -72,9 +77,10 @@ class ProviderSpec:
     """One endpoint in the pool, with the model it serves and its limits.
 
     The rate-limit fields are the *free-tier* figures from the provider
-    catalogs (awesome-freellm-apis / Free-LLM-fork). They are recorded so the
-    router can order the chain by headroom and so a future policy can gate on
-    them; they do not enforce anything the provider doesn't.
+    catalogs (awesome-freellm-apis / Free-LLM-fork) and the off-site
+    DeepSeek/Gemma free-key research. They are recorded so the router can
+    order the chain by headroom and so a future policy can gate on them; they
+    do not enforce anything the provider doesn't.
     """
 
     name: str
@@ -93,13 +99,13 @@ class ProviderSpec:
 class CharacterSpec:
     """A character and the traits that drive model selection.
 
-    The traits are free text; the router derives a thinking tier from the
-    presence of thinking/heavy keywords vs. straightforward/energetic ones.
+    The traits are free text; the router derives a model size from the
+    presence of thinking/complex keywords vs. straightforward/simple ones.
     """
 
     name: str
     traits: str = ""
-    thinking: str | None = None  # override; derived from traits if None
+    size: str | None = None  # override; derived from traits if None
 
 
 @dataclass(frozen=True)
@@ -107,7 +113,7 @@ class RouterConfig:
     """The pool, the model catalog, and the retry/budget policy."""
 
     providers: tuple[ProviderSpec, ...]
-    # model name -> thinking tier
+    # model name -> model size
     models: tuple[ModelSpec, ...] = ()
     request_timeout: float = 60.0
     max_input_tokens: int = 8192
@@ -115,11 +121,11 @@ class RouterConfig:
     max_retries: int = 2
     max_retry_after: float = 30.0
 
-    def model_tier(self, model: str) -> str:
+    def model_size(self, model: str) -> str:
         for m in self.models:
             if m.name == model:
-                return m.thinking
-        return THINKING_STANDARD
+                return m.size
+        return THINKING_SMALL
 
     def providers_for_model(self, model: str) -> list[ProviderSpec]:
         """Providers that serve ``model``, ordered by rate-limit headroom.
@@ -135,58 +141,69 @@ class RouterConfig:
         )
 
     def compatible_fallbacks(self, model: str) -> list[ProviderSpec]:
-        """Providers serving the *same thinking tier* as ``model``, as backup.
+        """Providers serving the *same model size* as ``model``, as backup.
 
         If no provider serves the exact model, the router can fall through to a
-        different model in the same tier — the character still gets an answer
+        different model of the same size — the character still gets an answer
         that fits their thinking budget.
         """
-        tier = self.model_tier(model)
-        tier_models = {m.name for m in self.models if m.thinking == tier}
+        size = self.model_size(model)
+        size_models = {m.name for m in self.models if m.size == size}
         pool: list[ProviderSpec] = []
         for p in self.providers:
-            if p.model == model or p.model in tier_models:
+            if p.model == model or p.model in size_models:
                 pool.append(p)
         return sorted(pool, key=lambda p: (p.rpm, p.rpd), reverse=True)
 
 
 # ---------------------------------------------------------------- model-fit
 
-# Traits that point toward heavy reasoning (a "thinking nerd").
-_THINKING_HINTS = (
+# Traits that point toward a character that NEEDS a thinking step (a big
+# model): complex, analytical, strategic, deep reasoning.
+_BIG_HINTS = (
     "thinking", "reason", "nerd", "scholar", "strategic", "calculated",
-    "analytical", "philosoph", "scientific", "deep", "calculating",
+    "analytical", "philosoph", "scientific", "complex", "deep", "calculating",
+    "meticulous", "precise",
 )
-# Traits that point toward a fast, low-overhead answer.
-_FLASH_HINTS = (
+# Traits that point toward a character that DOESN'T need much thinking (a
+# small model): straightforward, energetic, friendly, honest, simple.
+_SMALL_HINTS = (
     "straightforward", "energetic", "friendly", "honest", "spontaneous",
-    "quick", "bright", "cheerful", "blunt", "direct", "fun", "playful",
+    "simple", "quick", "bright", "cheerful", "blunt", "direct", "fun",
+    "playful", "easygoing", "casual",
 )
 
 
 def derive_thinking(character: CharacterSpec) -> str:
-    """Pick a thinking tier from a character's traits (or the override)."""
-    if character.thinking:
-        return character.thinking
+    """Pick a model size from a character's traits (or the override).
+
+    Returns ``THINKING_BIG`` when the character needs a thinking step (complex
+    / analytical / strategic), ``THINKING_SMALL`` otherwise (including neutral
+    traits, which default to the cheap small model).
+    """
+    if character.size:
+        return character.size
     text = character.traits.lower()
-    if any(h in text for h in _THINKING_HINTS):
-        return THINKING_REASONING
-    if any(h in text for h in _FLASH_HINTS):
-        return THINKING_FLASH
-    return THINKING_STANDARD
+    if any(h in text for h in _BIG_HINTS):
+        return THINKING_BIG
+    return THINKING_SMALL
 
 
 def pick_model(config: RouterConfig, character: CharacterSpec) -> str:
     """The "plus workflow": choose the model that fits the character.
 
-    Returns the *best* model name for the character's thinking tier — the one
-    with the most providers serving it (most fallback headroom). If the tier
-    has no model in the catalog, falls back to the standard tier.
+    Returns the *best* model of the character's size — the one with the most
+    providers serving it (most fallback headroom). For a small-thinking
+    character that is Gemma 4 31B (the named pick) with small alternatives;
+    for a big-thinking character that is DeepSeek with big alternatives. If
+    the size has no model in the catalog, falls back to the other size.
     """
-    tier = derive_thinking(character)
-    candidates = [m for m in config.models if m.thinking == tier]
+    size = derive_thinking(character)
+    candidates = [m for m in config.models if m.size == size]
     if not candidates:
-        candidates = [m for m in config.models if m.thinking == THINKING_STANDARD]
+        candidates = [
+            m for m in config.models if m.size != size
+        ] or list(config.models)
     if not candidates:
         if config.providers:
             return config.providers[0].model
@@ -210,7 +227,7 @@ class Router:
     """Multi-provider completions with character-fit model selection.
 
     For a turn: pick the model that fits the character, build the provider
-    chain (providers serving that model first, then same-tier fallbacks), and
+    chain (providers serving that model first, then same-size fallbacks), and
     walk it — retry 429/503 per Retry-After on each provider, fall through to
     the next on any other failure or exhaustion.
     """
@@ -241,7 +258,7 @@ class Router:
         chain = self._chain(model)
         return {
             "character": character.name,
-            "thinking": derive_thinking(character),
+            "size": derive_thinking(character),
             "model": model,
             "chain": [p.name for p in chain],
         }
@@ -390,67 +407,83 @@ class Router:
 def default_pool() -> RouterConfig:
     """A curated pool of free, refillable, OpenAI-compatible endpoints.
 
-    Drawn from the awesome-freellm-apis and Free-LLM-fork catalogs. Every
+    Drawn from the awesome-freellm-apis and Free-LLM-fork catalogs, plus
+    off-site research into refillable DeepSeek / Gemma free keys (ModelScope,
+    Cloudflare Workers AI, NVIDIA NIM, Google AI Studio, Heli, Groq). Every
     provider here is free, refills (resets) on a rolling window, and its
     free-tier RPM/TPM/RPD/TPD are not restrictive for serving a single
-    character. Models are chosen per provider to cover the thinking tiers.
+    character. Models are chosen per provider to cover the two sizes.
 
-    Uzawa Reisa (straightforward/energetic/friendly/honest → flash tier) is
-    served by DeepSeek-V4.1-Flash (the named preference) and GPT-OSS (a big
-    MoE) on the flash-tier providers; a thinking-nerd character is served by
-    the reasoning-tier model (Kimi-K3.1-Pro on NVIDIA NIM).
+    Small tier (characters that don't need much thinking): Gemma 4 31B (the
+    named pick) on Google AI Studio / Heli, plus small alternatives
+    (Qwen3.8-27B, GPT-OSS-20B) on Groq.
+
+    Big tier (characters that need a thinking step): DeepSeek (V4-Pro,
+    V4.1-Flash) on the refillable-free ModelScope and Cloudflare, plus
+    Kimi-K3.1-Pro on NVIDIA NIM.
     """
     providers = (
-        # --- flash tier: big MoE, fast, low overhead (energetic characters) ---
+        # --- small tier: no thinking step, cheap/fast (energetic characters) ---
         ProviderSpec(
-            name="groq", base_url="https://api.groq.com/v1",
-            model="openai/gpt-oss-120b",
+            name="google-ai-studio",
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+            model="gemma-4-31b-it",
+            rpm=0, rpd=0, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="heli",
+            base_url="https://getheli.ru/v1",
+            model="google/gemma-4-31b-it:free",
+            rpm=10, rpd=100, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="groq-small-qwen",
+            base_url="https://api.groq.com/v1",
+            model="qwen/qwen3.8-27b",
             rpm=30, rpd=1000, tpm=8000, tpd=200000,
         ),
         ProviderSpec(
-            name="modelscope", base_url="https://api-inference.modelscope.cn/v1",
+            name="groq-small-oss",
+            base_url="https://api.groq.com/v1",
+            model="openai/gpt-oss-20b",
+            rpm=30, rpd=1000, tpm=8000, tpd=200000,
+        ),
+        # --- big tier: a thinking step, big model (complex characters) ---
+        ProviderSpec(
+            name="modelscope-deepseek-pro",
+            base_url="https://api-inference.modelscope.cn/v1",
+            model="deepseek-ai/DeepSeek-V4-Pro",
+            rpm=0, rpd=2000, tpm=0, tpd=0,
+        ),
+        ProviderSpec(
+            name="modelscope-deepseek-flash",
+            base_url="https://api-inference.modelscope.cn/v1",
             model="deepseek-ai/DeepSeek-V4.1-Flash",
             rpm=0, rpd=2000, tpm=0, tpd=0,
         ),
         ProviderSpec(
-            name="token-harbor", base_url="https://tokenharbor.ai/v1",
-            model="deepseek-v4.1-flash:free",
-            rpm=60, rpd=0, tpm=0, tpd=0,
-        ),
-        ProviderSpec(
-            name="axforge", base_url="https://api.axforge.ai/v1",
-            model="deepseek-v4.1-flash",
-            rpm=120, rpd=0, tpm=0, tpd=0,
-        ),
-        # --- standard tier ---
-        ProviderSpec(
-            name="cloudflare", base_url="https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
-            model="@cf/openai/gpt-oss-20b",
+            name="cloudflare-deepseek",
+            base_url="https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
+            model="@cf/deepseek-ai/deepseek-v4.1-flash",
             rpm=300, rpd=0, tpm=0, tpd=0,
         ),
         ProviderSpec(
-            name="nvidia-nim", base_url="https://integrate.api.nvidia.com/v1",
-            model="z-ai/glm-5.3-flash",
-            rpm=40, rpd=0, tpm=0, tpd=0,
-        ),
-        # --- reasoning tier (thinking nerd) ---
-        ProviderSpec(
-            name="nvidia-nim-reason", base_url="https://integrate.api.nvidia.com/v1",
+            name="nvidia-nim-kimi",
+            base_url="https://integrate.api.nvidia.com/v1",
             model="moonshotai/kimi-k3.1-pro",
             rpm=40, rpd=0, tpm=0, tpd=0,
         ),
     )
     models = (
-        # Flash: big MoE, low thinking overhead. DeepSeek-V4.1-Flash is the
-        # named preference for energetic/honest characters; GPT-OSS-120b is
-        # the other big MoE with the most fallback headroom.
-        ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash", THINKING_FLASH),
-        ModelSpec("deepseek-v4.1-flash:free", THINKING_FLASH),
-        ModelSpec("deepseek-v4.1-flash", THINKING_FLASH),
-        ModelSpec("openai/gpt-oss-120b", THINKING_FLASH),
-        ModelSpec("@cf/openai/gpt-oss-20b", THINKING_STANDARD),
-        ModelSpec("z-ai/glm-5.3-flash", THINKING_STANDARD),
-        # Reasoning: a thinking model for analytical/strategic characters.
-        ModelSpec("moonshotai/kimi-k3.1-pro", THINKING_REASONING),
+        # Small tier: characters that don't need much thinking.
+        ModelSpec("gemma-4-31b-it", THINKING_SMALL),
+        ModelSpec("google/gemma-4-31b-it:free", THINKING_SMALL),
+        ModelSpec("qwen/qwen3.8-27b", THINKING_SMALL),
+        ModelSpec("openai/gpt-oss-20b", THINKING_SMALL),
+        # Big tier: characters that need a thinking step.
+        ModelSpec("deepseek-ai/DeepSeek-V4-Pro", THINKING_BIG),
+        ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash", THINKING_BIG),
+        ModelSpec("@cf/deepseek-ai/deepseek-v4.1-flash", THINKING_BIG),
+        ModelSpec("moonshotai/kimi-k3.1-pro", THINKING_BIG),
     )
     return RouterConfig(providers=providers, models=models)
