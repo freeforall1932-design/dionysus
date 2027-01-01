@@ -125,23 +125,50 @@ Prioritized review 2027-01-01 (repo audit + GDrive `Kazusa` folder, incl.
 
 ## P2 — missing tests
 
-- [ ] **Add tests for untested paths:** HTTP-date `Retry-After`; empty/invalid
+- [x] **Add tests for untested paths:** HTTP-date `Retry-After`; empty/invalid
   200 body; fallback model name; server bad `Content-Length` / non-list
   `messages`; Cloudflare placeholder; requesty/amd reachability;
   `assembleContext` system presence + oversize-newest; `ClockDilation`
   negative `initialSpeed`; `WorldValidator` key-order/duplicate-id;
   `PeekBoard` empty `lines`; emoji VS16/skin-tone; TS 503/`NaN`/timeout;
   `StickyRouter` mock fallback; concurrent access.
-- [ ] **Fix test-count docs:** `adapter/README.md` says 40,
+- [x] **Fix test-count docs:** `adapter/README.md` says 40,
   `adapter/router/README.md` says 41, `overlay/README.md` says 33 and 28.
   Actual 2027-01-01: 42 Python + 48 story-overlay (verified). One source of
   truth or drop counts.
-- [ ] **Add CI for Kazusa:** `.github/workflows/` has 8 workflows, none
+- [x] **Add CI for Kazusa:** `.github/workflows/` has 8 workflows, none
   touch `workbench/projects/kazusa/`. Add `kazusa.yml` running adapter
   unittest, overlay `vitest`/`tsc`, story-overlay `strip-types`.
-- [ ] **Add contract tests:** OpenAI `choices/usage/tool_calls` shape +
+- [x] **Add contract tests:** OpenAI `choices/usage/tool_calls` shape +
   two-step tool loop via recorded fixtures (no network). `router.mjs`
   probe is single-step and gitignored.
+> **Done 2027-01-01:** all four P2 items implemented + tested. Python 68
+> tests (was 61, +7: 4 in `adapter/tests/test_p2_paths.py`, 3 in
+> `adapter/tests/test_contract.py`); TS overlay 49 tests (was 45, +4 in
+> `clock`/`provider`); story-overlay 58 tests (was 48, +10 in
+> `file-calls.test.ts`); `tsc --noEmit` clean.
+>
+> - **Untested paths:** ClockDilation negative `initialSpeed` now validated
+>   in the constructor (was bypassing `setSpeed`) + test; emoji VS16 /
+>   skin-tone normalization in `expressionFor` + tests; `lineAt()` helper
+>   fixes the `PeekBoard` empty-`lines` crash (`lines[-1]` → `undefined`)
+>   + tests; TS adapter timeout → 408 test; Cloudflare `{account_id}`
+>   placeholder pinned by test; `complete_many` per-lane `conc` and
+>   concurrent `complete()` thread-safety tests. (HTTP-date Retry-After,
+>   empty 200, fallback model, server validation, requesty/amd reachability,
+>   `assembleContext`, `WorldValidator` key-order/duplicate-id, 503/`NaN`,
+>   `StickyRouter` mock fallback were covered in P0/P1.)
+> - **Test-count docs:** `adapter/README.md`, `adapter/router/README.md`,
+>   `overlay/README.md` updated to verified counts (68 Python / 49 TS /
+>   58 story-overlay) with recount commands.
+> - **CI:** `.github/workflows/kazusa.yml` — three jobs (adapter unittest,
+>   overlay `npm ci` + `tsc` + `vitest`, story-overlay strip-types), path-
+>   filtered to `workbench/projects/kazusa/**`, pinned actions.
+> - **Contract tests:** `adapter/tests/test_contract.py` — recorded-fixture
+>   OpenAI shape (`choices`/`usage`/`tool_calls` passthrough, tools in
+>   request body) + the DeepSeek two-step tool loop (turn 1 `tool_calls`,
+>   turn 2 tool result → final answer, `thinking: "disabled"` on both
+>   turns), no network.
 
 ## P3 — documentation / DX
 

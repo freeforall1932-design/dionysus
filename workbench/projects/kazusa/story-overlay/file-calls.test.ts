@@ -12,6 +12,8 @@ import {
   EMOJI_EXPRESSIONS,
   expressionFor,
   fileCallsFor,
+  lineAt,
+  normalizeEmoji,
   toFileCalls,
   describeFileCall,
   type FileCall,
@@ -180,6 +182,22 @@ for (const line of MOCK_CHAT) {
 const peeked = MOCK_CHAT.map((l) => fileCallsFor(l, true));
 const totalCalls = peeked.reduce((n, c) => n + c.length, 0);
 assert(totalCalls > 0, "peeking the mocked conversation produces file calls");
+
+// --- emoji normalization: VS16 + skin tones resolve like the base emoji ---
+
+eq(normalizeEmoji("😂️"), "😂", "VS16 variation selector is stripped");
+eq(normalizeEmoji("😂🏽"), "😂", "skin-tone modifier is stripped");
+eq(expressionFor("😂️"), expressionFor("😂"), "VS16 emoji resolves to the same expression");
+eq(expressionFor("😂🏽"), expressionFor("😂"), "skin-tone emoji resolves to the same expression");
+eq(expressionFor("💧️"), expressionFor("💧"), "VS16 droplet resolves to the same expression");
+eq(expressionFor("🙂"), undefined, "unmapped emoji still resolves to undefined");
+
+// --- lineAt: empty scenes and clamping (PeekBoard crash regression) -------
+
+eq(lineAt([], 0), undefined, "empty scene → undefined (no lines[-1] crash)");
+eq(lineAt(MOCK_CHAT, 0)?.text, MOCK_CHAT[0]?.text, "index 0 → first line");
+eq(lineAt(MOCK_CHAT, 999)?.text, MOCK_CHAT[MOCK_CHAT.length - 1]?.text, "oversize index clamps to last line");
+eq(lineAt(MOCK_CHAT, -5)?.text, MOCK_CHAT[0]?.text, "negative index clamps to first line");
 
 // --- summary --------------------------------------------------------------
 

@@ -85,6 +85,27 @@ describe("parseRetryAfterMs", () => {
 });
 
 describe("OpenAICompatibleAdapter", () => {
+  it("times out with a 408 when the provider hangs", async () => {
+    const hanging: FetchImpl = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const cfg: ProviderConfig = { id: "slow", baseUrl: "http://slow.example", models: ["m"] };
+    const a = new OpenAICompatibleAdapter("slow", cfg, hanging, { timeoutMs: 20 });
+    await expect(a.chat(req)).rejects.toMatchObject({ status: 408 });
+  });
+
+  it("surfaces 503 as a retryable ProviderHttpError with Retry-After", async () => {
+    const unavailable: FetchImpl = async () => ({
+      status: 503,
+      headers: { get: (n: string) => (n === "retry-after" ? "2" : null) },
+      json: async () => ({}),
+    });
+    const cfg: ProviderConfig = { id: "busy", baseUrl: "http://busy.example", models: ["m"] };
+    const a = new OpenAICompatibleAdapter("busy", cfg, unavailable);
+    await expect(a.chat(req)).rejects.toMatchObject({ status: 503, retryAfterMs: 2000 });
+  });
+
   it("posts to /v1/chat/completions and parses usage", async () => {
     const fetchImpl: FetchImpl = async (_url, _init) => ({
       status: 200,

@@ -43,7 +43,7 @@ and injected fetch/sleep).
 ```sh
 npm install
 npm run typecheck   # tsc --noEmit
-npm test            # vitest run — 33 tests, 8 files
+npm test            # vitest run — 49 tests, 8 files (verified 2027-01-01)
 npm run ab -- --mock                                   # offline A/B harness demo
 npm run ab -- --candidates helium,flash-lite,gemma     # live A/B (needs GEMINI_API_KEY)
 ```
@@ -71,7 +71,7 @@ deterministic: 50–100 NPCs cost **zero** extra API quota.
 
 ## Status / not yet done
 
-- ✅ Phase 2 scaffold + hermetic unit tests (28 passing).
+- ✅ Phase 2 scaffold + hermetic unit tests (49 passing, verified 2027-01-01).
 - ⏳ Phase 0/1 exact-lock verification needs Node 24 + the locked OpenClaw
   tarball on the owner machine (blocked by sandbox egress).
 - ⏳ Phase 3 local inference (Ollama/LM Studio/KoboldCpp) and Phase 5 owned

@@ -208,7 +208,9 @@ cd workbench/projects/kazusa
 python3 -m unittest discover -s adapter/tests
 ```
 
-22 router tests + 19 adapter/server tests = **41, all offline**. The router
+23 router tests + 14 adapter + 5 server tests + 19 P0/P1 regression tests
++ 4 P2 path tests + 3 contract tests = **68, all offline** (counts verified
+2027-01-01; recount with the command above). The router
 tests cover: model-size derivation, model-fit (uzawa → small/Gemma, nerd →
 big/DeepSeek), chain ordering by headroom, same-size compatible fallbacks,
 failover on 429/transport-error, cool-provider deprioritisation, budget

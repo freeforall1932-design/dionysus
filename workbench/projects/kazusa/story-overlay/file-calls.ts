@@ -87,10 +87,28 @@ export const EMOJI_EXPRESSIONS: Readonly<Record<string, Expression>> = {
   "😴": { mood: "sleepy", accessory: "zzz" },
 };
 
+/**
+ * Normalize an emoji for map lookup: strip the VS16 variation selector and
+ * skin-tone modifiers, so "😂️" (😂 + VS16) and "😂🏽" resolve like "😂".
+ */
+export function normalizeEmoji(emoji: string): string {
+  return emoji.replace(/\uFE0F/g, "").replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
+}
+
 /** Resolve the expression an emoji calls, or undefined if it carries none. */
 export function expressionFor(emoji: string | undefined): Expression | undefined {
   if (!emoji) return undefined;
-  return EMOJI_EXPRESSIONS[emoji];
+  return EMOJI_EXPRESSIONS[normalizeEmoji(emoji)];
+}
+
+/**
+ * The chat line at `index`, clamped to the available range. Returns
+ * `undefined` for an empty scene (callers must handle it — indexing
+ * `lines[-1]` on an empty array previously crashed the peek board).
+ */
+export function lineAt(lines: readonly ChatLine[], index: number): ChatLine | undefined {
+  if (lines.length === 0) return undefined;
+  return lines[Math.max(0, Math.min(index, lines.length - 1))];
 }
 
 /**

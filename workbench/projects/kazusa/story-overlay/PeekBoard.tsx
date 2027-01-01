@@ -25,6 +25,7 @@ import { useCallback, useMemo, useState } from "react";
 import {
   fileCallsFor,
   describeFileCall,
+  lineAt,
   type CastMember,
   type ChatLine,
 } from "./file-calls.ts";
@@ -44,12 +45,14 @@ export interface PeekBoardProps {
 export function PeekBoard({ cast, lines }: PeekBoardProps) {
   const [peeking, setPeeking] = useState(false);
   const [index, setIndex] = useState(0);
-  const line = lines[Math.min(index, lines.length - 1)];
+  // lineAt returns undefined for an empty scene (indexing lines[-1] on an
+  // empty array previously crashed the board); render an empty state instead.
+  const line = lineAt(lines, index);
   const names = useMemo(
     () => Object.fromEntries(cast.map((m) => [m.id, m.name])),
     [cast],
   );
-  const calls = fileCallsFor(line, peeking);
+  const calls = line ? fileCallsFor(line, peeking) : [];
 
   const advance = useCallback(() => {
     setIndex((i) => Math.min(i + 1, lines.length - 1));
@@ -82,7 +85,9 @@ export function PeekBoard({ cast, lines }: PeekBoardProps) {
 
       {/* The chat, or the converted file-call timeline. */}
       <div className="relative flex-1 overflow-auto p-4">
-        {peeking ? (
+        {!line ? (
+          <p className="text-sm text-white/60">(no lines in this scene)</p>
+        ) : peeking ? (
           calls.length === 0 ? (
             <p className="text-sm text-white/60">
               (this line has no emoji or action — nothing to convert)
@@ -117,8 +122,8 @@ export function PeekBoard({ cast, lines }: PeekBoardProps) {
               const beat = lines.findIndex((l) => l.speakerId === member.id);
               if (beat >= 0) goTo(beat);
             }}
-            className={`shrink-0 rounded-lg px-3 py-1 text-xs ${
-              line.speakerId === member.id
+              className={`shrink-0 rounded-lg px-3 py-1 text-xs ${
+              line?.speakerId === member.id
                 ? "bg-white/25 text-white"
                 : "bg-white/10 text-white/60 hover:bg-white/20"
             }`}
