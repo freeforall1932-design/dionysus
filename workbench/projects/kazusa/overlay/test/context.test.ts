@@ -1,14 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { assembleContext, estimateTokens, DEFAULT_TOTAL_CAP } from "../src/context/budget.ts";
+import { assembleContext, estimateTokens, estimateMessagesTokens, DEFAULT_TOTAL_CAP } from "../src/context/budget.ts";
 import type { ChatMessageRole } from "../src/types.ts";
 
 const msg = (content: string): ChatMessageRole => ({ role: "user", content });
 
 describe("estimateTokens", () => {
-  it("is ~4 chars per token", () => {
+  it("uses ceil(len/4), matching Python estimate_tokens", () => {
     expect(estimateTokens("")).toBe(0);
     expect(estimateTokens("abcd")).toBe(1);
+    expect(estimateTokens("abcde")).toBe(2);
     expect(estimateTokens("abcdefgh")).toBe(2);
+    expect(estimateTokens("a".repeat(9))).toBe(3);
+  });
+});
+
+describe("estimateMessagesTokens", () => {
+  it("counts tools and non-string (multimodal) content", () => {
+    const msgs = [{ role: "user" as const, content: [{ type: "text", text: "hello" }] }];
+    const base = estimateMessagesTokens(msgs);
+    const withTools = estimateMessagesTokens(msgs, [{ type: "function", function: { name: "ping" } }]);
+    expect(base).toBe(Math.ceil(JSON.stringify(msgs[0]!.content).length / 4));
+    expect(withTools).toBeGreaterThan(base);
   });
 });
 

@@ -85,11 +85,29 @@ def default_transport(url: str, body: dict, headers: dict, timeout: float):
 
 
 def estimate_tokens(text: str) -> int:
-    """Rough token estimate for budget gating (~4 chars/token).
+    """Shared token estimate: ceil(len(text) / 4), min 1 for non-empty text.
 
-    Conservative and dependency-free; the provider enforces the true count.
+    Matches `estimateTokens` in overlay/src/context/budget.ts. Dependency-free;
+    the provider enforces the true count.
     """
-    return max(1, len(text) // 4) if text else 0
+    if not text:
+        return 0
+    return max(1, (len(text) + 3) // 4)
+
+
+def estimate_request_tokens(messages: list[dict], tools: list | None = None) -> int:
+    """Estimate the whole prompt: message content + multimodal parts + tools.
+
+    Keep in sync with `estimateMessagesTokens` in overlay/src/context/budget.ts.
+    """
+    total = 0
+    for m in messages:
+        content = m.get("content", "")
+        text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+        total += estimate_tokens(text)
+    if tools:
+        total += estimate_tokens(json.dumps(tools, ensure_ascii=False))
+    return total
 
 
 @dataclass
@@ -144,7 +162,7 @@ class ProviderAdapter:
         ``NoProviderAvailable`` if no provider can serve the request.
         """
         cfg = self.config
-        self._check_input_budget(messages)
+        self._check_input_budget(messages, tools)
 
         out_cap = min(max_tokens or cfg.max_output_tokens, cfg.max_output_tokens)
         body: dict = {
@@ -184,18 +202,10 @@ class ProviderAdapter:
 
     # ------------------------------------------------------------------- budget
 
-    def _check_input_budget(self, messages: list[dict]) -> None:
-        if not isinstance(messages, list):
+    def _check_input_budget(self, messages: list[dict], tools: list | None = None) -> None:
+        if not isinstance(messages, list) or any(not isinstance(m, dict) for m in messages):
             raise AdapterError("messages must be a list of message dicts")
-        total = 0
-        for m in messages:
-            if not isinstance(m, dict):
-                raise AdapterError("messages must be a list of message dicts")
-            content = m.get("content", "")
-            # Multimodal content is a list of parts; estimate from its JSON
-            # form so the gate still bounds the request.
-            text = content if isinstance(content, str) else json.dumps(content)
-            total += estimate_tokens(text)
+        total = estimate_request_tokens(messages, tools)
         if total > self.config.max_input_tokens:
             raise BudgetExceeded(
                 f"prompt estimates {total} tokens, over the "

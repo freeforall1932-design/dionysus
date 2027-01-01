@@ -26,6 +26,7 @@ import {
   fileCallsFor,
   describeFileCall,
   lineAt,
+  nextLineFor,
   type CastMember,
   type ChatLine,
 } from "./file-calls.ts";
@@ -112,14 +113,14 @@ export function PeekBoard({ cast, lines }: PeekBoardProps) {
         )}
       </div>
 
-      {/* Cast strip: jump to a character's next line. */}
+      {/* Cast strip: cycle to a character's next line. */}
       <div className="flex gap-2 overflow-x-auto border-t border-white/10 bg-black/30 px-4 py-2">
         {cast.map((member) => (
           <button
             key={member.id}
             type="button"
             onClick={() => {
-              const beat = lines.findIndex((l) => l.speakerId === member.id);
+              const beat = nextLineFor(lines, index, member.id);
               if (beat >= 0) goTo(beat);
             }}
               className={`shrink-0 rounded-lg px-3 py-1 text-xs ${

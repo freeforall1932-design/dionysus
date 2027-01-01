@@ -10,9 +10,31 @@
 
 import type { ChatMessageRole } from "../types.ts";
 
-/** Rough token estimate: ~4 chars per token. */
+/**
+ * Shared token estimate: ceil(len(text) / 4), min 1 for non-empty text.
+ * Matches `estimate_tokens` in adapter/llm.py. Dependency-free; the provider
+ * enforces the true count.
+ */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
+}
+
+/**
+ * Estimate a full request (message content + tool definitions), including
+ * multimodal/JSON content. Matches `estimate_request_tokens` in
+ * adapter/llm.py.
+ */
+export function estimateMessagesTokens(
+  messages: readonly { readonly content: unknown }[],
+  tools?: readonly unknown[],
+): number {
+  let total = 0;
+  for (const m of messages) {
+    const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
+    total += estimateTokens(text);
+  }
+  if (tools && tools.length > 0) total += estimateTokens(JSON.stringify(tools));
+  return total;
 }
 
 export const DEFAULT_TOTAL_CAP = 6_000;

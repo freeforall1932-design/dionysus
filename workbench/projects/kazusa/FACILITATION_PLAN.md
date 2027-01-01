@@ -1,3 +1,9 @@
+> **ARCHIVED (2027-01-01):** This document is a historical snapshot from
+> 2026-12-29. The **authoritative plan** is Google Drive `KAZUSA_PLAN.md`
+> (Dec 31, 2026), which explicitly replaces `PLAN` / `PROVIDERS` / `SWARM`.
+> Current executable work is tracked in `WORKLIST.md`; setup in `RUNBOOK.md`.
+> Do not treat the "Where things stand" table or Phase numbers below as current.
+
 # Kazusa simulation — facilitation plan
 
 **Branch:** `arena/08425ca9-dionysus` · **Date:** 2026-12-29 · **Author:** Agent session

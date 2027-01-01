@@ -13,6 +13,7 @@ import {
   expressionFor,
   fileCallsFor,
   lineAt,
+  nextLineFor,
   normalizeEmoji,
   toFileCalls,
   describeFileCall,
@@ -191,6 +192,33 @@ eq(expressionFor("😂️"), expressionFor("😂"), "VS16 emoji resolves to the 
 eq(expressionFor("😂🏽"), expressionFor("😂"), "skin-tone emoji resolves to the same expression");
 eq(expressionFor("💧️"), expressionFor("💧"), "VS16 droplet resolves to the same expression");
 eq(expressionFor("🙂"), undefined, "unmapped emoji still resolves to undefined");
+eq(expressionFor("lol 😂"), expressionFor("😂"), "embedded emoji resolves to the expression");
+eq(expressionFor("haha 😂🏽!"), expressionFor("😂"), "embedded skin-tone emoji resolves too");
+eq(
+  fileCallsFor({ speakerId: "kyouyama", text: "Haha 😂", emoji: undefined }, true).length,
+  2,
+  "peeking a line with an embedded emoji produces expression + accessory calls",
+);
+eq(
+  fileCallsFor({ speakerId: "kyouyama", text: "Haha 😂" }, false).length,
+  0,
+  "embedded emoji still respects the peek gate",
+);
+
+// --- nextLineFor: cast-strip cycles through a speaker's beats ---------------
+
+const cyclingLines = [
+  { speakerId: "a", text: "a1" },
+  { speakerId: "b", text: "b1" },
+  { speakerId: "a", text: "a2" },
+  { speakerId: "a", text: "a3" },
+];
+eq(nextLineFor([], 0, "a"), -1, "empty scene → -1");
+eq(nextLineFor(cyclingLines, 0, "a"), 2, "click from a1 → a2 (not a1 again)");
+eq(nextLineFor(cyclingLines, 2, "a"), 3, "click from a2 → a3");
+eq(nextLineFor(cyclingLines, 3, "a"), 0, "click from a3 wraps to a1");
+eq(nextLineFor(cyclingLines, 0, "b"), 1, "click for b → b1");
+eq(nextLineFor(cyclingLines, 0, "c"), -1, "speaker with no lines → -1");
 
 // --- lineAt: empty scenes and clamping (PeekBoard crash regression) -------
 

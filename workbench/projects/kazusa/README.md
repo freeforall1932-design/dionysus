@@ -2,6 +2,32 @@
 
 This is the Dionysus project folder for the pinned Kazusa source audit.
 
+## Authoritative plan (2027-01-01)
+
+**Google Drive `KAZUSA_PLAN.md`** (Dec 31, 2026,
+[open doc](https://docs.google.com/document/d/1Zg3jdFp7wki7LlnDILwAM8k3xsuCBzS4/edit))
+is the **single authoritative plan** for the Kazusa thread. It supersedes and
+replaces the older `PLAN` / `PROVIDERS` / `SWARM` documents:
+
+- Drive `SWARM_PLAN.md` — historical, superseded design draft (archived).
+- `FACILITATION_PLAN.md` (in-repo, Dec 29) — **archived** historical snapshot;
+  useful context, not a source of current requirements.
+- `WORKLIST.md` (in-repo) — executable tracking list derived from the
+  authoritative plan (P0–P3, with the parallelism plan summarized there).
+
+When a conflict exists, Drive `KAZUSA_PLAN.md` wins; open questions are
+tracked in `WORKLIST.md`.
+
+## Quick start
+
+```sh
+bash workbench/projects/kazusa/scripts/bootstrap.sh  # pinned submodule + overlay deps + checks
+make -C workbench/projects/kazusa check               # offline test suites only
+```
+
+See `RUNBOOK.md` for keys, runtime setup, and "Thinking at once" sizing, and
+`.env.example` for the environment variables.
+
 - Upstream: https://github.com/f1yingbanana/kazusa.git
 - Pinned revision: `158ef70454b8beaa323fa1bcc02884b465de5d8a`
 - Source submodule: `upstream/`

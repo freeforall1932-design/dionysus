@@ -29,7 +29,7 @@ idempotency guarantee: a request completes on one provider or falls through as
 a whole — a partially generated tool call is never replayed on another
 credential.
 
-Reuses ``default_transport`` and ``estimate_tokens`` from ``llm.py`` so the
+Reuses ``default_transport`` and ``estimate_request_tokens`` from ``llm.py`` so the
 retry/budget behaviour stays in lockstep with the base adapter.
 """
 
@@ -50,7 +50,7 @@ from .llm import (
     BudgetExceeded,
     NoProviderAvailable,
     default_transport,
-    estimate_tokens,
+    estimate_request_tokens,
 )
 
 # A transport performs one POST and returns (status, headers, body).
@@ -103,6 +103,11 @@ class ProviderSpec:
     weekly_tokens: int = 0
     # Whether the free tier refills (resets) rather than being one-shot.
     refillable: bool = True
+    # Refill window, documentation only (e.g. "daily 00:00 UTC", "weekly Mon 00:00 UTC").
+    reset: str = ""
+    # True when the endpoint/model came from a third-party directory rather
+    # than provider docs and has not been verified with a live call.
+    unverified: bool = False
 
 
 @dataclass(frozen=True)
@@ -334,6 +339,7 @@ class Router:
         temperature: float | None = None,
         max_tokens: int | None = None,
         thinking: str | None = None,
+        tools: list | None = None,
     ) -> dict:
         """Return an OpenAI-shaped chat-completion response dict.
 
@@ -344,7 +350,7 @@ class Router:
         and ``NoProviderAvailable`` if no provider can serve the request.
         """
         cfg = self.config
-        self._check_input_budget(messages)
+        self._check_input_budget(messages, tools)
 
         if model is None:
             if character is None:
@@ -362,6 +368,8 @@ class Router:
         }
         if temperature is not None:
             body["temperature"] = temperature
+        if tools:
+            body["tools"] = tools
         if thinking is not None:
             # DeepSeek: `thinking: disabled` until reasoning store/replay
             # exists (see llm.py). Required for 2nd tool turns.
@@ -369,7 +377,7 @@ class Router:
 
         chain = self._chain(model)
         last_reason = f"no provider serves {model}"
-        est_tokens = self._estimate(messages)
+        est_tokens = self._estimate(messages, tools)
         deadline = self._clock() + self._max_wait
         while True:
             waits: list[float] = []
@@ -464,13 +472,8 @@ class Router:
 
     # ------------------------------------------------------------------ pacing
 
-    def _estimate(self, messages: list[dict]) -> int:
-        total = 0
-        for m in messages:
-            content = m.get("content", "")
-            text = content if isinstance(content, str) else json.dumps(content)
-            total += estimate_tokens(text)
-        return total
+    def _estimate(self, messages: list[dict], tools: list | None = None) -> int:
+        return estimate_request_tokens(messages, tools)
 
     def _lane(self, spec: ProviderSpec) -> _Lane:
         lane = self._lanes.get(spec.name)
@@ -609,16 +612,10 @@ class Router:
 
     # ------------------------------------------------------------------- budget
 
-    def _check_input_budget(self, messages: list[dict]) -> None:
-        if not isinstance(messages, list):
+    def _check_input_budget(self, messages: list[dict], tools: list | None = None) -> None:
+        if not isinstance(messages, list) or any(not isinstance(m, dict) for m in messages):
             raise AdapterError("messages must be a list of message dicts")
-        total = 0
-        for m in messages:
-            if not isinstance(m, dict):
-                raise AdapterError("messages must be a list of message dicts")
-            content = m.get("content", "")
-            text = content if isinstance(content, str) else json.dumps(content)
-            total += estimate_tokens(text)
+        total = estimate_request_tokens(messages, tools)
         if total > self.config.max_input_tokens:
             raise BudgetExceeded(
                 f"prompt estimates {total} tokens, over the "
@@ -705,6 +702,15 @@ def default_pool() -> RouterConfig:
     Big tier (characters that need a thinking step): DeepSeek (V4-Pro,
     V4.1-Flash) on the refillable-free ModelScope, Cloudflare, Token Harbor,
     Zro, CheapLLM and MegaSeek.
+
+    Refreshed 2027-01-01 from the Drive Jan 1 provider exports and
+    ``router.mjs`` PRESETS: dl.new (weekly 10M), Vaaya (daily 200K tokens),
+    OrcaRouter, Openference, UnoRouter and MegaSeek are now in the pool.
+    Entries sourced from third-party directories are flagged ``unverified``;
+    MegaSeek's advertised "100M/day" is explicitly flagged "test before
+    relying". Munito AI, Inferaft (promo ends Jan 8, 2027), AetherComputee
+    and SuperToken (shared pool) are documented in ``RUNBOOK.md`` but kept
+    out until their base URLs / personal-key limits are verified.
 
     NOTE: the two Cloudflare entries contain a literal ``{account_id}``
     placeholder. Replace it with your Cloudflare account ID (or build your
@@ -819,6 +825,55 @@ def default_pool() -> RouterConfig:
             base_url="https://api.megaseek.io/v1",
             model="deepseek-v4.1-flash",
             rpm=10, rpd=0, tpm=0, tpd=0, conc=3,
+            reset="daily", unverified=True,  # "100M/day" flagged: test before relying
+        ),
+        # --- Jan 1 Drive research: best daily/weekly refill picks ---
+        # Endpoints/models below come from third-party directories and
+        # Drive's router.mjs PRESETS, NOT from provider-verified docs; all
+        # are marked unverified until a live call succeeds. Excluded for now
+        # (no verified base URL): Munito AI, Inferaft (promo ends Jan 8),
+        # AetherComputee, SuperToken (shared 200M/day pool). See README.md.
+        ProviderSpec(
+            name="dlnew-deepseek",
+            base_url="https://api.dl.new/v1",
+            model="deepseek-v4.1-flash",
+            rpm=20, rpd=0, tpm=0, tpd=0, conc=3, weekly_tokens=10_000_000,
+            reset="weekly Mon 00:00 UTC", unverified=True,
+        ),
+        ProviderSpec(
+            name="vaaya-deepseek",
+            base_url="https://vaaya.ai/api/llm/v1",
+            model="deepseek-v4.1-flash:free",
+            rpm=25, rpd=0, tpm=0, tpd=200_000, conc=2,
+            reset="daily midnight IST", unverified=True,
+        ),
+        ProviderSpec(
+            name="orcarouter-deepseek",
+            base_url="https://api.orcarouter.ai/v1",
+            model="deepseek-v4.1-flash-1214",
+            rpm=10, rpd=50, tpm=0, tpd=0, conc=2,
+            reset="daily 00:00 UTC", unverified=True,
+        ),
+        ProviderSpec(
+            name="openference-deepseek",
+            base_url="https://api.openference.com/v1",
+            model="deepseek-v4.1-flash-1214",
+            rpm=0, rpd=0, tpm=0, tpd=0, conc=2,
+            reset="daily (429 includes resets_at)", unverified=True,
+        ),
+        ProviderSpec(
+            name="unorouter-deepseek",
+            base_url="https://api.unorouter.com/v1",
+            model="deepseek-v4.1-flash-1214",
+            rpm=0, rpd=0, tpm=0, tpd=0, conc=2,
+            reset="unpublished", unverified=True,
+        ),
+        ProviderSpec(
+            name="unorouter-gemma",
+            base_url="https://api.unorouter.com/v1",
+            model="gemma-4-31b-humanlike-chat:free",
+            rpm=0, rpd=0, tpm=0, tpd=0, conc=2,
+            reset="unpublished", unverified=True,
         ),
     )
     models = (
@@ -833,6 +888,7 @@ def default_pool() -> RouterConfig:
         ModelSpec("Qwen/Qwen3.8-27B", THINKING_SMALL),
         ModelSpec("@cf/qwen/qwen3.8-27b", THINKING_SMALL),
         ModelSpec("aisingapore/Qwen-SEA-LION-v4.5-27B-IT", THINKING_SMALL),
+        ModelSpec("gemma-4-31b-humanlike-chat:free", THINKING_SMALL),
         # Big tier: characters that need a thinking step.
         ModelSpec("deepseek-ai/DeepSeek-V4-Pro", THINKING_BIG),
         ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash", THINKING_BIG),
@@ -840,5 +896,6 @@ def default_pool() -> RouterConfig:
         ModelSpec("deepseek-v4.1-flash:free", THINKING_BIG),
         ModelSpec("deepseek-v4.1-flash", THINKING_BIG),
         ModelSpec("deepseek-v4.1-flash-1017", THINKING_BIG),
+        ModelSpec("deepseek-v4.1-flash-1214", THINKING_BIG),
     )
     return RouterConfig(providers=providers, models=models)

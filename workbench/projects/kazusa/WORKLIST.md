@@ -1,6 +1,9 @@
-# Kazusa workbench — worklist (not done yet)
+# Kazusa workbench — worklist
 
-Status as of 2027-01-01. Items not yet complete, for future sessions to pick up.
+Status as of 2027-01-01 (P0–P2 complete; P3 in progress). Executable tracking
+list. **Authoritative plan:** Google Drive `KAZUSA_PLAN.md` (Dec 31, 2026) —
+see `README.md` → *Authoritative plan*. In-repo `FACILITATION_PLAN.md` and
+Drive `SWARM_PLAN.md` are archived historical drafts.
 Prioritized review 2027-01-01 (repo audit + GDrive `Kazusa` folder, incl.
 2027-01-01 00:56 provider exports, `maybe.md`, `KAZUSA_PLAN.md`,
 `SWARM_PLAN.md`, `router.mjs`). Highest-value first.
@@ -172,33 +175,64 @@ Prioritized review 2027-01-01 (repo audit + GDrive `Kazusa` folder, incl.
 
 ## P3 — documentation / DX
 
-- [ ] **Bootstrap for empty `upstream/`:** fresh clone has `-158ef70…`
+- [x] **Bootstrap for empty `upstream/`:** fresh clone has `-158ef70…`
   (uninitialized). Add `scripts/bootstrap.sh` + `make check`.
-- [ ] **Declare one authoritative plan:** `FACILITATION_PLAN.md` (repo,
+- [x] **Declare one authoritative plan:** `FACILITATION_PLAN.md` (repo,
   Dec 29) vs Drive `KAZUSA_PLAN.md` (says it replaces `PLAN/PROVIDERS/SWARM`)
   vs Drive `SWARM_PLAN.md`. Mark Drive `KAZUSA_PLAN.md` authoritative,
   archive the rest.
-- [ ] **Refresh `default_pool()` from Drive Jan 1 research:** repo serves
+- [x] **Refresh `default_pool()` from Drive Jan 1 research:** repo serves
   Heli/AIHubMix/Requesty/AMD/SEA-LION/CheapLLM/Zro/TokenHarbor; Drive best
   picks are Vaaya/Munito/Inferaft/dl.new/AetherComputee/MegaSeek/
   OrcaRouter/Openference/UnoRouter/SuperToken. MegaSeek “100M/day” flagged
   “test before relying”. Mark unverified hosts.
-- [ ] **Write missing `RUNBOOK.md` + `.env.example`:** promised in
+- [x] **Write missing `RUNBOOK.md` + `.env.example`:** promised in
   `FACILITATION_PLAN.md §5`, never written (Node 24, `npm ci`, keys,
   “Thinking at once” sizing).
-- [ ] **Story-overlay nits:** `PeekBoard.tsx:44` crashes on empty `lines`;
+- [x] **Story-overlay nits:** `PeekBoard.tsx:44` crashes on empty `lines`;
   `file-calls.ts:83-86` exact-matches emoji (misses VS16/skin-tone/embedded);
   cast-strip `findIndex` always jumps to first line. Fix: guards, normalize
   emoji, next-line cycling.
-- [ ] **Unify token estimators:** Python `len//4` (floor), TS `ceil(len/4)`,
+- [x] **Unify token estimators:** Python `len//4` (floor), TS `ceil(len/4)`,
   `router.mjs` `byteLength/4`; budget checks ignore `tools`/multimodal.
   Fix: single estimator including tools.
+> **Done 2027-01-01:** all six P3 items implemented + tested. Python 74 tests
+> (was 68, +6 in `adapter/tests/test_p3_paths.py`), TS overlay 50 tests (was
+> 49, +1 in `context.test.ts`), story-overlay 68 tests (was 58, +10 in
+> `file-calls.test.ts`), `tsc --noEmit` clean. `make -C
+> workbench/projects/kazusa check` and `bash scripts/bootstrap.sh` both pass
+> end-to-end (submodule verified at pinned `158ef704…`).
+>
+> - **Bootstrap:** `scripts/bootstrap.sh` (submodule init + pinned-HEAD check
+>   + `npm ci` in overlay + `make check`) and `Makefile` (`make check`,
+>   `make bootstrap`).
+> - **Authoritative plan:** `README.md` and `WORKLIST.md` header declare Drive
+>   `KAZUSA_PLAN.md` authoritative; `FACILITATION_PLAN.md` carries an ARCHIVED
+>   banner; Drive `SWARM_PLAN.md` noted as superseded historical draft.
+> - **Pool refresh:** `default_pool()` gains dl.new (weekly 10M), Vaaya,
+>   OrcaRouter, Openference, UnoRouter (×2) with `reset` / `unverified` flags
+>   on `ProviderSpec`; MegaSeek flagged unverified ("100M/day — test before
+>   relying"). Munito/Inferaft/AetherComputee/SuperToken documented in
+>   `RUNBOOK.md` as pending base-URL verification.
+> - **RUNBOOK.md + .env.example:** owner-machine setup (Node 24, exact `npm ci`
+>   sandbox gate, keys, Cloudflare `{account_id}`, "Thinking at once" = Σ lane
+>   `conc` starting at 8, pool status, estimator convention, live smoke test).
+> - **Story-overlay nits:** empty `lines` guard + embedded/VS16/skin-tone
+>   emoji + cast-strip `nextLineFor()` cycling, all with offline tests.
+> - **Unified token estimator:** Python `estimate_tokens` switched from floor
+>   to `ceil(len/4)`; shared `estimate_request_tokens` (Python) and
+>   `estimateMessagesTokens` (TS) include tools + multimodal content in both
+>   adapter and router budget gates. External `router.mjs` noted for later
+>   alignment when ported into the repo.
 
 ## Multi-threading parallelism plan (Drive `KAZUSA_PLAN.md` + `SWARM_PLAN.md` + `export_913…`/`export_118…`)
 
-Current state: repo adapter/router are sequential, single-process, no
-queue/pacing. `router.mjs` today is tiered least-used-slot with no home
-lanes/pools/caps. Planned home-lane design is not built in the repo.
+Current state (after P0/P1): the Python `Router` has pacing lanes
+(token-bucket RPM, per-lane `conc`, daily/weekly caps, `complete_many` with a
+thread pool), but no home-lane/detour assignment or disk-persisted counters
+yet. The external Drive `router.mjs` is a tiered least-used-slot pool with no
+home lanes/pools/caps. The planned home-lane design below is not built in the
+repo.
 
 1. **Fix P0 first** (date clock, pool reachability, per-provider model,
    DeepSeek `thinking: disabled` + two-step test). Parallelism amplifies
