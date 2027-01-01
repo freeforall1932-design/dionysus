@@ -1,0 +1,86 @@
+# Post-P3 findings & task board — 2027-01-01
+
+**Status:** audit + task list only; **no implementation started**.
+**Companion:** `workbench/research/hermes-koboldcpp-live-viewer-2027-01-01.md` (Hermes/Odysseus/koboldcpp research, duplicate-feature audit, feasibility, shareable-link answer).
+**Branch:** `arena/b480f341-dionysus` · PR #31 open · HEAD `fbb7c6b`.
+
+---
+
+## 0. Withdrawn / superseded asks — do NOT build these
+
+These were offered at the end of the previous message and are now **retracted** after the duplicate-feature audit:
+
+| Retracted ask | Why it is withdrawn | What to do instead |
+|---|---|---|
+| "Start with V0/V1 — stand up `npm run public` + build the read-only relay with visitor permission tests" | Upstream Kazusa **already ships** `visitor: ["observe"]`, `/kazusa/events` SSE, `watch-view.tsx`, `owner-session.ts` HMAC cookie, and `npm run public`. A custom relay + viewer UI would duplicate it (and imply two authoritative worlds). | Task **A1**: document the existing `npm run public` + tunnel link in `RUNBOOK.md`; verify on owner machine (**B2**). |
+| "Implement the Hermes-lite slot rotation + home-lane swarm in `adapter/router.py`" | **Three** working rotation designs already exist across the owner's repos (see §2), plus our P1 `_Lane` pacing in `adapter/router.py`. Building a fourth is duplication. | Task **C1/C2** once a live world exists; optional ~50–100 line numbered-key/cooldown delta only if our Python adapter becomes authoritative. |
+
+---
+
+## 1. Prioritized tasks (highest-value first)
+
+### A — Do now, cheap, in-repo
+
+- [ ] **A1 — Public live-view link section in `workbench/projects/kazusa/RUNBOOK.md`**
+  Add §"Public live-view link": `npm run public` (`KAZUSA_AUTH_MODE=public`, `KAZUSA_OWNER_SIGN_IN=1`, `:3000`) → `cloudflared tunnel --url http://localhost:3000` → share `https://<id>.trycloudflare.com`. Everyone is `visitor` (`observe` only); owner signs in with `OPENCLAW_GATEWAY_TOKEN` for an HMAC cookie; Gateway `:18789` and koboldcpp `:5001` stay on loopback. Note explicitly that **koboldcpp has no read-only share link** (`Remote-Link.cmd` / Colab tunnel open KoboldAI Lite with full chat/edit). *Why:* directly answers the owner's question with zero new code; prevents accidentally sharing a writable URL.
+
+- [ ] **A2 — Free-lane bootstrap probe (`scripts/free_lane_probe.py`)**
+  For each `unverified=True` entry in `default_pool()`: `GET /v1/models` to confirm the slug, one cheap request recording latency + `x-ratelimit-*` / `retry-after`, persist observed limits; only then flip `unverified` / trust `reset`. *Why:* Odysseus `docs/FREE_TIER_LLM_POOL.md` rule 1 and Kazusa `RUNBOOK.md` §5 both demand probe-before-trust; **no live provider call has ever been made**; this is the prerequisite for any 300-character capacity claim.
+
+- [ ] **A3 — Fix stale cross-project documentation**
+  - `workbench/projects/README.md:21` — litellm-gateway "121 tests pass" → **127 tests (125 pass, 2 self-skip offline)** (verified this session).
+  - `workbench/projects/README.md:22` — kazusa row "Research handoff complete; prototype not implemented" → P0–P3 standalone adapter/overlay + CI + RUNBOOK shipped on PR #31; upstream initialized at `158ef704…`.
+  - `workbench/projects/litellm-gateway/README.md:14` — "127 tests, all passing offline" → 125 passed, 2 skipped (PyYAML-equivalence tests).
+  - `workbench/projects/kobold-cli/COLAB_LINK.txt` + `README.md:29` — link still points to old branch `arena/5bf33a0c-dionysus`; README itself notes it should be updated after merge (update to default branch in one small commit).
+  *Why:* these registers are how humans and agents decide what already exists; stale counts/status caused the earlier duplicate-design risk.
+
+- [ ] **A4 — Harden `litellm-gateway` deploy bundle (5 linter warnings)**
+  `python3 tools/lint_gateway.py` → 0 errors, **5 warnings**: 4× `image-not-digest-pinned` (`litellm-database:v1.108.35`, `postgres:16-alpine`, `redis:7-alpine` ×2) in `deploy/docker-compose.yml`, and `model-rpm-unset` on `fallback-model` (`openai/gpt-4.1-mini`). Pin digests and set an explicit `rpm` on the fallback; re-check `v1.108.35` advisories on deploy date. *Why:* tags can be repointed; Odysseus `GATEWAY_HANDOFF.md` §3 lists "never a floating image tag" as a hard owner constraint.
+
+### B — Owner-machine gates (blocked in this sandbox)
+
+- [ ] **B1 — Upstream Kazusa runtime gate:** Node 24.16+ and exact locked `npm ci` inside `workbench/projects/kazusa/upstream` (blocked here by the `openclaw` GitHub release tarball TLS error). See `kazusa/RUNBOOK.md` §1–2.
+- [ ] **B2 — Live viewer smoke test:** run `npm run public` + `cloudflared tunnel`, confirm visitor 403 matrix on `play`/`manage` routes, `watch-view` follow-a-character, and owner HMAC cookie sign-in in a real browser.
+- [ ] **B3 — Koboldcpp lane check:** choose GGUF + GPU; verify `--jinjatools` tool-call format and whether `--parallelrequests` actually batches Kazusa's turns or falls back to serial. Check `/api/extra/perf` queue depth under load.
+- [ ] **B4 — Oracle A1 LiteLLM deployment (Odysseus Track F):** `GATEWAY_HANDOFF.md` says *documented, not built* — provision VM, Postgres 16, split Redis (cache `allkeys-lru` / state `noeviction`+AOF), create virtual keys, daily off-VM `pg_dump`, back up `LITELLM_SALT_KEY` separately. Keep it separate from the embedded Hermes Lite router (F5).
+
+### C — Genuinely new work, deferred until a live world exists
+
+- [ ] **C1 — Event-driven `next_wake` / attention-gated 300-character world swarm**
+  *Not implemented anywhere.* Odysseus `docs/FREE_TIER_LLM_POOL.md` rule 5 explicitly calls it a future consumer-side design (today: cron-style `task_scheduler.py`); Odysseus Track F2 calls for an async worker queue in front of the NPC sim; Dionysus `litellm-gateway/deploy/rotation_plan.json` `npc-sim` lane is **rpm=15, tpm=50000, 1 Gemini key** — far short of 300 LLM brains. Start with 8–20 active LLM cast + 40–80 periodic + 200–250 deterministic background NPCs per `WORKLIST.md`.
+- [ ] **C2 — Decide the single authoritative world before any wiring**
+  Kazusa Gateway (`apps/web` + plugin) **or** our Dionysus Python overlay — never both. Only after that decision, decide whether `adapter/router.py` needs the small numbered-key/429-cooldown delta (~50–100 lines) or should publish Kazusa-shaped observer events.
+
+### D — Optional DX
+
+- [ ] **D1 — Root `README.md` "In-repo projects"** still describes Kazusa only as a research handoff; add a pointer to PR #31 prototype and this findings board.
+
+---
+
+## 2. Evidence index (crawled & verified this session)
+
+| Source | Verified fact |
+|---|---|
+| `workbench/projects/litellm-gateway/` | `compileall` OK; `lint_gateway.py` 0 errors / 5 warnings; `build_rotation.py --check` drift OK; `unittest discover -s tests` **127 tests OK (2 skipped)**. `deploy/rotation_plan.json` **already implements** declarative key-pool rotation (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`, sibling retries, 30s cooldown, cross-provider fallbacks) for `cs-primary` and `npc-sim`; `docs/ROTATION.md` explicitly compares it to Odysseus/Hermes `key_pool.py`. |
+| `workbench/projects/kobold-cli/` | Colab-hosted, password-protected KoboldCpp OpenAI-style API endpoint; `COLAB_LINK.txt` points to old branch; not a viewer. |
+| `workbench/projects/kazusa/` (PR #31, HEAD `fbb7c6b`) | P0–P3 shipped: 74 Python / 50 TS / 68 story-overlay tests, `tsc` clean, `make check` + `bootstrap.sh` pass; `.github/workflows/kazusa.yml`; `RUNBOOK.md`; `default_pool()` with `unverified` flags; `WORKLIST.md` P0–P3 checked off. `upstream/` initialized @ `158ef704…`. |
+| Upstream `f1yingbanana/kazusa` @ `158ef704…` | `KAZUSA_AUTH_MODE=public`, `npm run public` sets `KAZUSA_OWNER_SIGN_IN=1` (`scripts/dev.mjs:626,646`); `visitor: ["observe"]` (`packages/client/src/access.ts`); server-side role clamp + 403 matrix (`http/helpers.ts`, `access.test.ts`); `/kazusa/events` SSE `watchesOnly` filtering + backlog shedding (`messaging/http.ts`); `watch-view.tsx` follow-a-character; `owner-session.ts` HMAC-signed timestamp cookie; `maxConcurrentBrains` 16 default / 200 max (`perception/types.ts:23`). |
+| `freeforall1932-design/odysseus-fork-but-api-dev` | **Hermes Lite already shipped**: `hermes-lite-harness/README.md`, `src/hermes_{pacer,models,router,pii,harness}.py`, `src/key_pool.py`, `docs/KEY_POOL.md`, `docs/FREE_TIER_LLM_POOL.md` (probe rule + "no `next_wake` loop"), `src/agent_team.py`, `GATEWAY_HANDOFF.md` Track F ("documented, not built"; F5 no LiteLLM merge). |
+| `NousResearch/hermes-agent` | `apps/docs/content/en/user-guide/features/credential-pools.md`: fill_first/round_robin/least_used/random, 3 cooldown kinds, thread lock + per-task leasing, origin binding, prompt-cache cost warning. |
+| `LostRuins/koboldcpp` + `freeforall1932-design/koboldcpp` | No read-only viewer link; SSE streaming APIs, serial generation by default (`--multiuser 10`), `--parallelrequests` batching drops for tool calls, `/api/extra/perf`, `--multiplayer` is writable, default CORS open; fork adds `--cors-origin` + `require_auth=True`. |
+| Google Drive `Kazusa` + trashed `koboldcpp-recovery-2026-12-27` | 16 Kazusa files; trashed kit is a PR #8 fork/split recovery bundle, not a viewer feature (left untouched). |
+
+**Rotation implementations already present (do not add a fourth):** Odysseus `src/key_pool.py` + `hermes-lite-harness`; Dionysus `litellm-gateway` declarative `rotation_plan.json` + `build_rotation.py`; Drive `google_drive/router.mjs`; plus our P1 `_Lane` pacing in `adapter/router.py`.
+
+---
+
+## 3. Current test baseline (no regressions this session)
+
+| Suite | Result |
+|---|---|
+| Kazusa Python adapter | 74 tests OK |
+| Kazusa TS overlay | 50 tests OK, `tsc --noEmit` clean |
+| Kazusa story-overlay | 68 passed, 0 failed |
+| litellm-gateway | 127 tests OK (2 skipped), lint 0 errors / 5 warnings, drift OK |
+
+**Not verified:** live provider call, koboldcpp process, Oracle deployment, exact upstream `npm ci`, any public viewer in a browser.
