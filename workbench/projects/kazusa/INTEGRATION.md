@@ -1,7 +1,7 @@
 # Using the Dionysus Kazusa folder with your `kazusa-fork`
 
-**Status:** integration guide. The fork now lives at `workbench/projects/kazusa/fork/`
-(gitignored, local only) beside the pinned upstream submodule, and its viewer
+**Status:** integration guide. The fork now lives at `workbench/projects/kazusa/fork/` (gitignored checkout)
+beside the pinned upstream submodule, local only, and its viewer
 contract is guarded by tests + CI. Grounded in `git` state, GitHub API reads on
 2027-01-01, and source read from both checkouts; anything unmeasured is marked
 **[unverified]**.
@@ -11,7 +11,7 @@ contract is guarded by tests + CI. Grounded in `git` state, GitHub API reads on
 | Place | What it actually is |
 |---|---|
 | `workbench/projects/kazusa/` (this folder, in `dionysus`) | **Dionysus-side harness**: Python `adapter/`, TS `overlay/`, `story-overlay/`, `scripts/`, `RUNBOOK.md`, `.env.example`, `Makefile`, docs. Standalone prototype + contract checks; **not** a copy of the Kazusa application. |
-| `workbench/projects/kazusa/fork/` | **The reference — your `kazusa-fork`, whole repo** at `6dfdbc2b057a`, cloned beside `upstream/` so the names do not collide. **Gitignored**, a local working copy, never committed to Dionysus. The contract tests, `RUNBOOK.md` §8 and the smoke are written against **this**, not the old pin. |
+| `workbench/projects/kazusa/fork/` | **The reference — your `kazusa-fork`, whole repo** at `6dfdbc2b057a`, cloned beside `upstream/` so the names do not collide. **Gitignored**, a local working copy, never committed to Dionysus (gitignored checkout). The contract tests, `RUNBOOK.md` §8 and the smoke are written against **this**, not the old pin. |
 | `workbench/projects/kazusa/upstream/` | Git submodule pinned to **`f1yingbanana/kazusa@158ef70454b8beaa323fa1bcc02884b465de5d8a`** (Apache-2.0). Kept only as the arrival snapshot our first docs were written against; its viewer model is **older** (§1.1) and a moved pin is informational, not a failure. |
 | `https://github.com/freeforall1932-design/kazusa-fork` | **Your Kazusa fork** (`main`, mirror of `f1yingbanana/kazusa`, 0 owner commits as of the last audit). Current head `6dfdbc2b057a` ("Let players say what their character is doing (#283)"), **50 commits ahead** of our pinned `158ef704`, 0 behind. This is where the real Kazusa app runs. |
 
@@ -29,7 +29,7 @@ submodule; `make check` runs the repo's own `vitest`; CI runs
 repo's `typecheck` / `vitest` / `lint` / `web:build`, then the B2 HTTP viewer
 matrix) and **`full-repo-docker`** — the repo's own `Dockerfile`, which is the
 only path whose `npm ci` also reaches the `openclaw` GitHub-release tarball, so
-that job is the authoritative full-install test: `scripts/verify-image.sh`
+that job is the authoritative full-install test: `scripts/verify-image.sh` (gitignored checkout)
 (setup guide, starter world, Gateway ready, read-only image, no writes outside
 storage), the **whole** vitest suite inside the image (**338 test files passed,
 3 failed** on 2027-01-01 — reported, not gated, since the repo has no unit-test

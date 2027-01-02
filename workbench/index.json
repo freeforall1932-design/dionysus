@@ -310,6 +310,61 @@
       "skip_when": "editing an existing unit's content; every other task",
       "session_added": "2026-12-29",
       "last_verified": "2026-12-29"
+    },
+    {
+      "id": "research/c1-c2-300-character-capacity-and-decision-2027-01-01.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "kazusa adapter, story-overlay, provider quotas",
+      "entry": "research/c1-c2-300-character-capacity-and-decision-2027-01-01.md",
+      "read_when": "sizing kazusa chat prompts against the 300-character rule or implementing the C1/C2 authoritative-world decision - a decision memo whose numbers are tagged documented/declared/inferred, with no live call behind them",
+      "skip_when": "the task does not touch kazusa prompt capacity or the authoritative-world decision; re-verify the arithmetic before relying on it",
+      "session_added": "2027-01-01",
+      "last_verified": "2027-01-02"
+    },
+    {
+      "id": "research/hermes-koboldcpp-live-viewer-2027-01-01.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "litellm-gateway, koboldcpp, provider pools",
+      "entry": "research/hermes-koboldcpp-live-viewer-2027-01-01.md",
+      "read_when": "designing Hermes-style credential-pool slots, a 300-character swarm prompt or a live koboldcpp viewer website - crawled sources, a duplicate-feature audit and feasibility, with the crawl boundary stated",
+      "skip_when": "the task does not touch provider pools, koboldcpp or the live viewer; crawled vendor facts go stale",
+      "session_added": "2027-01-01",
+      "last_verified": "2027-01-02"
+    },
+    {
+      "id": "research/post-p3-findings-and-tasks-2027-01-01.md",
+      "kind": "research",
+      "layer": "process",
+      "stack": "kazusa harness, litellm-gateway",
+      "entry": "research/post-p3-findings-and-tasks-2027-01-01.md",
+      "read_when": "picking up the post-P3 kazusa/gateway board - what A1-A4 and D1 shipped, which asks were retracted after the duplicate-feature audit, the fork checkout layout and cross-repo sync state",
+      "skip_when": "not working that backlog; the board is a dated snapshot, so re-verify current state first",
+      "session_added": "2027-01-01",
+      "last_verified": "2027-01-02"
+    },
+    {
+      "id": "research/pr-review-2027-01-01.md",
+      "kind": "research",
+      "layer": "reference",
+      "stack": "kazusa harness (58 changed files)",
+      "entry": "research/pr-review-2027-01-01.md",
+      "read_when": "auditing what PR #31 changed file by file, which defects its review found and fixed, and which test gaps it closed",
+      "skip_when": "not reviewing PR #31's delivered material",
+      "session_added": "2027-01-01",
+      "last_verified": "2027-01-02"
+    },
+    {
+      "id": "research/repo-review-2027-01-02.md",
+      "kind": "research",
+      "layer": "process",
+      "stack": "whole repository",
+      "entry": "research/repo-review-2027-01-02.md",
+      "read_when": "triaging why skills-gate went red on the default branch, why the committed gdrive-pdf-rescue userscripts were stale, or re-running the ranked 2027-01-02 improvement list",
+      "skip_when": "not triaging the 2027-01-02 findings; the report is a dated record, so read its resolution notes for what already shipped",
+      "session_added": "2027-01-02",
+      "last_verified": "2027-01-02"
     }
   ]
 }

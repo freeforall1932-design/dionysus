@@ -42,7 +42,7 @@ it and both test the **whole** repo, not pieces:
 
 1. GitHub Actions `kazusa-fork-gate` job `full-repo-docker` — builds the repo's
    own `Dockerfile` (whose `npm ci` gets the tarball), runs its
-   `scripts/verify-image.sh` (setup guide, starter world, Gateway ready,
+   `scripts/verify-image.sh` (gitignored checkout) (setup guide, starter world, Gateway ready,
    read-only image) and the whole vitest suite **inside that image**.
 2. Your machine: `cd fork && npm ci --no-audit --no-fund && npm test`.
 
@@ -161,7 +161,7 @@ python3 scripts/owner_gates.py --run-probe  # opt-in LIVE provider calls (G4)
 | G5 authoritative-world decision | C2 | Human decision — recommendation in `workbench/research/c1-c2-300-character-capacity-and-decision-2027-01-01.md` §4 |
 
 Oracle A1 / image digest pinning are **not** Kazusa harness gates; they belong to
-`workbench/projects/litellm-gateway/` (`tools/pin_digests.py`, `docs/ROTATION.md`).
+the LiteLLM gateway project (`workbench/projects/litellm-gateway/tools/pin_digests.py`, `docs/ROTATION.md`).
 
 ## 6. Token estimator convention (unified)
 
@@ -203,7 +203,7 @@ and `--multiplayer` shares a writable story. Do not share those.
 ### 8.1 What you run (your fork, not the pinned snapshot)
 
 The app you actually run is `freeforall1932-design/kazusa-fork`, checked out at
-`workbench/projects/kazusa/fork/` (gitignored). Everything below was read from
+`workbench/projects/kazusa/fork/` (gitignored checkout). Everything below was read from
 that checkout at `6dfdbc2b057a` inside this session, so it is **[verified]** on
 the source, not on a live browser.
 

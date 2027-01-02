@@ -43,6 +43,10 @@ Record the Dionysus commit and folder digest in the destination's migration log.
 
 The validator checks skill frontmatter, local reference links, machine paths,
 the pinned universal guide hash, Python syntax and the Qt lint self-test.
+Backticked repo paths resolve like links: against the document's own directory
+(or the skill dir), the workbench and the repo root. A line tagged
+"(gitignored checkout)" is exempt from the path checks - its paths exist only
+in a local, never-committed clone.
 Portable mode does not require workbench projects, loaders or its index.
 The legacy workbench gate additionally checks its index/loaders and historical
 research bundle mirrors. Catalog mode supports a variants-based catalog.
