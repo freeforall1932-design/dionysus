@@ -1126,3 +1126,36 @@ class TestTrackerAugmentation(unittest.TestCase):
         r = cli(os.path.join(self.dir, "nope.html"),
                 "--trackers-file", os.path.join(self.dir, "absent.txt"), "--plain")
         self.assertIn("could not load tracker list", r.stderr)
+
+
+class TestDocsCounts(unittest.TestCase):
+    """The README quotes per-module test counts. The 2026-12-25 audit fixed one
+    stale count (142 -> 152) and it had rotted again two days later, when three
+    security tests landed without touching the docs (152 claimed, 155 actual on
+    2027-01-02). The numbers are now pinned: adding or removing a test fails
+    here until the READMEs quote the new counts."""
+
+    def test_readme_test_counts_match_reality(self):
+        counts = {
+            name: unittest.defaultTestLoader.loadTestsFromName(name).countTestCases()
+            for name in ("test_magnet_excavator", "test_magnet_excavator_gui", "test_magnet_security")
+        }
+        readme = (pathlib.Path(__file__).resolve().parent / "README.md").read_text(encoding="utf-8")
+        match = re.search(
+            r"(\d+) tests — (\d+) for the CLI, (\d+) for the GUI backend and (\d+) for the security",
+            readme,
+        )
+        self.assertIsNotNone(
+            match,
+            "README.md no longer states the counts in the expected form "
+            "'N tests — N for the CLI, N for the GUI backend and N for the security'",
+        )
+        total, cli, gui, security = (int(g) for g in match.groups())
+        self.assertEqual(cli, counts["test_magnet_excavator"], "README 'for the CLI' count is stale")
+        self.assertEqual(gui, counts["test_magnet_excavator_gui"], "README 'GUI backend' count is stale")
+        self.assertEqual(security, counts["test_magnet_security"], "README 'security' count is stale")
+        self.assertEqual(total, sum(counts.values()), "README total test count is stale")
+        workbench_readme = (pathlib.Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+        match = re.search(r"local GUI and (\d+) tests", workbench_readme)
+        self.assertIsNotNone(match, "workbench/README.md no longer quotes the magnet-excavator test count")
+        self.assertEqual(int(match.group(1)), total, "workbench/README.md magnet-excavator test count is stale")
