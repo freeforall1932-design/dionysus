@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2027-01-02
+
+### Fixed
+
+- **Tracked deliverables rebuilt.** The committed `dist/gdrive-pdf-rescue.user.js`
+  and `dist/gdrive-pdf-rescue.1dm.user.js` predated the 2026-12-27 engine-hardening
+  commit (`src/` changed, `dist/` was not rebuilt), so installs ran the older build
+  with an unchanged `@version`. Both userscripts are rebuilt from the current
+  source; their hashes now match a fresh `npm run build:release` byte for byte.
+- **CI guard.** The release workflow now fails when the tracked deliverables drift
+  from a fresh release build, closing the false green that let the stale files ship
+  (`.github/workflows/gdrive-pdf-rescue.yml`).
+
 ## 2.0.0 — 2026-12-10
 
 First release of the merged engine (this repository). It replaces the eight

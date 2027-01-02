@@ -73,6 +73,16 @@ jobs:
           cp dist/SHA256SUMS.txt /tmp/sums-first.txt
           npm run build:release >/dev/null
           diff -u /tmp/sums-first.txt dist/SHA256SUMS.txt
+      - name: Committed deliverables match the source (a stale dist fails here)
+        run: |
+          # The two userscripts are the tracked, installable deliverables. This
+          # fails when src/ or build/ changed without rebuilding them — exactly
+          # how the 2026-12-27 hardening commit shipped a 2026-12-26 engine in
+          # the tracked files while every other check stayed green. The
+          # reproducibility step above compares two fresh builds against each
+          # other; this one compares the fresh build against what the repo
+          # actually ships.
+          git diff --exit-code -- dist/gdrive-pdf-rescue.user.js dist/gdrive-pdf-rescue.1dm.user.js
       - name: Upload the built artefacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

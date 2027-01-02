@@ -9,7 +9,10 @@ enforces mechanically"). Promises that are not checked do not survive sessions.
      description <= 1024 chars
   2. every relative markdown link and every backticked repo path in SKILL.md,
      references/*.md, skills/README.md and projects/**/*.md resolves to a file
-     (paths are judged relative to the skill dir first, then the repo root)
+     (paths are judged against the document's own directory / the skill dir,
+     the workbench, and the repo root; lines carrying the literal tag
+     "(gitignored checkout)" are exempt - they reference paths that exist only
+     in a local, gitignored clone, e.g. the kazusa fork/ checkout)
   3. no machine-specific path (C:\\..., C:/..., /home/<user>/..., /Users/<user>/...)
      anywhere in skills/ - except scripts/*.py (lint fixtures) and lines that
      carry the literal tag "(machine-specific example)"
@@ -47,6 +50,12 @@ KNOWN_ROOTS = ("skills", "projects", "references", "templates", "scripts", "tool
 MACHINE_PATH_RE = re.compile(r"(?<![\w])(?:[A-Za-z]:[\\/][A-Za-z]|/home/[A-Za-z0-9_.-]+/|/Users/[A-Za-z0-9_.-]+/)")
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+# Lines that carry this literal tag are exempt from the path-existence checks:
+# they reference paths that exist only in a local, gitignored clone - e.g. the
+# kazusa fork/ checkout (see the root .gitignore) - and a fresh clone of this
+# repository is expected *not* to have them. Same idea as the
+# "(machine-specific example)" tag on the machine-path rule.
+GITIGNORED_CHECKOUT_TAG = "(gitignored checkout)"
 SKIP_CHARS = set("…<>*$ {}|\\\"'")
 
 # Never walked when checking project docs: build output and dependency trees.
@@ -108,21 +117,32 @@ def check_paths_in(md_path: str, root: str, skill_dir: str | None) -> None:
     text = read(md_path)
     # root = the workbench (parent of skills/); its parent is the repository root,
     # so both `skills/x` and `workbench/skills/x` and `.github/...` resolve.
+    # The document's own directory counts too: project docs use project-relative
+    # shorthand (`scripts/x.sh`, `../adapter/`) in prose exactly as in links.
     bases = [root, os.path.dirname(root)] + ([skill_dir] if skill_dir else [])
+    doc_dir = os.path.dirname(md_path)
     rel = os.path.relpath(md_path, root)
+    lines = text.splitlines()
     seen: set[str] = set()
     for m in MD_LINK_RE.finditer(text):
         tok = m.group(1)
         if tok.startswith(("http://", "https://", "mailto:")) or tok in seen:
             continue
+        if GITIGNORED_CHECKOUT_TAG in lines[text.count("\n", 0, m.start())]:
+            continue  # tagged line: the path lives only in a local gitignored clone
         seen.add(tok)
-        check(resolve(tok, bases + [os.path.dirname(md_path)]), f"{rel}: link target exists: {tok}")
-    for m in BACKTICK_RE.finditer(text):
-        tok = m.group(1).strip()
-        if tok in seen or not looks_like_repo_path(tok):
+        check(resolve(tok, bases + [doc_dir]), f"{rel}: link target exists: {tok}")
+    # BACKTICK_RE cannot span lines (`[^`\n]+`), so per-line scanning is
+    # equivalent to scanning the whole text and lets the tag exempt one line.
+    for line in lines:
+        if GITIGNORED_CHECKOUT_TAG in line:
             continue
-        seen.add(tok)
-        check(resolve(tok, bases), f"{rel}: backticked path exists: {tok}")
+        for m in BACKTICK_RE.finditer(line):
+            tok = m.group(1).strip()
+            if tok in seen or not looks_like_repo_path(tok):
+                continue
+            seen.add(tok)
+            check(resolve(tok, bases + [doc_dir]), f"{rel}: backticked path exists: {tok}")
 
 
 def check_machine_paths(skills_dir: str, root: str) -> None:

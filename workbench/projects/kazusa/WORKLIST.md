@@ -283,7 +283,7 @@ repo.
   PNG, `move`/`interact` → `SceneFigure` (or a sprite layer), `sfx` → sound
   playback. This is the downstream of the peek board.
 - [ ] **Emoji/action generation.** Nothing generates emoji-bearing chat lines
-  yet. The adapter (`../adapter/`) is the LLM gateway; add a prompt/contract so
+  yet. The adapter (`workbench/projects/kazusa/adapter/`) is the LLM gateway; add a prompt/contract so
   the model emits `ChatLine`-shaped output (text + emoji + action) per the
   baseline-instructions output contract (§6).
 - [ ] **Peek = opening the view.** The peek gate is a manual toggle in the

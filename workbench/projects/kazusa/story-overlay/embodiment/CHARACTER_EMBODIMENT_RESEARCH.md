@@ -71,7 +71,7 @@ capability measured by the benchmarks above, and general flagship models
 (GPT-4o, Gemini-1.5/2.x, Qwen2.5-Max) plus role-playing-tuned models
 (CharacterGLM, MiniMax, Xingchen, BC-NPC-Turbo) are all evaluated on them. For
 kazusa, the model is whatever the provider adapter routes to (see
-`../adapter/`); the embodiment quality comes from the **card + baseline
+`../../adapter/`); the embodiment quality comes from the **card + baseline
 instructions**, not from picking a specific model. The benchmarks tell us
 *what to instruct and how to measure*, which is what `baseline-instructions.md`
 does.
